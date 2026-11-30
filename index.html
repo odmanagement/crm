@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261130123000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261130124000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7100,7 +7100,11 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
   React.useEffect(() => { if (!focus.current) setNm(r.c.name || ""); }, [r.c.name]);
   const clean = x => { const cells = {}; Object.keys(x.cells || {}).forEach(q => { if (String(x.cells[q] || "").trim()) cells[q] = x.cells[q]; });
     return { ...x, cells, credits: x.credits.filter(y => y.date || y.amount).map(y => ({ ...y, date: bsDmy2Iso(y.date) })), received: x.received.filter(y => y.date || y.amount).map(y => ({ ...y, date: bsDmy2Iso(y.date) })) }; };
-  const commit = nx => { const a = JSON.stringify(clean(nx || dRef.current)), b = JSON.stringify(clean(norm(r.bs))); if (a !== b) onSave(clean(nx || dRef.current)); };
+  /* ↶ 回去：每次存之前先记住旧的（最多 30 步，重新整理页面就没有了） */
+  const [undoN, setUndoN] = React.useState(0); const undoRef = React.useRef([]);
+  const commit = nx => { const a = JSON.stringify(clean(nx || dRef.current)), b = JSON.stringify(clean(norm(r.bs))); if (a !== b) { undoRef.current = [...undoRef.current, r.bs || {}].slice(-30); setUndoN(undoRef.current.length); onSave(clean(nx || dRef.current)); } };
+  const undo = () => { const st = undoRef.current; if (!st.length) return; const prev = st[st.length - 1]; if (!window.confirm("回去上一步？（把刚才改的 / 删掉的拿回来）")) return;
+    undoRef.current = st.slice(0, -1); setUndoN(undoRef.current.length); setD(norm(prev)); onSave(clean(norm(prev))); };
   const set = (k, v) => setD(p => ({ ...p, [k]: v }));
   const setRow = (k, i, f, v) => setD(p => { const arr = p[k].slice(); while (arr.length <= i) arr.push({ id: uid() }); arr[i] = { ...arr[i], [f]: v }; return { ...p, [k]: arr }; });
   const fmtMoney = v => { const t = String(v || "").trim(); return t ? lsFmt(lsNum(t)) : ""; };
@@ -7145,7 +7149,19 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
       r.owner && h("span", { title: "谁建立的", style: { position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: bsAdminColor(r.owner), color: "#1f2937", borderRadius: 999, padding: "2px 8px", fontSize: 10.5, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap" } }, String(r.owner).toUpperCase()),
       onMove && h("div", { style: { position: "absolute", left: 6, top: "50%", transform: "translateY(-50%)", display: "flex", flexDirection: "column", gap: 2 } }, mvB(-1, canUp), mvB(1, canDown)),
       h("label", { title: "打勾 = 已经 START，自动排到最上面", style: { display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", fontWeight: 900, fontSize: 14, color: stOn ? "#15803d" : "#64748b" } },
-        h("input", { type: "checkbox", checked: stOn, onChange: e => { const nx = { ...d, started: e.target.checked ? { by: canonUser(window.__crmUser || ""), at: Date.now() } : null }; setD(nx); commit(nx); }, style: { width: 18, height: 18, accentColor: "#16a34a", cursor: "pointer" } }), "START")),
+        h("input", { type: "checkbox", checked: stOn, onChange: e => { const nx = { ...d, started: e.target.checked ? { by: canonUser(window.__crmUser || ""), at: Date.now() } : null }; setD(nx); commit(nx); }, style: { width: 18, height: 18, accentColor: "#16a34a", cursor: "pointer" } }), "START"),
+      /* 📋 Copy 户口 / ID / Password；↶ 回去上一步 */
+      h("span", { style: { display: "inline-flex", gap: 4, marginLeft: 10, verticalAlign: "middle" } },
+        h("button", { title: "Copy 名字 + Bank A/C / PIN / Online ID / PW / EPF ID / EPF PW / Tax No. / IC", onClick: e => { e.stopPropagation(); const btn = e.currentTarget;
+            const L = [String(nm || r.c.name || "").toUpperCase()];
+            for (let k = 1; k < labels.length; k++) { const v = String(d[FK[k]] || "").trim(), x = String((d.cells || {})[k + "_c"] || "").trim(); if (v || x) L.push(String(labels[k]).toUpperCase() + " : " + [v, x].filter(Boolean).join(" / ")); }
+            if (String(d.ic || "").trim()) L.push("IC : " + String(d.ic).trim());
+            const txt = L.join("\n"), ok = () => { const o = btn.textContent; btn.textContent = "✓"; setTimeout(() => { btn.textContent = o; }, 1200); };
+            const fb = () => { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (er) {} ta.remove(); ok(); };
+            try { navigator.clipboard.writeText(txt).then(ok).catch(fb); } catch (er) { fb(); } },
+          style: { border: "1px solid #99f6e4", background: "#f0fdfa", color: "#0f766e", borderRadius: 6, padding: "1px 7px", fontSize: 11.5, fontWeight: 900, cursor: "pointer" } }, "📋 COPY"),
+        h("button", { title: undoN ? "回去上一步（还可以回 " + undoN + " 步）" : "还没有改过东西", disabled: !undoN, onClick: e => { e.stopPropagation(); undo(); },
+          style: { border: "1px solid " + (undoN ? "#fdba74" : "#e2e8f0"), background: undoN ? "#fff7ed" : "#f8fafc", color: undoN ? "#c2410c" : "#cbd5e1", borderRadius: 6, padding: "1px 7px", fontSize: 11.5, fontWeight: 900, cursor: undoN ? "pointer" : "default" } }, "↶ 回去"))),
     h("td", { colSpan: 8, style: { ...cell, height: 40, padding: "6px 10px", textAlign: "center", background: so ? so.bg : "#fafafa" } },
     h("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, maxWidth: 820, margin: "0 auto" } },
       h("select", { value: d.startType || "", title: "选择", onChange: e => { const o = ST_OPT.find(x => x.k === e.target.value); const nx = { ...d, startType: o ? o.k : "", startText: o ? o.t + " " : "" }; setD(nx); commit(nx); },
