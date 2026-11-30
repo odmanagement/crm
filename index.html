@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261127175500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261130111500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1940,10 +1940,38 @@ const FORM_FILE_VER = "575";   /* 每次改 HTML 表格就换号，避免旧版�
 const AGREE_TOOLS = [{ name: "Finpro Agreement", file: "FINPRO_AGREEMENT.html", grp: "agree_finpro" }, { name: "Future Agreement", file: "FUTURE_AGREEMENT.html", grp: "agree_future" }];
 /* 别人（例如老板）改了我建的存档 → 提醒原本建的人（同一份 10 分钟内只提醒一次） */
 const _editNoticeAt = {};
-const notifyOwnerEdit = (d, me, form) => { try {
-  if (!d || !d.by || sameUser(d.by, me)) return; const k = d.id + "|" + canonUser(me); if (Date.now() - (_editNoticeAt[k] || 0) < 10 * 60 * 1000) return; _editNoticeAt[k] = Date.now();
+/* 改了什么：旧的 / 新的存档比一比 → 「栏位：旧 → 新」（最多 12 行） */
+const _chgShort = v => { const t = String(v == null ? "" : v).replace(/\s+/g, " ").trim(); return !t ? "（空）" : /^data:/.test(t) || t.length > 300 ? "（照片 / 文件）" : t.length > 40 ? t.slice(0, 40) + "…" : t; };
+const formFieldLabel = (doc, key) => { try {
+    const [nm, ix] = String(key).split("#"); if (!doc) return nm;
+    if (nm.startsWith("@")) { const e0 = doc.getElementById(nm.slice(1)); const l0 = e0 && e0.id && doc.querySelector('label[for="' + e0.id + '"]'); return l0 ? l0.textContent.trim() : nm.slice(1); }
+    const el = Array.from(doc.querySelectorAll(FORM_FIELDS))[+ix]; if (!el) return nm;
+    const fr = el.closest(".feerow"); if (fr && !el.classList.contains("lbl")) { const lb = fr.querySelector("input.lbl"); if (lb && lb.value.trim()) return lb.value.trim(); }
+    const lab = (el.id && doc.querySelector('label[for="' + el.id + '"]')) || el.closest("label");
+    let t = lab ? lab.textContent : "";
+    if (!t.trim()) { let p = el.previousElementSibling; while (p && !String(p.textContent || "").trim()) p = p.previousElementSibling; if (p && p.tagName !== "INPUT") t = p.textContent; }
+    if (!t.trim()) { const row = el.closest("tr"); const c0 = row && row.cells && row.cells[0]; if (c0 && !c0.contains(el)) t = c0.textContent; }
+    t = String(t || el.placeholder || el.getAttribute("aria-label") || nm || "").replace(/\s+/g, " ").trim();
+    return t.length > 30 ? t.slice(0, 30) + "…" : t || nm;
+  } catch (e) { return String(key).split("#")[0]; } };
+const formValsDiff = (oldV, newV, doc) => { const out = [];
+  try { const om = new Map((oldV || []).map(x => [x[0], x[1]])), seen = new Set();
+    (newV || []).forEach(([k, v]) => { seen.add(k); const o = om.has(k) ? om.get(k) : ""; if (String(o == null ? "" : o) === String(v == null ? "" : v)) return;
+      out.push(formFieldLabel(doc, k) + "：" + _chgShort(o) + " → " + _chgShort(v)); });
+    om.forEach((o, k) => { if (!seen.has(k) && String(o || "")) out.push(formFieldLabel(doc, k) + "：" + _chgShort(o) + " → （删掉）"); });
+  } catch (e) {}
+  return out; };
+/* 存档（Costing / Car Sales…）的资料是一包 object → 摊开来比 */
+const objDiff = (a, b) => { const out = [], flat = (o, p, m) => { if (o && typeof o === "object") { Object.keys(o).forEach(k => flat(o[k], p ? p + "." + k : k, m)); if (!Object.keys(o).length) m[p] = ""; } else m[p] = o == null ? "" : String(o); return m; };
+  try { const A = flat(a, "", {}), B = flat(b, "", {}); new Set([...Object.keys(A), ...Object.keys(B)]).forEach(k => { const x = A[k] || "", y = B[k] || ""; if (x === y) return;
+      const nm = k.split(".").filter(s => !/^\d+$/.test(s) && !/^(v|vals|values|data|f|fields)$/i.test(s)).pop() || k; const rn = (k.match(/\.(\d+)\./) || [])[1];
+      out.push((rn != null ? "第 " + (+rn + 1) + " 行 " : "") + nm + "：" + _chgShort(x) + " → " + _chgShort(y)); }); } catch (e) {}
+  return out; };
+const notifyOwnerEdit = (d, me, form, changes) => { try {
+  if (!d || !d.by || sameUser(d.by, me)) return; if (Array.isArray(changes) && !changes.length) return;   /* 没改到东西 → 不通知 */
+  const k = d.id + "|" + canonUser(me); if (!changes && Date.now() - (_editNoticeAt[k] || 0) < 10 * 60 * 1000) return; _editNoticeAt[k] = Date.now();
   window.__crmAddNotice && window.__crmAddNotice({ id: uid(), kind: "ref", page: /AGREEMENT/i.test(d.file || "") ? "agreement" : /CAR_SALES/i.test(d.file || "") ? "costing_car" : /COSTING/i.test(d.file || "") ? "costing_pl" : "html_forms", to: canonUser(d.by), from: canonUser(me), loud: true,
-    title: "✏️ " + String(me || "").toUpperCase() + " 改了你的 " + (form || d.form || "存档"), task: String(d.title || "").toUpperCase(), at: Date.now() });
+    title: "✏️ " + String(me || "").toUpperCase() + " 改了你的 " + (form || d.form || "存档"), task: String(d.title || "").toUpperCase() + (changes && changes.length ? "\n改了 " + changes.length + " 个地方：\n" + changes.slice(0, 12).map(x => "• " + x).join("\n") + (changes.length > 12 ? "\n…还有 " + (changes.length - 12) + " 个" : "") : ""), at: Date.now() });
 } catch (e) {} };
 /* Money / Alice 是 Future：存档 PL Costing → 自动开一份 Future Agreement（名字、Loan For、Loan Amount、EPF / PCB / BACKDATE / LEGAL…都先填好） */
 const COST_TO_FUTURE_USERS = [];   /* 暂时不用（要开回来就放 "money", "alice"） */
@@ -4428,7 +4456,7 @@ function MissionPopups({ missions, notices, currentUser, onView, onDone, onClear
           avatar(it.name, 40, it.kind === "n" && !isFu(it)),
           h("div", { style: { flex: 1, minWidth: 0 } },
             h("div", { style: { fontSize: 13, color: "#65676b" } }, h("b", { style: { color: isFu(it) ? "#0369a1" : it.kind === "n" ? "#15803d" : "#050505" } }, titleOf(it)), " · " + ago(it.at)),
-            h("div", { style: { display: "inline-block", marginTop: 4, background: isFu(it) ? "#e0f2fe" : it.kind === "n" ? "#dcfce7" : "#f0f2f5", color: "#050505", borderRadius: 18, padding: "8px 12px", fontSize: 14, maxWidth: "100%", wordBreak: "break-word", textDecoration: it.kind === "n" && !isFu(it) ? "line-through" : "none" } }, textOf(it)),
+            h("div", { style: { display: "inline-block", marginTop: 4, background: isFu(it) ? "#e0f2fe" : it.kind === "n" ? "#dcfce7" : "#f0f2f5", color: "#050505", borderRadius: 18, padding: "8px 12px", fontSize: 14, maxWidth: "100%", wordBreak: "break-word", whiteSpace: "pre-line", textAlign: "left", textDecoration: it.kind === "n" && !isFu(it) ? "line-through" : "none" } }, textOf(it)),
             isFu(it) && it.n.date && h("div", { style: { fontSize: 12, color: "#65676b", marginTop: 4 } }, "📅 " + String(it.n.date).split("-").reverse().join("/")),
             it.kind === "a" && it.m.date && h("div", { style: { fontSize: 12, color: "#65676b", marginTop: 4 } }, "📅 " + it.m.date.split("-").reverse().join("/")),
             h("div", { style: { display: "flex", gap: 6, marginTop: 8 } },
@@ -11003,7 +11031,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
       || (/COSTING_PART/i.test(open.tool.file || "") ? list.filter(x => x.native && x.file === open.tool.file && costKeyName(x) === costKeyName({ native: hit.entry, title: hit.label })).sort((a, b) => (b.at || 0) - (a.at || 0))[0] : null);   /* Costing：同一个名字只有一份 */   /* 打开的那一份优先，不会另外多开一份 */
     const nd = { ...(ex || { id: uid() }), file: open.tool.file, form: open.tool.name, title: hit.label, native: hit.entry, cat: cat || (ex && ex.cat) || "", by: (ex && ex.by) || me, lastBy: me, at: Date.now(), values: undefined };   /* 老板改别人的存档 → Admin 还是原本的人（不然原本的 agent 就不能再填了） */
     let nl = ex ? list.map(x => x.id === ex.id ? nd : x) : [nd, ...list];
-    if (ex) notifyOwnerEdit(ex, me, open.tool.name);
+    if (ex) notifyOwnerEdit(ex, me, open.tool.name, objDiff(ex.native, hit.entry));
     if (open.tool.file === "PL_COSTING.html" && COST_TO_FUTURE_USERS.includes(me)) try {   /* Money / Alice → 自动开 / 更新 Future Agreement */
       const pf = costPrefillFrom(d);
       if (pf.name) { const ag = nl.find(x => x.fromCosting === nd.id && x.file === "FUTURE_AGREEMENT.html");
@@ -11089,7 +11117,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
       let t1 = open.draft.title || guessTitle(vals);
       if (/_Payslip_Generator\.html$/i.test(open.tool.file || "") && (!open.draft.title || /^.+ - (JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|[A-Z]{3,9}) \d{4}$/i.test(String(open.draft.title).trim()))) t1 = psTitleNow() || t1;
       const nd = agreeClosing({ ...open.draft, values: vals, at: now, by: open.draft.by || canonUser(currentUser), lastBy: canonUser(currentUser), title: t1 });
-      notifyOwnerEdit(open.draft, canonUser(currentUser), open.tool.name);
+      notifyOwnerEdit(open.draft, canonUser(currentUser), open.tool.name, formValsDiff(open.draft.values, vals, doc()));
       saveDrafts(list.map(x => x.id === nd.id ? nd : x));
       setOpen({ ...open, draft: nd });
     } else {
