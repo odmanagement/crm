@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261130120000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261130122000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14059,12 +14059,21 @@ function LoanBlock({
     style: S.bankEditHead
   }, /*#__PURE__*/React.createElement("span", {
     style: S.bankHead
-  }, "Bank Submissions"), /*#__PURE__*/React.createElement("button", {
+  }, "Bank Submissions"), /*#__PURE__*/React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center" } },
+    /* 📋 Copy：客户名字 + 有写 remark 的银行（BANK : REMARK） */
+    React.createElement("button", { title: "Copy 客户名字 + 有写 Remark 的银行", style: { ...S.addBankBtn, color: "#0f766e", borderColor: "#99f6e4" },
+      onClick: e => { const btn = e.currentTarget, rs = bankView.map(x => x.b).filter(x => x && String(x.rmk || "").trim());
+        if (!rs.length) { alert("还没有银行写 Remark"); return; }
+        const txt = String(clientName || "").toUpperCase() + "\n" + rs.map(x => String(x.bank || "").toUpperCase() + " : " + String(x.rmk).trim()).join("\n");
+        const ok = () => { const o = btn.textContent; btn.textContent = "✓ 已复制"; setTimeout(() => { btn.textContent = o; }, 1500); };
+        const fb = () => { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (er) {} ta.remove(); ok(); };
+        try { navigator.clipboard.writeText(txt).then(ok).catch(fb); } catch (er) { fb(); } } }, "📋 Copy"),
+    /*#__PURE__*/React.createElement("button", {
     style: S.addBankBtn,
     onClick: addBank
   }, /*#__PURE__*/React.createElement(Plus, {
     size: 13
-  }), " Add Bank")), bankView.length === 0 && /*#__PURE__*/React.createElement("div", {
+  }), " Add Bank"))), bankView.length === 0 && /*#__PURE__*/React.createElement("div", {
     style: S.fuEmpty
   }, "No banks yet — tap Add Bank"), bankView.map(({ b, i }, vi) => /*#__PURE__*/React.createElement("div", {
     key: i >= 0 ? "r" + i : "v" + b.bank,
