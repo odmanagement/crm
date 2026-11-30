@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261130154500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261130160500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -10908,6 +10908,15 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
   const onFrameLoad = () => {
     const d = doc(); if (!d) return;
     hideInnerSave(d);
+    if (open && /_Confirmation_Letter\.html$/i.test(open.tool.file || "")) try {   /* CL：PRINT / Save PDF 文件名 = CL 员工名字 */
+      const w = frameRef.current.contentWindow, op = w.print.bind(w);
+      w.print = function () {
+        let nm = ""; try { const el = w.document.getElementById("fName"); nm = String((el && el.value) || "").trim(); } catch (e) {}
+        const t = ("CL " + String(nm || "").toUpperCase()).trim(), o1 = w.document.title, o2 = document.title;
+        try { w.document.title = t; document.title = t; } catch (e) {}
+        op(); setTimeout(() => { try { w.document.title = o1; document.title = o2; } catch (e) {} }, 1500);
+      };
+    } catch (e) {}
     if (open && /_Payslip_Generator\.html$/i.test(open.tool.file || "")) setTimeout(() => { try { payslipArchiveOptions(frameRef.current.contentWindow, (drafts || []).filter(x => x && x.file === open.tool.file && !x.deleted)); } catch (e) { console.error(e); } }, 400);
     if (open && /AGREEMENT/i.test(open.tool.file || "")) try { formICAutoDash(d); } catch (e) {}   /* Agreement：IC 自动变 xxxxxx-xx-xxxx */
     if (open && /AGREEMENT/i.test(open.tool.file || "")) try {   /* Agreement 打印 / PDF 文件名：Finpro Agreement 客户名字 / Future Agreement 客户名字 */
