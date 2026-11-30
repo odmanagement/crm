@@ -63,6 +63,7 @@
     cursor:pointer;flex:0 0 auto;padding:0;margin-left:2px;}
   .row .del:hover{background:#f7d7d4;}
   @media print{ .additem{display:none;} .row .del{display:none;} }
+  .row.fixed.gone{display:none !important;}
   .row{display:flex;align-items:center;justify-content:space-between;
     padding:9px 0;border-bottom:1px solid var(--line);gap:12px;}
   .row label{font-weight:500;flex:0 0 auto;text-transform:uppercase;}
@@ -414,7 +415,7 @@
     if($('pcb')) $('pcb').value = fmt((soc+eis+tax)*M);
     if($('pcb2')) $('pcb2').value = fmt(tax*2);   // PCB backdate 2 个月：只算 Tax（PCB），不算 SOCSO / EIS
     let t=0;
-    document.querySelectorAll('.ded').forEach(i=>t+=num(i.value));
+    document.querySelectorAll('.ded').forEach(i=>{ if(!i.closest('.gone')) t+=num(i.value); });
     $('total').textContent = money(t);
   }
 
@@ -479,8 +480,15 @@
     this.value = this.value.toUpperCase();
     document.getElementById('cname-print').textContent = this.value.trim();
   });
+  // 固定的行（EPF / PCB / BACKDATE / PCB 2 个月 / Legal / Majikan）删掉 = 收起来，存档会记住，打开存档也不会再出现
+  function fixKey(row){
+    const i = row.querySelector('.ded'); if(i && i.id) return i.id;
+    const l = row.querySelector('label'); const t = l ? l.textContent.trim().toUpperCase() : '';
+    return /^LEGAL/.test(t) ? 'legal' : /^MAJIKAN/.test(t) ? 'majikan' : t;
+  }
   function delRow(btn){
-    btn.closest('.row').remove();
+    const row = btn.closest('.row');
+    if(row.classList.contains('fixed')) row.classList.add('gone'); else row.remove();
     calc();
   }
   function addRemark(){
@@ -528,6 +536,7 @@
     document.getElementById('cname-print').textContent='';
     document.getElementById('estimate').value='';
     document.getElementById('rmk-extra').innerHTML='';
+    document.querySelectorAll('.row.fixed.gone').forEach(r=>r.classList.remove('gone'));   // 新的一份：全部回来
     calc();
   }
 
@@ -554,6 +563,7 @@
     document.querySelectorAll('.body .row').forEach(row=>{
       if(row.classList.contains('basic')) return;
       if(row.classList.contains('subrow')) return;
+      if(row.classList.contains('gone')) return;   // 删掉了的不复制
       L.push(rowLabel(row) + ': ' + rowVal(row));
     });
     L.push('');
@@ -612,9 +622,11 @@
     const remarks = [];
     document.querySelectorAll('#rmk-extra > li textarea').forEach(t=>remarks.push(t.value));
     // majikan 是固定行里唯一可编辑的 .ded(没有 id),抓最后一个可编辑 .ded
-    const editableDed = [...document.querySelectorAll('.ded:not([readonly])')];
+    const editableDed = [...document.querySelectorAll('.row.fixed .ded:not([readonly])')];
     const majikan = editableDed.length ? editableDed[editableDed.length-1].value : '';
+    const removed = [...document.querySelectorAll('.row.fixed.gone')].map(fixKey);
     return {
+      removed: removed,
       ctype: getCtype(),
       cname: $('cname').value,
       dsr: $('dsr').value,
@@ -657,10 +669,12 @@
     });
     // 套回 basic 的自动计算,再套回 majikan(避免被覆盖)
     if(s.basic) basicManual();
-    const editableDed = [...document.querySelectorAll('.ded:not([readonly])')];
+    const editableDed = [...document.querySelectorAll('.row.fixed .ded:not([readonly])')];
     if(editableDed.length && s.majikan!==undefined){
       editableDed[editableDed.length-1].value = s.majikan||'';
     }
+    const rm = s.removed||[];
+    document.querySelectorAll('.row.fixed').forEach(r=>{ if(rm.includes(fixKey(r))) r.classList.add('gone'); });
     calc();
   }
 
