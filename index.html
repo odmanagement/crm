@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261130122000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261130123000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7200,7 +7200,18 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
       h("td", { style: { ...cell, minWidth: 90 } }, fr(k, "e")),
       h("td", { style: { ...cell, minWidth: 100, ...(c && c.costed && c.date ? { background: c.costed === "aa" ? "#bfdbfe" : "#fef9c3" } : {}) }, title: c && c.costed ? (c.costed === "aa" ? "已经放进 PL Costing Part 的 Part A.A（+10%）· 双击换颜色" : "已经放进 PL Costing Part · 双击换颜色") : (c ? "双击换颜色（黄色 / 蓝色）" : undefined),
         onDoubleClick: c && ci <= credits.length ? () => { const cur = c.costed === true ? "a" : (c.costed || ""), nx2 = cur === "" ? "a" : cur === "a" ? "aa" : ""; setRow("credits", ci, "costed", nx2); setTimeout(() => commit(), 300); } : undefined }, k === 0 ? hdr("DATE") : slStop && ci === credits.length ? h("span", { title: "Salary Listing 已经按 STOP SALARY，不可以再加", style: { display: "block", textAlign: "right", color: "#dc2626", fontWeight: 900, fontSize: 12.5 } }, "⛔ STOP") : ci <= credits.length ? dt(c && c.date, v => setD(p => { const arr = p.credits.slice(); while (arr.length <= ci) arr.push({ id: uid() }); const o = arr[ci] || {}; arr[ci] = { ...o, date: v, ...(v !== o.date ? { costed: "", costedAt: 0 } : {}) }; return { ...p, credits: arr }; }))   /* 改日期 → 颜色清掉，要等 PL Costing 存档才变 */ : ""),
-      h("td", { style: { ...cell, minWidth: 110, color: c && c.stop ? "#dc2626" : undefined, ...(c && c.costed && c.date ? { background: c.costed === "aa" ? "#bfdbfe" : "#fef9c3" } : {}) } }, k === 0 ? h("div", { onClick: () => setBdOpen(true), title: "点进去填 BACKDATE（EPF / SOCSO / EIS × 月 × %）", style: { cursor: "pointer", textAlign: "right", fontWeight: 900, fontSize: 13, color: d.backdate ? "#6b21a8" : "#cbd5e1", whiteSpace: "nowrap" } }, d.backdate ? "BACKDATE " + lsFmt(bsBackdate(d.backdate).fee) : "＋ BACKDATE") : ci > credits.length ? "" : slStop && ci === credits.length ? h("span", { style: { display: "block", color: "#dc2626", fontWeight: 900, fontSize: 12.5, background: "#fee2e2", borderRadius: 6, padding: "1px 6px", textAlign: "center" } }, "STOP SALARY") :
+      h("td", { style: { ...cell, minWidth: 110, color: c && c.stop ? "#dc2626" : undefined, ...(c && c.costed && c.date ? { background: c.costed === "aa" ? "#bfdbfe" : "#fef9c3" } : {}) } }, k === 0 ? h("div", { onClick: () => setBdOpen(true), title: "点进去填 BACKDATE（EPF / SOCSO / EIS × 月 × %）", style: { cursor: "pointer", textAlign: "right", fontWeight: 900, fontSize: 13, color: d.backdate ? "#6b21a8" : "#cbd5e1", whiteSpace: "nowrap" } }, d.backdate ? "BACKDATE " + lsFmt(bsBackdate(d.backdate).fee) : "＋ BACKDATE") : ci > credits.length ? "" : slStop && ci === credits.length ? (() => {
+          /* STOP SALARY 了、黄色 TOTAL 是负数（多付了）→ 旁边给 Chialing 填 OVERPAY */
+          const stopPill = h("span", { style: { display: "block", color: "#dc2626", fontWeight: 900, fontSize: 12.5, background: "#fee2e2", borderRadius: 6, padding: "1px 6px", textAlign: "center", whiteSpace: "nowrap" } }, "STOP SALARY");
+          const ytot = tC - tR - rtInfo; if (!(ytot < -0.005) && !String(d.overpay || "").trim()) return stopPill;
+          const me = canonUser(window.__crmUser || ""), canOp = me === "chialing" || isMissionBoss(me);
+          return h("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, stopPill,
+            h("span", { style: { fontWeight: 900, fontSize: 11.5, color: "#c2410c", whiteSpace: "nowrap" } }, "OVERPAY"),
+            canOp ? h("input", { ...ro, className: "keep-case", value: d.overpay || "", placeholder: lsFmt(-ytot), title: "多付了（TOTAL " + lsFmt(ytot) + "）· 点两下填 · 只有 Chialing 填",
+                onChange: e => setD(p => ({ ...p, overpay: e.target.value })), onFocus: ev.onFocus,
+                onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (BS_NUM_RE.test(t)) setD(p => ({ ...p, overpay: lsFmt(lsNum(t)) })); setTimeout(() => commit(), 0); },
+                style: { ...box, ...aw(d.overpay || lsFmt(-ytot)), minWidth: 70, textAlign: "right", fontWeight: 900, color: "#c2410c", background: "#ffedd5", borderRadius: 6, padding: "1px 6px" } })
+              : h("span", { title: "只有 Chialing 可以填", style: { fontWeight: 900, color: "#c2410c", background: "#ffedd5", borderRadius: 6, padding: "1px 6px", whiteSpace: "nowrap" } }, d.overpay || "—")); })() :
         h("div", { style: { display: "flex", alignItems: "center", gap: 4 } },
           c && (c.date || c.amount) && h("button", { title: c.stop ? "取消 Stop Salary" : "从这一行开始 Stop Salary", onClick: () => { const nx = { ...d, credits: d.credits.map((y, j) => ({ ...y, stop: j === ci ? !c.stop : false })) }; setD(nx); commit(nx); }, style: { border: "none", background: "none", cursor: "pointer", padding: 0, fontSize: 11, opacity: c.stop ? 1 : .25 } }, "⛔"),
           h("div", { onClick: () => setCalcAt(ci), title: "点进去计算薪水", style: { flex: 1, textAlign: "right", cursor: "pointer", fontVariantNumeric: "tabular-nums", minHeight: 16, color: c && c.calc ? "#1d4ed8" : undefined } }, c && c.amount ? c.amount : h("span", { style: { color: "#cbd5e1" } }, "＋")))),
