@@ -309,7 +309,9 @@ function rowHtml(name,amt,withMult,pinned,lockAmt,isPartA,isPartC,isPartB){
   }
   const del = `<button class="del" onclick="this.closest('tr').remove();calc()">✕</button>`
     + (isPartA && /^\s*(SALARY|EPF\/SOCSO\/PCB) - /i.test(String(name||'')) ? `<button class="del no-print" title="搬去 Part A.A（+10%）· 存档后 Bank Statement 变蓝色" onclick="window.__moveAA&&window.__moveAA(this)" style="color:#2563eb;font-weight:900">⬇</button>` : '')
-    + (isPartC && /(SALARY - |EPF|SOCSO|EIS)/i.test(String(name||'')) ? `<button class="del no-print" title="搬去 Part A（没有 %）" onclick="window.__moveA&&window.__moveA(this)" style="color:#16a34a;font-weight:900;font-size:15px">⬆</button>` : '');
+    + (isPartC && /(SALARY - |EPF|SOCSO|EIS)/i.test(String(name||'')) ? `<button class="del no-print" title="搬去 Part A（没有 %）" onclick="window.__moveA&&window.__moveA(this)" style="color:#16a34a;font-weight:900;font-size:15px">⬆</button>` : '')
+    + (isPartC ? `<button class="del no-print" title="搬去 Part B（Loan Amount × %）" onclick="window.__moveTo&&window.__moveTo(this,'partBBody')" style="color:#c2410c;font-weight:900;font-size:15px">⬇</button>` : '')
+    + (isPartB ? `<button class="del no-print" title="搬去 Part A - A.Charges" onclick="window.__moveTo&&window.__moveTo(this,'partCBody')" style="color:#2563eb;font-weight:900;font-size:15px">⬆</button>` : '');
   const amtCell = lockAmt
     ? `<td><input class="amt-input num" type="text" inputmode="decimal" value="${amt}" readonly style="background:#eee;color:#555"></td>`
     : `<td><input class="amt-input num" type="text" inputmode="decimal" value="${amt}" oninput="calc()" onblur="fmtInput(this)"></td>`;
@@ -326,6 +328,11 @@ window.__moveAA=function(btn){ var tr=btn.closest('tr'); if(!tr) return; var n=t
   var nt=addRow('partCBody',nm,am); var m=nt.querySelector('.mult-input'); if(m) m.value='10'; if(cid) nt.dataset.cid=cid; if(bsA) nt.dataset.bsAmt=bsA; nt.dataset.auto='0';
   try{ if(typeof formatAllAmounts==='function') formatAllAmounts(); calc(); if(typeof autoSave==='function') autoSave(); }catch(e){} };
 /* Part A.A 的 EPF / SOCSO / EIS 搬去 Part A（没有 ×、没有 %）：保留连接（cid） */
+/* Part B ⇄ Part A - A.Charges：名字 + 数目搬过去（% 不带，因为两边的 % 意思不一样） */
+window.__moveTo=function(btn,to){ var tr=btn.closest('tr'); if(!tr) return; var n=tr.querySelector('.name-input'), a=tr.querySelector('.amt-input');
+  var cid=tr.dataset.cid||'', nm=n?n.value:'', am=a?a.value:''; tr.remove();
+  var nt=addRow(to,nm,am,false,false,false); if(cid) nt.dataset.cid=cid;
+  try{ if(typeof formatAllAmounts==='function') formatAllAmounts(); calc(); if(typeof autoSave==='function') autoSave(); nt.scrollIntoView({block:'center',behavior:'smooth'}); nt.style.background='#fef9c3'; setTimeout(function(){ nt.style.background=''; },1500); }catch(e){} };
 window.__moveA=function(btn){ var tr=btn.closest('tr'); if(!tr) return; var n=tr.querySelector('.name-input'), a=tr.querySelector('.amt-input');
   var cid=tr.dataset.cid||'', bsA=tr.dataset.bsAmt||'', nm=n?n.value:'', am=a?a.value:''; tr.remove();
   var nt=addRow('partABody',nm,am,false,false,true); if(cid) nt.dataset.cid=cid; if(bsA) nt.dataset.bsAmt=bsA; nt.dataset.auto='0';
