@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201114000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201122000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -3755,7 +3755,7 @@ function CRM({ onLogout, currentUser }) {
     const c = (cs || []).find(x => x && slNameKey(x.name) === k);
     if (c && (c.loans || []).some(l => l.type === "personal")) setTimeout(() => { const cs2 = _cps.current.clients || []; ps(cs2.map(x => x.id === c.id ? { ...x, salaryStatusM: { ...(x.salaryStatusM || {}), [cur]: "stop" }, salaryStatusBy: me, salaryStatusAt: Date.now() } : x)); }, 800);
     if (Array.isArray(acc)) { const nx = acc.filter(x => !(x && String(x.ym || "") > cur && slNameKey(x.name) === k)); if (nx.length !== acc.length) saveAcc(nx); }
-    try { window.__crmAddNotice && window.__crmAddNotice({ id: uid(), kind: "ref", page: "salarylist", focus: String(name || "").toUpperCase(), to: me, from: "system", title: "⛔ STOP SALARY", task: String(name || "").toUpperCase() + " · Car Loan " + (why === "penddisb" ? "Pending Disbursement" : "Pending Sign") + " → 自动 STOP SALARY", at: Date.now() }); } catch (e) {}
+    try { window.__crmAddNotice && window.__crmAddNotice({ id: uid(), kind: "ref", page: "salarylist", focus: String(name || "").toUpperCase(), to: me, from: "system", title: "⛔ STOP SALARY", task: String(name || "").toUpperCase() + " · Car Loan " + (why === "penddisb" ? "Pending Disbursement" : why === "pendinv" ? "Pending Invoice" : "Pending Sign") + " → 自动 STOP SALARY", at: Date.now() }); } catch (e) {}
   }; }, []);
   const persist = async next => {
     /* Loan（House / Car / Personal）：谁都可以操作，不套用「只有建立的人可以改」 */
@@ -11935,7 +11935,11 @@ const tpDate = v => v ? React.createElement("span", { className: "tp-date", titl
 const BANK_COLS = ["B.RAKYAT","BSN","PBB","MUAMALAT","BANK ISLAM","ALRAJHI","MBSB","RHB","CIMB","HLB"];
 /* Personal 表格固定显示的银行（顺序 + 显示名） */
 const PERSONAL_BANKS = [["MUAMALAT", "MUAMALAT"], ["HLB", "HLB"], ["ALLIANCE", "ALB"], ["RHB", "RHB"], ["CIMB", "CIMB"], ["AEON CREDIT", "AEON .C"], ["AEON BANK", "AEON.B"], ["GX BANK", "GX BANK"], ["AMBANK", "AMB"], ["B.RAKYAT", "B.RAKYAT"], ["BANK ISLAM", "BANK ISLAM"], ["MAYBANK", "MBB"], ["UOB", "UOB"], ["MBSB", "MBSB"], ["HSBC", "HSBC"], ["ALRAJHI", "ALRAJHI"]];
-const PB_PROGRESS = [["pendsign", "Pending Sign", "#7c3aed"], ["penddisb", "Pending Disbursement", "#db2777"], ["collect", "Collect", "#0d9488"], ["nopickup", "No Pick Up", "#ea580c"], ["noaccept", "No Accept", "#111827"], ["incomplete", "Incomplete", "#0ea5e9"], ["run", "Run", "#dc2626"]];
+const PB_PROGRESS = [["pendsign", "Pending Sign", "#7c3aed"], ["penddisb", "Pending Disbursement", "#db2777"], ["collect", "Collect", "#0d9488"], ["nopickup", "No Pick Up", "#ea580c"], ["noaccept", "No Accept", "#111827"], ["incomplete", "Incomplete", "#0ea5e9"], ["run", "Run", "#dc2626"], ["pendinv", "Pending Invoice", "#2563eb"], ["end", "End", "#16a34a"]];
+/* Car Loan 银行后面的选单：只有这 4 个（照顺序） */
+const CAR_PG = ["pendsign", "pendinv", "penddisb", "end"];
+const pbOpts = (type, cur) => type === "car" ? PB_PROGRESS.filter(([k]) => CAR_PG.includes(k) || k === cur).sort((a, b) => (CAR_PG.indexOf(a[0]) + 1 || 99) - (CAR_PG.indexOf(b[0]) + 1 || 99))
+  : PB_PROGRESS.filter(([k]) => !["pendinv", "end", "nopickup"].includes(k) || k === cur);
 const pbStyle = k => { const c = (PB_PROGRESS.find(x => x[0] === k) || [0, 0, "#94a3b8"])[2]; return { color: c, borderColor: c + "55", background: c + "0f" }; };
 const CAR_BANKS = [["PBB", "PBB"], ["HLB", "HLB"], ["AMBANK", "AMB"], ["CIMB", "CIMB"], ["AEON CREDIT", "AEON"], ["GFS", "GFS"], ["X STAR", "X STAR"], ["CHAILEASE", "CHAILEASE"], ["CARSOME", "CARSOME"], ["MUAMALAT", "MUAMALAT"], ["OE CAPITAL", "OE CAPITAL"]];
 /* 只有那笔贷款的 Admin（建立的人）或老板可以删除资料；不知道是谁建的就不限制 */
@@ -12129,7 +12133,8 @@ React.createElement(LoanSumBar, { rows: statRows, yr: sumYr, setYr: setSumYr }),
   title: showClosed ? "回去还没 Close 的" : "看已经 Close 的（紫色号码）",
   style: { ...S.addBtn, background: showClosed ? "linear-gradient(135deg,#7c3aed,#6b21a8)" : "#fff", color: showClosed ? "#fff" : "#7c3aed", border: "2px solid #7c3aed", boxShadow: "none", whiteSpace: "nowrap" }
 }, showClosed ? "← BACK" : "CLOSING", " (", showClosed ? clients.reduce((n, c) => n + (c.loans || []).filter(l => l.type === type && !l.closedMark).length, 0) : closedN, ")")), isP && React.createElement("div", { style: S.filters },
-  [["all", "全部"], ["pendsign", "Pending Sign", "#7c3aed"], ["penddisb", "Pending Disbursement", "#db2777"]].map(([k, lb, col]) => {
+  (type === "car" ? [["all", "全部"], ["pendsign", "Pending Sign", "#7c3aed"], ["pendinv", "Pending Invoice", "#2563eb"], ["penddisb", "Pending Disbursement", "#db2777"], ["end", "End", "#16a34a"]]
+    : [["all", "全部"], ["pendsign", "Pending Sign", "#7c3aed"], ["penddisb", "Pending Disbursement", "#db2777"]]).map(([k, lb, col]) => {
     const n = k === "all" ? null : clients.flatMap(c => c.loans || []).filter(l => l.type === type && (showClosed ? !!l.closedMark : !l.closedMark) && (l.banks || []).some(b => b && b.dis === k && !["rejected", "unable", "fraud"].includes(b.status))).length;
     return React.createElement(Chip, { key: k, active: pgFilter === k, onClick: () => setPgFilter(k), label: lb + (n == null ? "" : " " + n), color: col }); })), !isP && /*#__PURE__*/React.createElement("div", {
   style: S.filters
@@ -14053,7 +14058,7 @@ function LoanBlock({
     }) });
   }, [loan.id, banks.length]);
   /* Car Loan 选 Pending Sign → 自动 STOP SALARY（Salary Status / Salary Listing / Bank Statement） */
-  const carPend = (k, v) => { if (k === "dis" && (v === "pendsign" || v === "penddisb") && loan.type === "car") setTimeout(() => { try { window.__crmCarPendSign && window.__crmCarPendSign(clientName, v); } catch (e) {} }, 300); };
+  const carPend = (k, v) => { if (k === "dis" && (v === "pendsign" || v === "pendinv" || v === "penddisb") && loan.type === "car") setTimeout(() => { try { window.__crmCarPendSign && window.__crmCarPendSign(clientName, v); } catch (e) {} }, 300); };
   const setBank = (i, k, v) => (carPend(k, v), onUpdate({
     ...loan,
     banks: banks.map((b, j) => j === i ? {
@@ -14292,7 +14297,7 @@ function LoanBlock({
     style: { ...S.bankInput, fontWeight: 700, ...pbStyle(b.dis) },
     value: PB_PROGRESS.some(x => x[0] === b.dis) ? b.dis : "",
     onChange: e => setBankV(i, b, "dis", e.target.value)
-  }, /*#__PURE__*/React.createElement("option", { value: "" }, "—"), PB_PROGRESS.filter(([k]) => k !== "nopickup" || loan.type === "car" || b.dis === "nopickup").map(([k, l]) => /*#__PURE__*/React.createElement("option", { key: k, value: k }, l))), loan.type === "personal" && /*#__PURE__*/React.createElement("input", {
+  }, /*#__PURE__*/React.createElement("option", { value: "" }, "—"), pbOpts(loan.type, b.dis).map(([k, l]) => /*#__PURE__*/React.createElement("option", { key: k, value: k }, l))), loan.type === "personal" && /*#__PURE__*/React.createElement("input", {
     type: "date",
     title: "日期（加银行时自动填当天）",
     style: { ...S.bankInput, width: 140, flex: "0 0 140px" },
@@ -15637,6 +15642,8 @@ html body .vf-head span { color: var(--th-fg, #fff) !important; font-size: 11.5p
 .tp-bk.pg-incomplete { color: #fff; background: linear-gradient(135deg,#7dd3fc,#38bdf8); border: 1px solid #0ea5e9; }
 .tp-bk.pg-pendsign { color: #fff; background: linear-gradient(135deg,#a78bfa,#7c3aed); border: 1px solid #6d28d9; }
 .tp-bk.pg-penddisb { color: #fff; background: linear-gradient(135deg,#f472b6,#db2777); border: 1px solid #be185d; }
+.tp-bk.pg-pendinv { color: #fff; background: linear-gradient(135deg,#60a5fa,#2563eb); border: 1px solid #1d4ed8; }
+.tp-bk.pg-end { color: #fff; background: linear-gradient(135deg,#4ade80,#16a34a); border: 1px solid #15803d; }
 .tp-bk.pg-noaccept { color: #fff; background: linear-gradient(135deg,#334155,#0f172a); border: 1px solid #000; }
 .tp-bk[class*="pg-"] small { opacity: .85; }
 .tp-bk.disb { color: #fff; background: linear-gradient(135deg,#f472b6,#db2777); border: 1px solid #be185d; box-shadow: 0 3px 10px -3px rgba(219,39,119,.5); }
