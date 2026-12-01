@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201130000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201130500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7238,10 +7238,10 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
             agP ? h("div", { title: "连接 " + agP.form + " 的 Consultancy Fee (%)（要改去 Agreement 改）", style: { minWidth: 24, flex: "0 0 auto", textAlign: "center", fontWeight: 900, cursor: "help", borderBottom: "2px dotted #0ea5e9" } }, agP.pct) :
             h("div", { style: { width: "calc(" + Math.max(2, String(cf || "").length) + "ch + 8px)", minWidth: 24, flex: "0 0 auto" } }, tx(cf, v => setD(p => ({ ...p, cf: v.replace(/[^\d.]/g, ""), agent: ag })), { textAlign: "center", fontWeight: 900 }, "")),
             h("span", { style: { fontWeight: 900, fontSize: 11.5 } }, "%")); })() : k === 7 ? tx(d.ic, v => set("ic", v), { fontWeight: 800 }, "IC") : fr(k, "c", { fontWeight: 400 })),
-      h("td", { style: { ...cell, minWidth: 90 } }, k === 0 ? h("input", { ...ro, value: d.salary || "", placeholder: "SALARY", onChange: e => set("salary", e.target.value), onFocus: ev.onFocus, onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (/^[\d,]+(\.\d+)?$/.test(t)) set("salary", lsFmt(lsNum(t))); setTimeout(() => commit(), 0); }, style: { ...box, ...aw(d.salary || "SALARY"), textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" } })
+      h("td", { style: { ...cell, minWidth: 90 } }, k === 0 ? h("input", { ...ro, className: "bs-ph", value: d.salary || "", placeholder: "SALARY", onChange: e => set("salary", e.target.value), onFocus: ev.onFocus, onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (/^[\d,]+(\.\d+)?$/.test(t)) set("salary", lsFmt(lsNum(t))); setTimeout(() => commit(), 0); }, style: { ...box, ...aw(d.salary || "SALARY"), textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" } })
         : k === 1 || k === 2 ? (() => {   /* SALARY 下面：ALLOWANCE / COMMISSION → 自动进 Salary Listing 的 ALW / COMM */
           const ck = k + "_d", v = (d.cells || {})[ck] || "", setC = nv => setD(p => ({ ...p, cells: { ...(p.cells || {}), [ck]: nv } }));
-          return h("input", { ...ro, className: "keep-case", value: v, placeholder: k === 1 ? "ALLOWANCE" : "COMMISSION", title: (k === 1 ? "ALLOWANCE" : "COMMISSION") + " → 自动进 Salary Listing",
+          return h("input", { ...ro, className: "keep-case bs-ph", value: v, placeholder: k === 1 ? "ALLOWANCE" : "COMMISSION", title: (k === 1 ? "ALLOWANCE" : "COMMISSION") + " → 自动进 Salary Listing",
             onChange: e => setC(e.target.value), onFocus: ev.onFocus,
             onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (BS_NUM_RE.test(t) && t !== lsFmt(lsNum(t))) setC(lsFmt(lsNum(t))); setTimeout(() => commit(), 0); },
             style: { ...box, ...aw(v || (k === 1 ? "ALLOWANCE" : "COMMISSION")), textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" } }); })()
@@ -15673,6 +15673,7 @@ html body .vf-head span { color: var(--th-fg, #fff) !important; font-size: 11.5p
 .tp-bk.pg-pendsign { color: #fff; background: linear-gradient(135deg,#a78bfa,#7c3aed); border: 1px solid #6d28d9; }
 .tp-bk.pg-penddisb { color: #fff; background: linear-gradient(135deg,#f472b6,#db2777); border: 1px solid #be185d; }
 .tp-bk.pg-pendinv { color: #fff; background: linear-gradient(135deg,#60a5fa,#2563eb); border: 1px solid #1d4ed8; }
+.bs-ph::placeholder { color: #cbd5e1; opacity: 1; font-weight: 900; }   /* Bank Statement：SALARY / ALLOWANCE / COMMISSION 浅色备注（像 ＋ BACKDATE） */
 .tp-bk.pg-end { color: #fff; background: linear-gradient(135deg,#4ade80,#16a34a); border: 1px solid #15803d; }
 .tp-bk.pg-noaccept { color: #fff; background: linear-gradient(135deg,#334155,#0f172a); border: 1px solid #000; }
 .tp-bk[class*="pg-"] small { opacity: .85; }
