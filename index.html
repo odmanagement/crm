@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261130160500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201103500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1872,6 +1872,10 @@ const NAV = [{
   }, {
     id: "acc_salary",
     label: "Salary Listing",
+    icon: Wallet
+  }, {
+    id: "acc_comm",   /* Commission：House Loan Approved / PL Costing 付清（青色）/ Car Costing 打勾 */
+    label: "Commission",
     icon: Wallet
   }, {
     id: "acc_final",
@@ -4183,7 +4187,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
-  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
+  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? React.createElement(CommissionPage, { currentUser, clients }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
     clients: clients,
     currentUser: currentUser,
     onSetStatus: (cid, st, mo) => persist(clients.map(c => c.id === cid ? { ...c, salaryStatusM: { ...(c.salaryStatusM || {}), [mo]: st }, salaryStatusBy: canonUser(currentUser || ""), salaryStatusAt: Date.now() } : c)),
@@ -7633,6 +7637,93 @@ function AccSalaryPage({ currentUser }) {
     h("div", { style: { fontSize: 12.5, color: "#94a3b8", marginTop: 8 } }, (canEdit ? "🎨 颜色：按上面「🎨 颜色」再点格子（电脑也可以直接右键点格子）· " : "") + "TOTAL = NET + 后面的 COMM · 数目打完自动加 2 个小数点 · ◀ ▶ 换月份"));
 }
 /* ACCOUNT 的新页面（内容还没定） */
+/* ===== ACCOUNT → Commission =====
+   自动跳进来的：
+   🏠 House Loan：Approved / Disbursed（Joey 那边 Approve 了）
+   💼 PL Costing（Finpro / Future）：Balance 付清（青色 / 紫色那几行）→ Alice / Money / VV 的
+   🚗 Car Costing：Admin 后面那个勾打了
+   Commission 数目 / 已付 → 存在 commission_list（照来源的 id） */
+function CommissionPage({ currentUser, clients }) {
+  const h = React.createElement, me = canonUser(currentUser || "");
+  const [drafts] = useCloudList("form_drafts"), [metaL] = useCloudList("costing_meta"), [extL] = useCloudList("costing_extras");
+  const [cm, saveCm] = useCloudList("commission_list");
+  const [ym, setYm] = React.useState(() => { try { return localStorage.getItem("crm_comm_ym") || "all"; } catch (e) { return "all"; } });
+  const [typeF, setTypeF] = React.useState(""), [admF, setAdmF] = React.useState(""), [q, setQ] = React.useState(""), [paidF, setPaidF] = React.useState("");
+  React.useEffect(() => { try { localStorage.setItem("crm_comm_ym", ym); } catch (e) {} }, [ym]);
+  const iso = t => { if (!t) return ""; if (/^\d{4}-\d{2}-\d{2}/.test(String(t))) return String(t).slice(0, 10); const x = new Date(t); return isNaN(x) ? "" : x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  const agVal = (d, k) => { const x = (d.values || []).find(v => v[0] === k); return x ? String(x[1] || "") : ""; };
+  const rows = [];
+  /* 🏠 House Loan */
+  (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house" || !houseApproved(l)) return;
+    if (![l.createdBy, l.staff, c.staff, c.createdBy].some(u => u && sameUser(u, "joey"))) return;   /* House Loan：只要 Joey 的 */
+    const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
+    rows.push({ id: "hl:" + l.id, type: "HOUSE", name: c.name || "", agent: l.agent || "", admin: "joey", date: iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date), amt, bank: ab.map(b => b.bank).filter(Boolean).join(" / ") }); }));
+  /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
+  const mm = new Map((Array.isArray(metaL) ? metaL : []).filter(x => x && x.id).map(x => [x.id, x]));
+  const ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
+  const seen = new Set();
+  (Array.isArray(drafts) ? drafts : []).filter(d => d && !d.deleted && /COSTING_PART|CAR_SALES_QUOTATION/i.test(d.file || "")).sort((a, b) => (b.at || 0) - (a.at || 0)).forEach(d0 => {
+    const m = mm.get(d0.id) || d0.meta, d = { ...d0, meta: m }, nm = costKeyName(d), k = d.file + "|" + nm; if (nm) { if (seen.has(k)) return; seen.add(k); }
+    const e = ex.get(d.id) || {}; if (e.bad || d.bad) return;   /* 跑了的不算 */
+    const isCar = d.file === "CAR_SALES_QUOTATION.html", date0 = e.date || d.date || iso(d.c0 || d.at);
+    if (isCar) { if (!(e.chk || d.chk)) return; const ck = e.chk || d.chk;
+      rows.push({ id: "cs:" + d.id, type: "CAR", name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: iso(ck.at) || date0, amt: m && m.subtotal != null ? m.subtotal : 0 }); return; }
+    if (!costPaid(m)) return;
+    const kind = /FUTURE/i.test(d.file) ? "FUTURE" : /FINPRO/i.test(d.file) ? "FINPRO" : "PL";
+    rows.push({ id: "pl:" + d.id, type: kind, name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: date0, amt: m.subtotal || 0 }); });
+  const cmOf = id => (Array.isArray(cm) ? cm : []).find(x => x && x.id === id) || {};
+  const setCm = (id, p) => { const cur = Array.isArray(cm) ? cm : [], o = cur.find(x => x && x.id === id) || { id }; saveCm([...cur.filter(x => x && x.id !== id), { ...o, ...p, id, by: me, at: Date.now() }]); };
+  const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
+  const ql = q.trim().toLowerCase();
+  const vis = rows.filter(r => (ym === "all" || String(r.date || "").slice(0, 7) === ym) && (!typeF || (typeF === "PL" ? ["PL", "FINPRO", "FUTURE"].includes(r.type) : r.type === typeF)) && (!admF || r.admin === admF)
+    && (!paidF || (paidF === "paid" ? !!cmOf(r.id).paid : !cmOf(r.id).paid)) && (!ql || [r.name, r.agent, r.admin, r.bank].join(" ").toLowerCase().includes(ql)))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.name).localeCompare(String(b.name)));
+  const admins = Array.from(new Set(rows.map(r => r.admin).filter(Boolean))).sort();
+  const TY = { HOUSE: ["🏠 HOUSE", "#0f766e", "#ccfbf1"], FINPRO: ["💼 FINPRO", "#1d4ed8", "#dbeafe"], FUTURE: ["💼 FUTURE", "#c2410c", "#ffedd5"], PL: ["💼 PL", "#6d28d9", "#ede9fe"], CAR: ["🚗 CAR", "#a21caf", "#fae8ff"] };
+  const totC = vis.reduce((t, r) => t + lsNum(cmOf(r.id).amt || 0), 0), totP = vis.filter(r => cmOf(r.id).paid).reduce((t, r) => t + lsNum(cmOf(r.id).amt || 0), 0);
+  const byAdm = {}; vis.forEach(r => { const a = r.admin || "—"; byAdm[a] = byAdm[a] || { n: 0, c: 0 }; byAdm[a].n++; byAdm[a].c += lsNum(cmOf(r.id).amt || 0); });
+  const ro = READONLY_USERS.includes(me);
+  const th = { background: "#b91c1c", color: "#fff", padding: "10px 12px", fontSize: 11.5, fontWeight: 900, letterSpacing: ".04em", textAlign: "left", whiteSpace: "nowrap", position: "sticky", top: 0 };
+  const td = { padding: "9px 12px", borderBottom: "1px solid #eef0f4", fontSize: 13, whiteSpace: "nowrap" };
+  const selS = { border: "2px solid #c7d2fe", borderRadius: 12, padding: "8px 12px", fontWeight: 900, fontSize: 13, fontFamily: "inherit", background: "#fff", color: "#3730a3", cursor: "pointer" };
+  const monName = k => k === "all" ? "全部月份" : ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][+k.slice(5) - 1] + " " + k.slice(0, 4);
+  return h("div", { className: "cz-page" },
+    h("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 } },
+      h("select", { value: ym, onChange: e => setYm(e.target.value), style: selS }, ["all"].concat(yms).map(k => h("option", { key: k, value: k }, monName(k)))),
+      h("select", { value: typeF, onChange: e => setTypeF(e.target.value), style: selS }, h("option", { value: "" }, "全部种类"), h("option", { value: "HOUSE" }, "🏠 House Loan"), h("option", { value: "PL" }, "💼 PL Costing"), h("option", { value: "CAR" }, "🚗 Car Costing")),
+      h("select", { value: admF, onChange: e => setAdmF(e.target.value), style: selS }, h("option", { value: "" }, "全部 Admin"), admins.map(a => h("option", { key: a, value: a }, a.toUpperCase()))),
+      h("select", { value: paidF, onChange: e => setPaidF(e.target.value), style: selS }, h("option", { value: "" }, "已付 + 未付"), h("option", { value: "unpaid" }, "未付"), h("option", { value: "paid" }, "已付")),
+      h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "SEARCH NAME / AGENT / ADMIN", style: { flex: 1, minWidth: 180, border: "1px solid #e2e8f0", borderRadius: 12, padding: "9px 14px", fontFamily: "inherit", fontSize: 13 } })),
+    h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 } },
+      Object.keys(byAdm).sort().map(a => h("div", { key: a, onClick: () => setAdmF(admF === a ? "" : a), style: { cursor: "pointer", display: "flex", alignItems: "center", gap: 8, background: admF === a ? "#ede9fe" : "#fff", border: "1px solid " + (admF === a ? "#a78bfa" : "#e2e8f0"), borderRadius: 12, padding: "6px 12px" } },
+        czAvatar(a, 24), h("b", { style: { fontSize: 12.5 } }, a.toUpperCase()), h("span", { style: { fontSize: 12, color: "#64748b", fontWeight: 800 } }, byAdm[a].n + " 个"), h("span", { style: { fontSize: 12.5, color: "#0f766e", fontWeight: 900 } }, "RM " + lsFmt(byAdm[a].c)))),
+      h("div", { style: { marginLeft: "auto", display: "flex", gap: 8 } },
+        h("div", { style: { background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: 12, padding: "6px 14px", fontWeight: 900, color: "#0f766e", fontSize: 13 } }, "COMMISSION RM " + lsFmt(totC)),
+        h("div", { style: { background: "#f0fdf4", border: "1px solid #86efac", borderRadius: 12, padding: "6px 14px", fontWeight: 900, color: "#15803d", fontSize: 13 } }, "已付 RM " + lsFmt(totP)),
+        h("div", { style: { background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 12, padding: "6px 14px", fontWeight: 900, color: "#b91c1c", fontSize: 13 } }, "未付 RM " + lsFmt(totC - totP)))),
+    h("div", { style: { background: "#fff", borderRadius: 14, overflow: "auto", border: "1px solid #eef0f4", maxHeight: "calc(100vh - 230px)" } },
+      h("table", { style: { width: "100%", borderCollapse: "collapse" } },
+        h("thead", null, h("tr", null, ["#", "种类", "DATE", "NAME", "AGENT", "ADMIN", "AMOUNT", "COMMISSION (RM)", "已付", "REMARK"].map((x, i) => h("th", { key: i, style: { ...th, ...(i === 6 || i === 7 ? { textAlign: "right" } : {}) } }, x)))),
+        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 10, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan Approved / PL Costing 付清 / Car Costing 打勾 会自动出现）")) :
+          vis.map((r, i) => { const c = cmOf(r.id), ty = TY[r.type] || [r.type, "#334155", "#f1f5f9"], bg = c.paid ? { background: "#f0fdf4" } : {};
+            return h("tr", { key: r.id },
+              h("td", { style: { ...td, ...bg, color: "#94a3b8", fontWeight: 800 } }, i + 1),
+              h("td", { style: { ...td, ...bg } }, h("span", { style: { background: ty[2], color: ty[1], borderRadius: 999, padding: "2px 9px", fontWeight: 900, fontSize: 11 } }, ty[0])),
+              h("td", { style: { ...td, ...bg, fontWeight: 800 } }, r.date ? r.date.split("-").reverse().join("/") : "—"),
+              h("td", { style: { ...td, ...bg, fontWeight: 900 }, title: r.bank || undefined }, String(r.name || "—").toUpperCase(), r.bank ? h("div", { style: { fontSize: 10.5, color: "#64748b", fontWeight: 700 } }, r.bank.toUpperCase()) : null),
+              h("td", { style: { ...td, ...bg, fontWeight: 700 } }, String(r.agent || "—").toUpperCase()),
+              h("td", { style: { ...td, ...bg } }, h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 12.5 } }, czAvatar(r.admin || "?", 22), String(r.admin || "—").toUpperCase())),
+              h("td", { style: { ...td, ...bg, textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" } }, r.amt ? "RM " + lsFmt(r.amt) : "—"),
+              h("td", { style: { ...td, ...bg, textAlign: "right" } }, h("input", { key: r.id + ":" + (c.amt || ""), defaultValue: c.amt || "", readOnly: ro, placeholder: "0.00", inputMode: "decimal",
+                onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if (v !== (c.amt || "")) setCm(r.id, { amt: v }); },
+                onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
+                style: { width: 110, textAlign: "right", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#0f766e", background: "#fff" } })),
+              h("td", { style: { ...td, ...bg } }, h("button", { disabled: ro, onClick: () => setCm(r.id, { paid: c.paid ? null : { by: me, at: Date.now() } }), title: c.paid ? "已付 · " + String(c.paid.by || "").toUpperCase() + " · " + new Date(c.paid.at || 0).toLocaleDateString("en-GB") + "（按一下取消）" : "按一下 = 已付",
+                style: { width: 24, height: 24, borderRadius: 6, border: "2px solid " + (c.paid ? "#16a34a" : "#cbd5e1"), background: c.paid ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro ? "default" : "pointer", padding: 0 } }, c.paid ? "✓" : "")),
+              h("td", { style: { ...td, ...bg } }, h("input", { key: r.id + ":r:" + (c.rmk || ""), defaultValue: c.rmk || "", readOnly: ro, placeholder: "REMARK…", onBlur: e => { const v = e.target.value; if (v !== (c.rmk || "")) setCm(r.id, { rmk: v }); },
+                onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { width: 180, border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontFamily: "inherit", fontSize: 12.5 } }))); })))),
+    h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing 的 Balance 要先在 Costing 页算好才会出现；Car Costing 要 Admin 后面那个勾打了才会出现。"));
+}
 function AccountBlankPage({ title }) {
   const h = React.createElement;
   return h("div", { className: "cz-page" }, h("div", { style: { background: "rgba(255,255,255,.95)", borderRadius: 16, padding: 40, textAlign: "center", border: "1px solid #eef0f4", boxShadow: "0 8px 24px -14px rgba(0,0,0,.25)" } },
