@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201174800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201181000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -3761,6 +3761,24 @@ function CRM({ onLogout, currentUser }) {
     if (Array.isArray(acc)) { const nx = acc.filter(x => !(x && String(x.ym || "") > cur && slNameKey(x.name) === k)); if (nx.length !== acc.length) saveAcc(nx); }
     try { window.__crmAddNotice && window.__crmAddNotice({ id: uid(), kind: "ref", page: "salarylist", focus: String(name || "").toUpperCase(), to: me, from: "system", title: "⛔ STOP SALARY", task: String(name || "").toUpperCase() + " · Car Loan " + (why === "penddisb" ? "Pending Disbursement" : why === "pendinv" ? "Pending Invoice" : "Pending Sign") + " → 自动 STOP SALARY", at: Date.now() }); } catch (e) {}
   }; }, []);
+  /* Car Loan 自动换银行后面的进度（Car Quotation 新开 → Pending Sign；Car Appointment 隔天 → Pending Invoice；Car Costing 打勾 → End） */
+  React.useEffect(() => { window.__crmCarFlowApply = ops => {
+    const { clients: cs, persist: ps } = _cps.current; if (!Array.isArray(cs) || !cs.length || isReadOnlyUser()) return;
+    const ORD = { sign: 1, inv: 2, end: 3 }; ops = ops.slice().sort((a, b) => ORD[a.flag] - ORD[b.flag]);
+    let chAll = false; const pend = [];
+    const next = cs.map(c => { const my = ops.filter(o => slNameKey(o.name) === slNameKey(c.name)); if (!my.length || !(c.loans || []).some(l => l && l.type === "car")) return c;
+      let ch = false;
+      const loans = (c.loans || []).map(l => { if (!l || l.type !== "car") return l; let L = l;
+        my.forEach(o => { if ((L.carAuto || {})[o.flag]) return;   /* 每一步只自动做一次，之后自己改的不会被盖 */
+          const use = (L.banks || []).filter(b => b && (b.status === "approved" || b.status === "disbursed")); if (!use.length) return;   /* 还没有银行 Approved → 等 */
+          let any = false; const banks = (L.banks || []).map(b => use.includes(b) && o.from.includes(b.dis || "") ? (any = true, { ...b, dis: o.to }) : b);
+          L = { ...L, banks, carAuto: { ...(L.carAuto || {}), [o.flag]: Date.now() } }; ch = true;
+          if (any && (o.to === "pendsign" || o.to === "pendinv") && !my.some(z => z.flag === "end" && !(l.carAuto || {}).end)) pend.push([c.name, o.to]); });   /* 同时已经 End 的不用 STOP SALARY */
+        return L; });
+      if (!ch) return c; chAll = true; return { ...c, loans }; });
+    if (!chAll) return; ps(next);
+    pend.forEach(([n, w]) => { try { window.__crmCarPendSign && window.__crmCarPendSign(n, w); } catch (e) {} });
+  }; }, []);
   const persist = async next => {
     /* Loan（House / Car / Personal）：谁都可以操作，不套用「只有建立的人可以改」 */
     /* Personal Loan 一 Submit，同一个人也有 Car Loan → 通知 Lucas 去 Submit Car Loan（有声音） */
@@ -4069,7 +4087,7 @@ function CRM({ onLogout, currentUser }) {
   return /*#__PURE__*/React.createElement("div", {
     className: "app-shell" + (USER_THEMES[canonUser(currentUser)] ? " theme-" + USER_THEMES[canonUser(currentUser)] : ""),
     style: S.shell
-  }, /*#__PURE__*/React.createElement("style", null, CSS), OD_PAY_NOTIFY.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(OdPayWatch, { me: currentUser }) : null, PL_APPROVE_NOTIFY.some(u => sameUser(u, currentUser)) ? React.createElement(PlApproveWatch, { me: currentUser, clients }) : null, currentUser && !READONLY_USERS.includes(canonUser(currentUser)) ? React.createElement(CarApptAutoAdd, { me: currentUser }) : null, SL_REMIND_USERS.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(SalStatusRemind, { me: currentUser }) : null, /* 收回 Salary 提醒：取消了（BsCollectRemind 不用） */ /*#__PURE__*/React.createElement(SideNav, {
+  }, /*#__PURE__*/React.createElement("style", null, CSS), OD_PAY_NOTIFY.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(OdPayWatch, { me: currentUser }) : null, PL_APPROVE_NOTIFY.some(u => sameUser(u, currentUser)) ? React.createElement(PlApproveWatch, { me: currentUser, clients }) : null, currentUser && !READONLY_USERS.includes(canonUser(currentUser)) ? React.createElement(CarApptAutoAdd, { me: currentUser }) : null, currentUser && !READONLY_USERS.includes(canonUser(currentUser)) ? React.createElement(CarFlowAuto, { clients }) : null, SL_REMIND_USERS.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(SalStatusRemind, { me: currentUser }) : null, /* 收回 Salary 提醒：取消了（BsCollectRemind 不用） */ /*#__PURE__*/React.createElement(SideNav, {
     page: page,
     setPage: setPage,
     openGroups: openGroups,
@@ -9804,6 +9822,26 @@ const CAR_APPT_TIMES = { cimb: "9:30 AM", batucaves: "10:15 AM", pbb: "11:00 AM"
 /* Car Costing 的顾客名字：第一页的 Customer Name（不是 Agent） */
 const carClientName = d => { try { const p = d && d.native && d.native.data && d.native.data.pages; const v = p && p[0] && p[0].inputs && p[0].inputs[0]; if (v && String(v).trim()) return String(v).trim(); } catch (e) {}
   return (d && d.meta && d.meta.client) || ""; };
+/* Car Loan 自动进度：只算 CAR_FLOW_FROM 之后新开 / 新排 / 新打勾的 */
+const CAR_FLOW_FROM = 1796115600000;
+const carDmyTs = s => { const m = /^\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})/.exec(String(s || "")); if (!m) return 0; const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[2] - 1, +m[1]).getTime(); };
+function CarFlowAuto({ clients }) {
+  const [drafts] = useCloudList("form_drafts"), [extL] = useCloudList("costing_extras"), [appts] = useCloudList("car_appts");
+  const nC = (clients || []).length;
+  React.useEffect(() => { const t = setTimeout(() => { try {
+    if (!Array.isArray(drafts) || !nC) return; const ops = [], ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
+    drafts.filter(d => d && !d.deleted && /^CAR_SALES_QUOTATION\.html$/i.test(d.file || "")).forEach(d => { const nm = carClientName(d); if (!nm || /^未命名/.test(nm)) return;
+      const e = ex.get(d.id) || {}, ck = e.chk || d.chk;
+      if ((d.c0 || d.at || 0) >= CAR_FLOW_FROM) ops.push({ name: nm, flag: "sign", from: [""], to: "pendsign" });   /* 新开 Car Quotation → Pending Sign */
+      if (ck && (ck.at || 0) >= CAR_FLOW_FROM) ops.push({ name: nm, flag: "end", from: ["", "pendsign", "pendinv", "penddisb"], to: "end" }); });   /* Car Costing 打勾 → End（Commission 那边也会出现） */
+    const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    (Array.isArray(appts) ? appts : []).forEach(x => { if (!x || !x.name || Math.max(x.at || 0, x.updatedAt || 0) < CAR_FLOW_FROM) return;
+      const ds = Object.values(x.stops || {}).filter(v => v && !v.x && v.date).map(v => carDmyTs(v.date)).filter(Boolean); if (!ds.length) return;
+      if (Math.max(...ds) < t0) ops.push({ name: x.name, flag: "inv", from: ["", "pendsign"], to: "pendinv" }); });   /* 约好的日子过了（隔天）→ Pending Invoice */
+    if (ops.length && window.__crmCarFlowApply) window.__crmCarFlowApply(ops);
+  } catch (e) { console.error(e); } }, 2000); return () => clearTimeout(t); }, [drafts, extL, appts, nC]);
+  return null;
+}
 function CarApptAutoAdd({ me }) {
   const [drafts, , dFresh] = useCloudList("form_drafts"), [appts, saveAppts, fresh] = useCloudList("car_appts");
   React.useEffect(() => {
