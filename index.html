@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201124500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201125500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6934,7 +6934,12 @@ function SalToBsSync({ currentUser }) {
    · 只由 Salary Listing 的编辑（Chialing）的电脑来做，避免几个人一起加重复
    · SALARY：Salary Listing 那格空的、或者之前是自动带过来的（没手动改过）才会跟着 Bank Statement 变
    · END 了的人不加 */
+/* 现在在出哪个月的工资：Chialing 在 Salary Listing 选（存在 acc_sal_cfg 的 payM）；没选过 → 15 号之前 = 上个月，之后 = 这个月 */
+const accYmShift = (ym, n) => { const [y, m] = String(ym).split("-").map(Number), t = y * 12 + (m - 1) + n; return Math.floor(t / 12) + "-" + String(t % 12 + 1).padStart(2, "0"); };
+const accPayYm = cfg => { const c = Array.isArray(cfg) && cfg.find(x => x && x.id === "payM"); if (c && /^\d{4}-\d{2}$/.test(c.ym || "")) return c.ym;
+  const d = new Date(), cur = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); return d.getDate() <= 15 ? accYmShift(cur, -1) : cur; };
 function BsToSalSync({ currentUser }) {
+  const [payCfg, , payFresh] = useCloudList("acc_sal_cfg");
   const [sal, saveSal, sFresh] = useCloudList("acc_salary");
   const [p1, , f1] = useCloudList("bank_stmt_people");
   const [p2, , f2] = useCloudList("bank_stmt_people_rencai");
@@ -6942,8 +6947,10 @@ function BsToSalSync({ currentUser }) {
     const me = canonUser(currentUser || "");
     if (!ACC_SAL_EDITORS.includes(me) || !sFresh || !f1 || !f2 || !Array.isArray(sal)) return;
     const t = setTimeout(() => {
-      const now = new Date(), ym = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+      const ym = accPayYm(payCfg);   /* 出哪个月的工资，就放进那个月（11 月还没出完 → 不会跑去 12 月） */
       let list = sal.slice(), ch = false;
+      /* 之前自动放进「之后月份」的（还没人动过）→ 拿掉，等出那个月工资才放 */
+      if (payFresh) { const n0 = list.length; list = list.filter(x => !(x && x.autoBs && String(x.ym || "") > ym && !x.updBy && !x.autoSl && !x.slChk)); if (list.length !== n0) ch = true; }
       [[p1, false], [p2, true]].forEach(([ppl, rc]) => (Array.isArray(ppl) ? ppl : []).forEach(p => {
         const bs = p && p.bankStmt; if (!p || !p.name || !bs || !bs.started || bs.ended) return;
         const k = slNameKey(p.name); if (!k) return;
@@ -6970,7 +6977,7 @@ function BsToSalSync({ currentUser }) {
       if (ch) saveSal(list);
     }, 3000);
     return () => clearTimeout(t);
-  }, [sal, p1, p2, sFresh, f1, f2]);
+  }, [sal, p1, p2, sFresh, f1, f2, payCfg, payFresh]);
   return null;
 }
 /* Agreement（Finpro / Future）的 Consultancy Fee (%)（fPct）→ 同名字的 Bank Statement C.F %（最新那份 Agreement） */
@@ -7563,6 +7570,8 @@ function AccSalaryPage({ currentUser }) {
   /* 隐藏栏：只有 Chialing 可以隐藏 / 显示；她隐藏了，大家都看不到（存在云端） */
   const [hidCfg, saveHidCfg] = useCloudList("acc_sal_cfg");
   const hid = ((Array.isArray(hidCfg) && (hidCfg.find(x => x && x.id === "hide") || {}).cols) || []).filter(k => ACC_COLK.includes(k));
+  const payYm = accPayYm(hidCfg);
+  const setPayYm = v => { const cur = Array.isArray(hidCfg) ? hidCfg : []; saveHidCfg([...cur.filter(x => x && x.id !== "payM"), { id: "payM", ym: v, by: canonUser(currentUser || ""), at: Date.now() }]); };
   const saveHid = v => { if (!canEdit) return; const cur = Array.isArray(hidCfg) ? hidCfg : []; saveHidCfg([...cur.filter(x => x && x.id !== "hide"), { id: "hide", cols: v, by: canonUser(currentUser || ""), at: Date.now() }]); };
   const [hidMenu, setHidMenu] = React.useState(null);
   React.useEffect(() => { if (!hidMenu) return; const f = () => setHidMenu(null); window.addEventListener("click", f); window.addEventListener("scroll", f, true); return () => { window.removeEventListener("click", f); window.removeEventListener("scroll", f, true); }; }, [hidMenu]);
@@ -7592,7 +7601,12 @@ function AccSalaryPage({ currentUser }) {
       h("button", { onClick: () => shift(-1), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 999, width: 32, height: 32, cursor: "pointer", fontWeight: 900 } }, "◀"),
       h("div", { style: { fontWeight: 900, fontSize: 20, color: "#1e1b4b", minWidth: 190, textAlign: "center" } }, ymLabel(ym) + " Salary"),
       h("button", { onClick: () => shift(1), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 999, width: 32, height: 32, cursor: "pointer", fontWeight: 900 } }, "▶"),
-      ym !== defYm && h("button", { onClick: () => goYm(defYm), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 999, padding: "6px 12px", cursor: "pointer", fontWeight: 800, fontSize: 12 } }, "这个月"),
+      ym !== payYm && h("button", { onClick: () => goYm(payYm), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 999, padding: "6px 12px", cursor: "pointer", fontWeight: 800, fontSize: 12 } }, "现在出的月份"),
+      /* 现在在出哪个月的工资：Bank Statement 自动加人 / Salary Status 都跟这个月 */
+      h("label", { title: "现在在出哪个月的工资 → Bank Statement 自动加的人、Salary Status 都放进这个月", style: { display: "inline-flex", alignItems: "center", gap: 6, background: "#fef3c7", border: "1px solid #fcd34d", borderRadius: 999, padding: "4px 10px", fontWeight: 900, fontSize: 12, color: "#92400e", whiteSpace: "nowrap" } }, "现在出",
+        (canEdit || isMissionBoss(currentUser)) ? h("select", { value: payYm, onChange: e => setPayYm(e.target.value), style: { border: "none", background: "transparent", fontWeight: 900, fontSize: 12, color: "#92400e", cursor: "pointer", fontFamily: "inherit" } },
+          [-2, -1, 0, 1].map(n => accYmShift(defYm, n)).concat(payYm).filter((v, i, a) => a.indexOf(v) === i).sort().map(v => h("option", { key: v, value: v }, ymLabel(v))))
+          : h("span", null, ymLabel(payYm)), "工资"),
       h("div", { style: { ...S.searchWrap, flex: 1, marginBottom: 0, minWidth: 200 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search name / company / agent", value: sq, onChange: e => setSq(e.target.value) })),
       !canEdit && h("span", { style: { background: "#f1f5f9", color: "#64748b", borderRadius: 999, padding: "6px 12px", fontWeight: 800, fontSize: 12 } }, "👁 只能看 · 只有 CHIALING 可以改"),
       canEdit && h("button", { onClick: e => { e.stopPropagation(); setPaint(v => !v); setPop(null); }, title: "打开后点格子 = 换字颜色 / Highlight（也可以直接右键点格子）", style: { border: paint ? "2px solid #7c3aed" : "1px solid #e2e8f0", background: paint ? "#f3e8ff" : "#fff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, paint ? "🎨 颜色模式（开）" : "🎨 颜色"),
@@ -8033,8 +8047,11 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
   /* 一次性：全部 Salary Status 放空，给人重新选（只做一次） */
   React.useEffect(() => { if (isReadOnlyUser() || !useCloud || !(clients || []).length) return; (async () => { try { if (await DB._rawGet("sl_reset_v1")) return;
     await DB.set("sl_reset_v1", JSON.stringify({ at: new Date().toISOString(), by: canonUser(window.__crmUser || "") })); onClearAll && onClearAll(); saveSlSt([]); } catch (e) {} })(); }, [(clients || []).length > 0]);
-  const nowM = (() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); })();
-  const [stM, setStM] = React.useState(nowM);
+  const [payCfgS] = useCloudList("acc_sal_cfg");
+  const nowM = accPayYm(payCfgS);   /* 现在在出哪个月的工资（Salary Listing 那边选） */
+  const stTouched = React.useRef(false);
+  const [stM, setStM0] = React.useState(nowM), setStM = v => { stTouched.current = true; setStM0(v); };
+  React.useEffect(() => { if (!stTouched.current) setStM0(nowM); }, [nowM]);
   /* 从通知「去看看」跳过来 → 找到那个人、切到对的地方、highlight */
   const [hiK, setHiK] = React.useState(null);
   const hiRef = React.useRef(null);   /* 选月份来按 Salary Status；还没按的月份是空的 */
