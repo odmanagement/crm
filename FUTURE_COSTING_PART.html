@@ -119,8 +119,8 @@
 
   <div class="topbar">
     <div class="field"><label>Client Name</label><input id="clientName" placeholder="" oninput="updateTitle()"></div>
-    <div class="field"><label>Agent</label><input id="agentName" placeholder="" oninput="updateTitle()"></div>
-    <div class="field"><label>C : %</label><input class="small" id="cRate" type="number" value="15" oninput="calc()"></div>
+    <div class="field"><label>Agent</label><input id="agentName" placeholder="" oninput="updateTitle();applyLucasPct()"></div>
+    <div class="field"><label>C : %</label><input class="small" id="cRate" type="number" value="15" oninput="applyLucasPct(true);calc()"></div>
     <div class="field"><label>Lucas %</label><input class="small" id="lucasRate" type="number" value="10" oninput="calc()"></div>
     <div class="field"><label>Agent %</label><input class="small" id="agentRate" type="number" value="0" oninput="calc()"></div>
   </div>
@@ -214,6 +214,16 @@
 </div>
 
 <script>
+/* Consultant：每个 Agent 的 Lucas %（打 Agent 名字就自动填 Lucas %，Agent % = C % − Lucas %） */
+const LUCAS_PCT = { DAVIS:10, CANDY:10, KELVIN:10, NICO:10, DARREN:10, ALEX:8, VICK:8, ANNA:10, EDWARD:10, MAY:10, ELWIN:12, JACK:12, IVAN:12, FIN:10, MIKE:8, BR:8, KENNYZAI:10, BOCOS:10, BOSCO:10, LOKI:10, CADEN:10, DASHENG:10 };
+function applyLucasPct(fromC){
+  const k=String(document.getElementById('agentName').value||'').toUpperCase().replace(/[^A-Z]/g,'');
+  const lp=LUCAS_PCT[k]; if(lp==null) return;
+  const L=document.getElementById('lucasRate'), A=document.getElementById('agentRate'), C=parseFloat(document.getElementById('cRate').value);
+  if(!fromC) L.value=lp;
+  const l=parseFloat(L.value); if(!isNaN(C) && !isNaN(l)) A.value=Math.max(0, Math.round((C-l)*100)/100);
+  if(!fromC) calc();
+}
 const fmt = n => (isNaN(n)?0:n).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
 const parseNum = v => parseFloat(String(v).replace(/,/g,''))||0;
 function fmtInput(el){
