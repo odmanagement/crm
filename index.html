@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201130500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201131000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6957,22 +6957,14 @@ function BsToSalSync({ currentUser }) {
         const salStr = BS_NUM_RE.test(String(bs.salary || "")) && lsNum(bs.salary) > 0 ? lsFmt(lsNum(bs.salary)) : "";
         const numOf = v => BS_NUM_RE.test(String(v || "").trim()) && lsNum(v) > 0 ? lsFmt(lsNum(v)) : "";
         const alwStr = numOf((bs.cells || {})["1_d"]), commStr = numOf((bs.cells || {})["2_d"]);   /* Bank Statement SALARY 下面的 ALLOWANCE / COMMISSION */
-        const i = list.findIndex(x => x && x.ym === ym && (x.bsId === p.id || slNameKey(x.name) === k));
-        if (i < 0) {
-          list.push({ id: uid(), ym, name: String(p.name).toUpperCase(), company: String(bs.company || "").toUpperCase(), agent: String(bs.agent || "").replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase(),
-            salary: salStr, bsSal: salStr, ...(alwStr ? { alw: alwStr, bsAlw: alwStr } : {}), ...(commStr ? { comm: commStr, bsComm: commStr } : {}), bsId: p.id, ...(rc ? { lbl: "RC" } : {}), autoBs: true, at: Date.now() });
-          ch = true; return;
-        }
-        const x = list[i], cur = String(x.salary || "");
-        const upd = { ...x };
-        if (!x.bsId) upd.bsId = p.id;
-        if (!String(x.company || "").trim() && bs.company) upd.company = String(bs.company).toUpperCase();
-        if (!String(x.agent || "").trim() && bs.agent) upd.agent = String(bs.agent).replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase();
-        if (salStr && cur !== salStr && (!cur.trim() || cur === (x.bsSal || ""))) { upd.salary = salStr; upd.bsSal = salStr; }
-        /* ALLOWANCE / COMMISSION：格子空的、或还是之前自动放的 → 跟着 Bank Statement（Chialing 自己改过的不动） */
-        [["alw", "bsAlw", alwStr], ["comm", "bsComm", commStr]].forEach(([f, bf, v]) => { const c0 = String(x[f] || ""); if (c0 === v) return;
-          if (!c0.trim() || c0 === (x[bf] || "")) { upd[f] = v; upd[bf] = v; } });
-        if (JSON.stringify(upd) !== JSON.stringify(x)) { list[i] = upd; ch = true; }
+        /* 不再自动加人：要等 Salary Status 按「确认更改」才放进 Salary Listing；这里只帮已经在名单里的人填 SALARY / ALLOWANCE / COMMISSION */
+        list.forEach((x0, i) => { if (!x0 || String(x0.ym || "") < ym || !(x0.bsId === p.id || slNameKey(x0.name) === k)) return; const x = x0, cur = String(x.salary || ""), upd = { ...x };
+          if (!x.bsId) upd.bsId = p.id;
+          if (!String(x.company || "").trim() && bs.company) upd.company = String(bs.company).toUpperCase();
+          if (!String(x.agent || "").trim() && bs.agent) upd.agent = String(bs.agent).replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase();
+          if (salStr && cur !== salStr && (!cur.trim() || cur === (x.bsSal || ""))) { upd.salary = salStr; upd.bsSal = salStr; }
+          [["alw", "bsAlw", alwStr], ["comm", "bsComm", commStr]].forEach(([f, bf, v]) => { const c0 = String(x[f] || ""); if (c0 === v) return; if (!c0.trim() || c0 === (x[bf] || "")) { upd[f] = v; upd[bf] = v; } });
+          if (JSON.stringify(upd) !== JSON.stringify(x)) { list[i] = upd; ch = true; } });
       }));
       if (ch) saveSal(list);
     }, 3000);
