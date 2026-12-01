@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201113500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201114000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4195,7 +4195,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
-  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? React.createElement(CommissionPage, { currentUser, clients }) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
+  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
     clients: clients,
     currentUser: currentUser,
     onSetStatus: (cid, st, mo) => persist(clients.map(c => c.id === cid ? { ...c, salaryStatusM: { ...(c.salaryStatusM || {}), [mo]: st }, salaryStatusBy: canonUser(currentUser || ""), salaryStatusAt: Date.now() } : c)),
@@ -4705,6 +4705,8 @@ const NAV_AZ_USERS = ["chialing"];   /* 这些人的侧边栏照 A → Z 排（g
 const NAV_ALL_OPEN_USERS = ["chialing"];   /* 这些人的侧边栏：每个 group 都展开，全部页面一起看到 */
 const crmNavIds = list => (list || []).flatMap(n => n.children ? [n.id, ...n.children.map(c => c.id)] : [n.id]);
 function crmHashPage() { try { const p = decodeURIComponent(String(location.hash || "").replace(/^#\/?/, "")); return p && crmNavIds(NAV).concat(["dashboard"]).includes(p) ? p : ""; } catch (e) { return ""; } }
+/* Commission：只有 Sam + 老板 看得到 */
+const commCanSee = u => { u = canonUser(u || ""); return u === "sam" || isMissionBoss(u); };
 const sbNewTab = id => { try { window.open(location.pathname + location.search + "#" + id, "_blank"); } catch (e) {} };
 const sbGo = (setPage, id) => ({ onClick: e => { if (e.ctrlKey || e.metaKey || e.shiftKey) { e.preventDefault(); sbNewTab(id); return; } setPage(id); },
   onMouseDown: e => { if (e.button === 1) e.preventDefault(); }, onAuxClick: e => { if (e.button === 1) { e.preventDefault(); sbNewTab(id); } } });
@@ -4713,7 +4715,7 @@ function SideNav({ page, setPage, openGroups, setOpenGroups, currentUser, badges
   const me = canonUser(currentUser);
   const role = ROLE_LABELS[me] || "Staff";
   const [avaList, saveAva] = useCloudList("user_avatars");
-  const vis = n => !(n.id === "todo" && me === "admin") && !(n.id === "returnsalary" && !RETURN_SALARY_USERS.includes(me)) && !(n.id === "doctrack" && !DT_USERS.includes(me)) && !((n.id === "bankstmt" || n.id === "bankstmt2" || n.id === "bsreturn") && READONLY_USERS.includes(me));
+  const vis = n => !(n.id === "acc_comm" && !commCanSee(me)) && !(n.id === "todo" && me === "admin") && !(n.id === "returnsalary" && !RETURN_SALARY_USERS.includes(me)) && !(n.id === "doctrack" && !DT_USERS.includes(me)) && !((n.id === "bankstmt" || n.id === "bankstmt2" || n.id === "bsreturn") && READONLY_USERS.includes(me));
   let items = NAV.filter(vis).map(n => n.children ? { ...n, children: n.children.filter(vis) } : n).filter(n => !n.children || n.children.length);
   if (NAV_AZ_USERS.includes(me)) { const az = (x, y) => String(x.label || "").localeCompare(String(y.label || ""), "en", { sensitivity: "base" });   /* Chialing：侧边栏 A → Z */
     items = items.map(n => n.children ? { ...n, children: n.children.slice().sort(az) } : n).sort(az); }
