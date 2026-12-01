@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201104000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201110000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7654,8 +7654,12 @@ function CommissionPage({ currentUser, clients }) {
   const agVal = (d, k) => { const x = (d.values || []).find(v => v[0] === k); return x ? String(x[1] || "") : ""; };
   const rows = [];
   /* 🏠 House Loan */
-  (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house" || !houseApproved(l)) return;
-    if (![l.createdBy, l.staff, c.staff, c.createdBy].some(u => u && sameUser(u, "joey"))) return;   /* House Loan：只要 Joey 的 */
+  const pinHL = new Set((Array.isArray(cm) ? cm : []).filter(x => x && x.pin && String(x.id).startsWith("hl:")).map(x => x.id));
+  const hlAll = [];   /* 全部 House Loan（给「＋ 加 House Loan」选） */
+  (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house") return; hlAll.push({ id: "hl:" + l.id, name: c.name || "", ok: houseApproved(l), stage: l.stage || "" });
+    const pinned = pinHL.has("hl:" + l.id);
+    if (!pinned && !houseApproved(l)) return;
+    if (!pinned && c.flag) return;   /* House Loan：名字没有荧光绿 highlight（★ 标记）= Joey 的；有 highlight 的不算 */
     const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
     rows.push({ id: "hl:" + l.id, type: "HOUSE", name: c.name || "", agent: l.agent || "", admin: "joey", date: iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date), amt, bank: ab.map(b => b.bank).filter(Boolean).join(" / ") }); }));
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
@@ -7683,6 +7687,8 @@ function CommissionPage({ currentUser, clients }) {
   const totC = vis.reduce((t, r) => t + lsNum(cmOf(r.id).amt || 0), 0), totP = vis.filter(r => cmOf(r.id).paid).reduce((t, r) => t + lsNum(cmOf(r.id).amt || 0), 0);
   const byAdm = {}; vis.forEach(r => { const a = r.admin || "—"; byAdm[a] = byAdm[a] || { n: 0, c: 0 }; byAdm[a].n++; byAdm[a].c += lsNum(cmOf(r.id).amt || 0); });
   const ro = READONLY_USERS.includes(me);
+  const inList = new Set(rows.map(r => r.id));
+  const hlAdd = hlAll.filter(x => !inList.has(x.id)).sort((a, b) => (b.ok - a.ok) || String(a.name).localeCompare(String(b.name)));
   const th = { background: "#b91c1c", color: "#fff", padding: "10px 12px", fontSize: 11.5, fontWeight: 900, letterSpacing: ".04em", textAlign: "left", whiteSpace: "nowrap", position: "sticky", top: 0 };
   const td = { padding: "9px 12px", borderBottom: "1px solid #eef0f4", fontSize: 13, whiteSpace: "nowrap" };
   const selS = { border: "2px solid #c7d2fe", borderRadius: 12, padding: "8px 12px", fontWeight: 900, fontSize: 13, fontFamily: "inherit", background: "#fff", color: "#3730a3", cursor: "pointer" };
@@ -7693,6 +7699,9 @@ function CommissionPage({ currentUser, clients }) {
       h("select", { value: typeF, onChange: e => setTypeF(e.target.value), style: selS }, h("option", { value: "" }, "全部种类"), h("option", { value: "HOUSE" }, "🏠 House Loan"), h("option", { value: "PL" }, "💼 PL Costing"), h("option", { value: "CAR" }, "🚗 Car Costing")),
       h("select", { value: admF, onChange: e => setAdmF(e.target.value), style: selS }, h("option", { value: "" }, "全部 Admin"), admins.map(a => h("option", { key: a, value: a }, a.toUpperCase()))),
       h("select", { value: paidF, onChange: e => setPaidF(e.target.value), style: selS }, h("option", { value: "" }, "已付 + 未付"), h("option", { value: "unpaid" }, "未付"), h("option", { value: "paid" }, "已付")),
+      !ro && h("select", { value: "", title: "Joey 的 House Loan 没有自动出现 → 从这里加", onChange: e => { const v = e.target.value; if (!v) return; setCm(v, { pin: true, pinBy: me }); },
+          style: { ...selS, color: "#0f766e", borderColor: "#99f6e4" } }, h("option", { value: "" }, "＋ 加 House Loan"),
+        hlAdd.map(x => h("option", { key: x.id, value: x.id }, String(x.name).toUpperCase() + (x.ok ? " ✅ APPROVED" : " · " + String(x.stage).toUpperCase())))),
       h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "SEARCH NAME / AGENT / ADMIN", style: { flex: 1, minWidth: 180, border: "1px solid #e2e8f0", borderRadius: 12, padding: "9px 14px", fontFamily: "inherit", fontSize: 13 } })),
     h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 } },
       Object.keys(byAdm).sort().map(a => h("div", { key: a, onClick: () => setAdmF(admF === a ? "" : a), style: { cursor: "pointer", display: "flex", alignItems: "center", gap: 8, background: admF === a ? "#ede9fe" : "#fff", border: "1px solid " + (admF === a ? "#a78bfa" : "#e2e8f0"), borderRadius: 12, padding: "6px 12px" } },
@@ -7719,7 +7728,7 @@ function CommissionPage({ currentUser, clients }) {
                 style: { width: 110, textAlign: "right", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#0f766e", background: "#fff" } })),
               h("td", { style: { ...td, ...bg } }, h("button", { disabled: ro, onClick: () => setCm(r.id, { paid: c.paid ? null : { by: me, at: Date.now() } }), title: c.paid ? "已付 · " + String(c.paid.by || "").toUpperCase() + " · " + new Date(c.paid.at || 0).toLocaleDateString("en-GB") + "（按一下取消）" : "按一下 = 已付",
                 style: { width: 24, height: 24, borderRadius: 6, border: "2px solid " + (c.paid ? "#16a34a" : "#cbd5e1"), background: c.paid ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro ? "default" : "pointer", padding: 0 } }, c.paid ? "✓" : "")),
-              h("td", { style: { ...td, ...bg } }, h("input", { key: r.id + ":r:" + (c.rmk || ""), defaultValue: c.rmk || "", readOnly: ro, placeholder: "REMARK…", onBlur: e => { const v = e.target.value; if (v !== (c.rmk || "")) setCm(r.id, { rmk: v }); },
+              h("td", { style: { ...td, ...bg } }, c.pin && !ro && h("button", { title: "从 Commission 拿掉（自己加的）", onClick: () => { if (window.confirm("拿掉 " + String(r.name).toUpperCase() + "？")) setCm(r.id, { pin: false }); }, style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 6, fontWeight: 900, cursor: "pointer", marginRight: 6, padding: "2px 6px" } }, "✕"), h("input", { key: r.id + ":r:" + (c.rmk || ""), defaultValue: c.rmk || "", readOnly: ro, placeholder: "REMARK…", onBlur: e => { const v = e.target.value; if (v !== (c.rmk || "")) setCm(r.id, { rmk: v }); },
                 onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { width: 180, border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontFamily: "inherit", fontSize: 12.5 } }))); })))),
     h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing 的 Balance 要先在 Costing 页算好才会出现；Car Costing 要 Admin 后面那个勾打了才会出现。"));
 }
