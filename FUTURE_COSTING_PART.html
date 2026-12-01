@@ -164,7 +164,7 @@
   <div class="panel">
     <div class="phead">Part B <span style="font-weight:700;font-size:14px">— LOAN APPROVE AMT × CONSULTANT FEES %</span></div>
     <table>
-      <thead><tr><th>Item</th><th>Loan Amount</th><th>Lucas</th><th>Agent</th><th></th></tr></thead>
+      <thead><tr><th>Item</th><th>Loan Amount</th><th>%</th><th>Lucas</th><th>Agent</th><th></th></tr></thead>
       <tbody id="partBBody"></tbody>
       <tbody id="partBFoot"></tbody>
     </table>
@@ -246,27 +246,34 @@ function calcPartB(){
   const m=cRateVal/100;
   const bShow=document.getElementById('bMultShow');
   if(bShow) bShow.textContent=cRateVal;
-  let sum=0;
+  let sum=0,fee=0,lSum=0,aSum=0,mixed=false;
   rows.forEach(r=>{
     const amt=parseNum(r.querySelector('.amt-input').value);
-    sum+=amt;
-    r.querySelector('.lucasCell').textContent=fmt(amt*lRate);
-    r.querySelector('.agentCell').textContent=fmt(amt*aRate);
+    const pEl=r.querySelector('.b-pct');
+    if(pEl) pEl.placeholder=cRateVal||'';
+    const own = pEl && pEl.value.trim()!=='' && parseFloat(pEl.value)!==cRateVal;   // 这一行自己改了 %
+    let f,l,a;
+    if(own){ const p=parseNum(pEl.value)/100; f=amt*p; const base=lRate+aRate; l=base>0?f*lRate/base:f; a=f-l; mixed=true; }   // 自己的 %：Lucas / Agent 照原本比例分
+    else { f=amt*m; l=amt*lRate; a=amt*aRate; }
+    sum+=amt; fee+=f; lSum+=l; aSum+=a;
+    r.querySelector('.lucasCell').textContent=fmt(l);
+    r.querySelector('.agentCell').textContent=fmt(a);
   });
-  const fee=sum*m;
   document.getElementById('partBFoot').innerHTML=`
     <tr class="total">
       <td>Total</td>
-      <td class="num">${fmt(sum)} &nbsp;×&nbsp; ${(m*100)}%</td>
-      <td class="num lucas-col">${fmt(sum*lRate)}</td>
-      <td class="num agent-col">${fmt(sum*aRate)}</td>
+      <td class="num">${fmt(sum)}${mixed?'':` &nbsp;×&nbsp; ${(m*100)}%`}</td>
+      <td></td>
+      <td class="num lucas-col">${fmt(lSum)}</td>
+      <td class="num agent-col">${fmt(aSum)}</td>
       <td></td>
     </tr>
     <tr class="grand">
       <td>Consultant Fees</td>
       <td class="num">${fmt(fee)}</td>
-      <td class="num lucas-col">${fmt(sum*lRate)}</td>
-      <td class="num agent-col">${fmt(sum*aRate)}</td>
+      <td></td>
+      <td class="num lucas-col">${fmt(lSum)}</td>
+      <td class="num agent-col">${fmt(aSum)}</td>
       <td></td>
     </tr>`;
   return fee;
@@ -303,8 +310,11 @@ function applyMvLock(){
   calc();
 }
 const PARTS_WITH_MULT = ['partABody'];
-function rowHtml(name,amt,withMult,pinned,lockAmt,isPartA,isPartC){
+function rowHtml(name,amt,withMult,pinned,lockAmt,isPartA,isPartC,isPartB){
   let multCells='';
+  if(isPartB){   // Part B：每一行可以自己改 %（空 = 跟上面的 C : %）
+    multCells = `<td style="white-space:nowrap"><input class="mult-input num b-pct" type="number" step="any" placeholder="${document.getElementById('cRate').value||''}" style="width:60px" oninput="calc()"> %</td>`;
+  }
   if(isPartC){
     multCells = `<td style="white-space:nowrap"><input class="mult-input num" type="number" placeholder="%" style="width:60px" oninput="calc()"> %</td>`;
   }
@@ -343,7 +353,7 @@ function addRow(bodyId,name,amt,pinned,lockAmt,noMult){
   const withMult = isPartA && !pinned && !noMult;
   const tr=document.createElement('tr');
   if(pinned) tr.classList.add('pinned-row');
-  tr.innerHTML=rowHtml(name||"",amt||"",withMult,pinned,lockAmt,isPartA,bodyId==='partCBody');
+  tr.innerHTML=rowHtml(name||"",amt||"",withMult,pinned,lockAmt,isPartA,bodyId==='partCBody',bodyId==='partBBody');
   const body=document.getElementById(bodyId);
   const firstPinned = body.querySelector('.pinned-row');
   if(!pinned && firstPinned) body.insertBefore(tr,firstPinned);
@@ -676,7 +686,10 @@ function copyAll(btn){
   if(document.getElementById('partCBody').querySelectorAll('tr').length){
     out+=`PART A.A ( ${RM(aaTotal)} )\n\n${partCRows}\n\nTOTAL : ${RM(aaSum)} + ${RM(aaPctSum)} = ${RM(aaTotal)}\n`+'\n'+line+'\n\n';
   }
-  out+=`PART B ( ${RM(bTotal)} )\n\n${simpleRows('partBBody',true)}\n\nTOTAL : ${RM(bSum)} x ${cPct}% = ${RM(bTotal)}\n`;
+  const bMixed=[...document.querySelectorAll('#partBBody .b-pct')].some(p=>p.value.trim()!==''&&parseFloat(p.value)!==parseFloat(cPct));
+  const bRows=[...document.getElementById('partBBody').querySelectorAll('tr')].map((r,i)=>{ const nm=(r.querySelector('.name-input').value||'-').toUpperCase(), amt=parseNum(r.querySelector('.amt-input').value), p=r.querySelector('.b-pct'), pc=p&&p.value.trim()!==''?parseFloat(p.value):parseFloat(cPct);
+    return `${i+1}. ${nm} - ${RM(amt)}`+(bMixed?` x ${pc}% = ${RM(amt*pc/100)}`:''); }).join('\n');
+  out+=`PART B ( ${RM(bTotal)} )\n\n${bRows}\n\nTOTAL : ${bMixed?RM(bTotal):`${RM(bSum)} x ${cPct}% = ${RM(bTotal)}`}\n`;
   out+='\n-------------------------------\n\n';
   out+=`PART A + PART A.A + PART B = RM *${fmt(costingAmt)}*\n(pls transfer to this bank)\n\nFINPRO CAPITAL BERHAD\nBANK : UOB\nACC NUM : 2603 086 769\n\n🚨Do not mention any sensitive words as Loan, Fee\n`;
   out+='\n'+line+'\n\n';
