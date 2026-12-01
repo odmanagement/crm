@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201122500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201124500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6948,10 +6948,12 @@ function BsToSalSync({ currentUser }) {
         const bs = p && p.bankStmt; if (!p || !p.name || !bs || !bs.started || bs.ended) return;
         const k = slNameKey(p.name); if (!k) return;
         const salStr = BS_NUM_RE.test(String(bs.salary || "")) && lsNum(bs.salary) > 0 ? lsFmt(lsNum(bs.salary)) : "";
+        const numOf = v => BS_NUM_RE.test(String(v || "").trim()) && lsNum(v) > 0 ? lsFmt(lsNum(v)) : "";
+        const alwStr = numOf((bs.cells || {})["1_d"]), commStr = numOf((bs.cells || {})["2_d"]);   /* Bank Statement SALARY 下面的 ALLOWANCE / COMMISSION */
         const i = list.findIndex(x => x && x.ym === ym && (x.bsId === p.id || slNameKey(x.name) === k));
         if (i < 0) {
           list.push({ id: uid(), ym, name: String(p.name).toUpperCase(), company: String(bs.company || "").toUpperCase(), agent: String(bs.agent || "").replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase(),
-            salary: salStr, bsSal: salStr, bsId: p.id, ...(rc ? { lbl: "RC" } : {}), autoBs: true, at: Date.now() });
+            salary: salStr, bsSal: salStr, ...(alwStr ? { alw: alwStr, bsAlw: alwStr } : {}), ...(commStr ? { comm: commStr, bsComm: commStr } : {}), bsId: p.id, ...(rc ? { lbl: "RC" } : {}), autoBs: true, at: Date.now() });
           ch = true; return;
         }
         const x = list[i], cur = String(x.salary || "");
@@ -6960,6 +6962,9 @@ function BsToSalSync({ currentUser }) {
         if (!String(x.company || "").trim() && bs.company) upd.company = String(bs.company).toUpperCase();
         if (!String(x.agent || "").trim() && bs.agent) upd.agent = String(bs.agent).replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase();
         if (salStr && cur !== salStr && (!cur.trim() || cur === (x.bsSal || ""))) { upd.salary = salStr; upd.bsSal = salStr; }
+        /* ALLOWANCE / COMMISSION：格子空的、或还是之前自动放的 → 跟着 Bank Statement（Chialing 自己改过的不动） */
+        [["alw", "bsAlw", alwStr], ["comm", "bsComm", commStr]].forEach(([f, bf, v]) => { const c0 = String(x[f] || ""); if (c0 === v) return;
+          if (!c0.trim() || c0 === (x[bf] || "")) { upd[f] = v; upd[bf] = v; } });
         if (JSON.stringify(upd) !== JSON.stringify(x)) { list[i] = upd; ch = true; }
       }));
       if (ch) saveSal(list);
@@ -7226,7 +7231,14 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
             agP ? h("div", { title: "连接 " + agP.form + " 的 Consultancy Fee (%)（要改去 Agreement 改）", style: { minWidth: 24, flex: "0 0 auto", textAlign: "center", fontWeight: 900, cursor: "help", borderBottom: "2px dotted #0ea5e9" } }, agP.pct) :
             h("div", { style: { width: "calc(" + Math.max(2, String(cf || "").length) + "ch + 8px)", minWidth: 24, flex: "0 0 auto" } }, tx(cf, v => setD(p => ({ ...p, cf: v.replace(/[^\d.]/g, ""), agent: ag })), { textAlign: "center", fontWeight: 900 }, "")),
             h("span", { style: { fontWeight: 900, fontSize: 11.5 } }, "%")); })() : k === 7 ? tx(d.ic, v => set("ic", v), { fontWeight: 800 }, "IC") : fr(k, "c", { fontWeight: 400 })),
-      h("td", { style: { ...cell, minWidth: 90 } }, k === 0 ? h("input", { ...ro, value: d.salary || "", placeholder: "SALARY", onChange: e => set("salary", e.target.value), onFocus: ev.onFocus, onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (/^[\d,]+(\.\d+)?$/.test(t)) set("salary", lsFmt(lsNum(t))); setTimeout(() => commit(), 0); }, style: { ...box, ...aw(d.salary || "SALARY"), textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" } }) : fr(k, "d")),
+      h("td", { style: { ...cell, minWidth: 90 } }, k === 0 ? h("input", { ...ro, value: d.salary || "", placeholder: "SALARY", onChange: e => set("salary", e.target.value), onFocus: ev.onFocus, onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (/^[\d,]+(\.\d+)?$/.test(t)) set("salary", lsFmt(lsNum(t))); setTimeout(() => commit(), 0); }, style: { ...box, ...aw(d.salary || "SALARY"), textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" } })
+        : k === 1 || k === 2 ? (() => {   /* SALARY 下面：ALLOWANCE / COMMISSION → 自动进 Salary Listing 的 ALW / COMM */
+          const ck = k + "_d", v = (d.cells || {})[ck] || "", setC = nv => setD(p => ({ ...p, cells: { ...(p.cells || {}), [ck]: nv } }));
+          return h("input", { ...ro, className: "keep-case", value: v, placeholder: k === 1 ? "ALLOWANCE" : "COMMISSION", title: (k === 1 ? "ALLOWANCE" : "COMMISSION") + " → 自动进 Salary Listing",
+            onChange: e => setC(e.target.value), onFocus: ev.onFocus,
+            onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (BS_NUM_RE.test(t) && t !== lsFmt(lsNum(t))) setC(lsFmt(lsNum(t))); setTimeout(() => commit(), 0); },
+            style: { ...box, ...aw(v || (k === 1 ? "ALLOWANCE" : "COMMISSION")), textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" } }); })()
+        : fr(k, "d")),
       h("td", { style: { ...cell, minWidth: 90 } }, fr(k, "e")),
       h("td", { style: { ...cell, minWidth: 100, ...(c && c.costed && c.date ? { background: c.costed === "aa" ? "#bfdbfe" : "#fef9c3" } : {}) }, title: c && c.costed ? (c.costed === "aa" ? "已经放进 PL Costing Part 的 Part A.A（+10%）· 双击换颜色" : "已经放进 PL Costing Part · 双击换颜色") : (c ? "双击换颜色（黄色 / 蓝色）" : undefined),
         onDoubleClick: c && ci <= credits.length ? () => { const cur = c.costed === true ? "a" : (c.costed || ""), nx2 = cur === "" ? "a" : cur === "a" ? "aa" : ""; setRow("credits", ci, "costed", nx2); setTimeout(() => commit(), 300); } : undefined }, k === 0 ? hdr("DATE") : slStop && ci === credits.length ? h("span", { title: "Salary Listing 已经按 STOP SALARY，不可以再加", style: { display: "block", textAlign: "right", color: "#dc2626", fontWeight: 900, fontSize: 12.5 } }, "⛔ STOP") : ci <= credits.length ? dt(c && c.date, v => setD(p => { const arr = p.credits.slice(); while (arr.length <= ci) arr.push({ id: uid() }); const o = arr[ci] || {}; arr[ci] = { ...o, date: v, ...(v !== o.date ? { costed: "", costedAt: 0 } : {}) }; return { ...p, credits: arr }; }))   /* 改日期 → 颜色清掉，要等 PL Costing 存档才变 */ : ""),
