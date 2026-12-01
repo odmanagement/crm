@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201163000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2249,9 +2249,13 @@ function ODPaymentPage({ currentUser }) {
   const groups = recs.map(r => {
     const rows = rowsOf(r);
     const hit = !ql || [r.name, r.tel].join(" ").toLowerCase().includes(ql) || rows.some(x => [x.desc, x.acc].join(" ").toLowerCase().includes(ql));
-    const shownRows = rows.filter(x => !f || (f === "paid" ? x.paid : !x.paid));
-    return { r, rows, shownRows, hit };
-  }).filter(g => g.hit && g.shownRows.length);
+    const pdK = x => String(x.payDate || "").slice(0, 10) + " " + String(x.payTime || "");   /* 付款日期 + 时间 */
+    const shownRows = rows.filter(x => !f || (f === "paid" ? x.paid : !x.paid)).map((x, i) => [x, i]).sort((a, b) => ((a[0].payDate ? 0 : 1) - (b[0].payDate ? 0 : 1)) || pdK(a[0]).localeCompare(pdK(b[0])) || a[1] - b[1]).map(a => a[0]);
+    const first = shownRows.find(x => x.payDate);
+    return { r, rows, shownRows, hit, pd: first ? pdK(first) : "" };
+  }).filter(g => g.hit && g.shownRows.length)
+    /* 跟付款日期排：有付款日期的放上面（早的先），没有的照原本（Date 新的在上） */
+    .map((g, i) => [g, i]).sort((a, b) => ((a[0].pd ? 0 : 1) - (b[0].pd ? 0 : 1)) || a[0].pd.localeCompare(b[0].pd) || a[1] - b[1]).map(a => a[0]);
   const allRows = recs.flatMap(rowsOf);
   const sum = a => a.reduce((t, x) => t + lsNum(x.amount), 0);
   const tAll = sum(allRows), tPaid = sum(allRows.filter(x => x.paid));
