@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261201110000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261201113500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1877,6 +1877,14 @@ const NAV = [{
     id: "acc_comm",   /* Commission：House Loan Approved / PL Costing 付清（青色）/ Car Costing 打勾 */
     label: "Commission",
     icon: Wallet
+  }, {
+    id: "acc_megacap",   /* 新开：Mega Cap */
+    label: "Mega Cap",
+    icon: Folder
+  }, {
+    id: "acc_bestway",   /* 新开：Best Way Avenue */
+    label: "Best Way Avenue",
+    icon: Folder
   }, {
     id: "acc_final",
     label: "Final Record",
@@ -4187,7 +4195,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
-  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? React.createElement(CommissionPage, { currentUser, clients }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
+  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? React.createElement(CommissionPage, { currentUser, clients }) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
     clients: clients,
     currentUser: currentUser,
     onSetStatus: (cid, st, mo) => persist(clients.map(c => c.id === cid ? { ...c, salaryStatusM: { ...(c.salaryStatusM || {}), [mo]: st }, salaryStatusBy: canonUser(currentUser || ""), salaryStatusAt: Date.now() } : c)),
@@ -7699,9 +7707,6 @@ function CommissionPage({ currentUser, clients }) {
       h("select", { value: typeF, onChange: e => setTypeF(e.target.value), style: selS }, h("option", { value: "" }, "全部种类"), h("option", { value: "HOUSE" }, "🏠 House Loan"), h("option", { value: "PL" }, "💼 PL Costing"), h("option", { value: "CAR" }, "🚗 Car Costing")),
       h("select", { value: admF, onChange: e => setAdmF(e.target.value), style: selS }, h("option", { value: "" }, "全部 Admin"), admins.map(a => h("option", { key: a, value: a }, a.toUpperCase()))),
       h("select", { value: paidF, onChange: e => setPaidF(e.target.value), style: selS }, h("option", { value: "" }, "已付 + 未付"), h("option", { value: "unpaid" }, "未付"), h("option", { value: "paid" }, "已付")),
-      !ro && h("select", { value: "", title: "Joey 的 House Loan 没有自动出现 → 从这里加", onChange: e => { const v = e.target.value; if (!v) return; setCm(v, { pin: true, pinBy: me }); },
-          style: { ...selS, color: "#0f766e", borderColor: "#99f6e4" } }, h("option", { value: "" }, "＋ 加 House Loan"),
-        hlAdd.map(x => h("option", { key: x.id, value: x.id }, String(x.name).toUpperCase() + (x.ok ? " ✅ APPROVED" : " · " + String(x.stage).toUpperCase())))),
       h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "SEARCH NAME / AGENT / ADMIN", style: { flex: 1, minWidth: 180, border: "1px solid #e2e8f0", borderRadius: 12, padding: "9px 14px", fontFamily: "inherit", fontSize: 13 } })),
     h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 } },
       Object.keys(byAdm).sort().map(a => h("div", { key: a, onClick: () => setAdmF(admF === a ? "" : a), style: { cursor: "pointer", display: "flex", alignItems: "center", gap: 8, background: admF === a ? "#ede9fe" : "#fff", border: "1px solid " + (admF === a ? "#a78bfa" : "#e2e8f0"), borderRadius: 12, padding: "6px 12px" } },
