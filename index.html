@@ -968,7 +968,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202112000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202112500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7801,7 +7801,7 @@ function CommissionPage({ currentUser, clients }) {
 /* ===== ACCOUNT → Car Rental：名字 · 每月供期 · 平台 · Model · 老板租出去多少（每月）· 赚多少 ===== */
 /* ===== SALES → Property：跟 Google Sheet 一样的栏；可以从 Google Sheet 复制整片贴进来 ===== */
 const PROP_COLS = [
-  { k: "name", t: "NAME", w: 210 }, { k: "sup", t: "SUPPLIES", w: 90 }, { k: "area", t: "AREA", w: 90 },
+  { k: "name", t: "NAME", w: 260 }, { k: "sup", t: "SUPPLIES", w: 90 }, { k: "area", t: "AREA", w: 90 },
   { k: "spa", t: "SPA", w: 110, num: 1 }, { k: "netR", t: "NET PRICE", w: 110, c: 1 }, { k: "net", t: "NET PRICE", w: 110, num: 1 },
   { k: "p100", t: "100%", w: 110, num: 1 }, { k: "p90", t: "90%", w: 110, num: 1 }, { k: "pct", t: "%", w: 75, c: 1 },
   { k: "detail", t: "DETAIL", w: 80, c: 1 }, { k: "tenure", t: "FREE/LEASE", w: 100, c: 1 }, { k: "sqf", t: "SQF", w: 70, c: 1 },
@@ -7825,13 +7825,26 @@ function PropertyPage({ currentUser }) {
   const vis = items.filter(x => !ql || PROP_COLS.map(c => x[c.k] || "").join(" ").toLowerCase().includes(ql));
   const th = { background: "#b91c1c", color: "#fff", padding: "9px 8px", fontSize: 11, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1 };
   const td = { padding: "3px 4px", borderBottom: "1px solid #eef0f4", borderRight: "1px solid #f1f5f9", fontSize: 12.5 };
-  const cell = (x, c) => h("input", { key: x.id + c.k + (x[c.k] || ""), defaultValue: x[c.k] || "", readOnly: ro, inputMode: c.num ? "decimal" : undefined,
+  /* 自动计算：100% = SPA − NET PRICE；90% = SPA × 90% − NET PRICE；% = 100% ÷ SPA */
+  const autoOf = x => { const spa = lsNum(x.spa || 0), net = lsNum(x.net || 0); if (!(spa > 0) || !(net > 0)) return null;
+    const p100 = spa - net; return { p100: lsFmt(p100), p90: lsFmt(spa * 0.9 - net), pct: (p100 / spa * 100).toFixed(2) + "%" }; };
+  const cell = (x, c) => { const au = ["p100", "p90", "pct"].includes(c.k) && autoOf(x);
+    if (au) return h("div", { title: c.k === "p100" ? "自动算（SPA − NET PRICE）· 右键 = 青色 highlight" : c.k === "p90" ? "自动算（SPA × 90% − NET PRICE）" : "自动算（100% ÷ SPA）",
+      onContextMenu: c.k === "p100" && !ro ? e => { e.preventDefault(); upd(x.id, "hl", !x.hl); } : undefined,
+      style: { padding: "5px 6px", borderRadius: 6, fontWeight: 800, fontSize: 12.5, textAlign: c.num ? "right" : "center", fontVariantNumeric: "tabular-nums", background: c.k === "p100" && x.hl ? "#22d3ee" : "transparent", color: "#1e293b" } }, au[c.k]);
+    if (c.k === "name") return h("textarea", { key: x.id + "nm" + (x.name || ""), defaultValue: x.name || "", readOnly: ro, rows: 1,   /* 名字太长 → 自动换行，全部看得到 */
+      ref: el => { if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; } },
+      onInput: e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; },
+      onBlur: e => { const v = e.target.value.trim(); if (v !== (x.name || "")) upd(x.id, "name", v); },
+      onKeyDown: e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } },
+      style: { width: "100%", boxSizing: "border-box", border: "1px solid transparent", borderRadius: 6, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: 900, textTransform: "uppercase", background: "transparent", resize: "none", overflow: "hidden", lineHeight: 1.35, display: "block" } });
+    return h("input", { key: x.id + c.k + (x[c.k] || ""), defaultValue: x[c.k] || "", readOnly: ro, inputMode: c.num ? "decimal" : undefined,
     title: c.k === "p100" ? "右键 = 青色 highlight" : undefined,
     onBlur: e => { let v = e.target.value.trim(); if (c.num && v && isNum(v)) v = lsFmt(lsNum(v)); if (v !== (x[c.k] || "")) upd(x.id, c.k, v); },
     onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
     onContextMenu: c.k === "p100" && !ro ? e => { e.preventDefault(); upd(x.id, "hl", !x.hl); } : undefined,
     style: { width: "100%", boxSizing: "border-box", border: "1px solid transparent", borderRadius: 6, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: c.k === "name" ? 900 : 700,
-      textAlign: c.num ? "right" : c.c ? "center" : "left", background: c.k === "p100" && x.hl ? "#22d3ee" : "transparent", fontVariantNumeric: "tabular-nums", textTransform: c.k === "name" ? "uppercase" : "none" } });
+      textAlign: c.num ? "right" : c.c ? "center" : "left", background: c.k === "p100" && x.hl ? "#22d3ee" : "transparent", fontVariantNumeric: "tabular-nums", textTransform: c.k === "name" ? "uppercase" : "none" } }); };
   return h("div", { className: "cz-page" },
     h("div", { style: { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 } },
       h("div", { style: { fontSize: 20, fontWeight: 900, color: "#1e1b4b" } }, "🏠 PROPERTY"),
