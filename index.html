@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202151000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202153500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7742,14 +7742,14 @@ function CommissionPage({ currentUser, clients }) {
   (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house") return; hlAll.push({ id: "hl:" + l.id, name: c.name || "", ok: houseApproved(l), stage: l.stage || "" });
     const pinned = pinHL.has("hl:" + l.id);
     if (!pinned && !houseApproved(l)) return;
-    if (!pinned && !(loanStaff(c, "house") === "joey" || (!loanStaff(c, "house") && !c.flag))) return;   /* House Loan：★ 选 JOEY（红色）= Joey 的；以前没 highlight 的也算 Joey */
+    const isJoey = pinned || loanStaff(c, "house") === "joey" || (!loanStaff(c, "house") && !c.flag);   /* House Loan：★ JOEY = Joey 的；以前没 highlight 的也算 Joey */
     const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
     const db = ab.find(b => b.status === "disbursed"), isDis = !!db || l.stage === "disbursed", bk = ab.map(b => b.bank).filter(Boolean).join(" / ");
     /* House Loan 两笔：① Approved（Approved 那天）② Disbursed（Disbursed 那天）；7 月（之前）的不算 */
     const apDate = iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date);
-    if (pinned || !(apDate && apDate.slice(0, 7) <= "2026-07"))
+    if (isJoey && (pinned || !(apDate && apDate.slice(0, 7) <= "2026-07")))
       rows.push({ id: "hl:" + l.id, type: "HOUSE", stage: "APPROVED", name: c.name || "", agent: l.agent || "", admin: "joey", date: apDate, amt, bank: "APPROVED · " + bk });
-    if (isDis) { const dsDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || apDate);
+    if (isDis) { /* Disbursed：不管 ★ 是谁，一 Disbursed 名字就自动跳进来 */ const dsDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || apDate);
       if (pinned || !(dsDate && dsDate.slice(0, 7) <= "2026-07"))
         rows.push({ id: "hld:" + l.id, type: "HOUSE", stage: "DISBURSED", name: c.name || "", agent: l.agent || "", admin: "joey", date: dsDate, amt, bank: "✅ DISBURSED · " + bk }); } }));
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
