@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202122500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202123000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7808,8 +7808,8 @@ function CommissionPage({ currentUser, clients }) {
         h("div", { style: { fontSize: 11, color: "#94a3b8", fontWeight: 700 } }, ym === "all" ? "月份选「全部」→ 用现在出的月份；要看别的月，上面选月份" : "照上面选的月份"))),
     h("div", { style: { background: "#fff", borderRadius: 14, overflow: "auto", border: "1px solid #eef0f4", maxHeight: "calc(100vh - 230px)" } },
       h("table", { style: { width: "100%", borderCollapse: "collapse" } },
-        h("thead", null, h("tr", null, ["#", "种类", "DATE", "NAME", "AGENT", "ADMIN", "SUBMIT (RM)", "COMMISSION (RM)"].map((x, i) => h("th", { key: i, style: { ...th, ...(i >= 6 ? { textAlign: "right" } : {}) } }, x)))),
-        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 8, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan Approved / PL Costing Balance 没欠 / Car Costing 按了 DONE 会自动出现）")) :
+        h("thead", null, h("tr", null, ["#", "种类", "DATE", "NAME", "AGENT", "ADMIN", "COMMISSION (RM)", "SUBMIT", "COMMISSION (RM)"].map((x, i) => h("th", { key: i, style: { ...th, ...(i === 6 || i === 8 ? { textAlign: "right" } : {}) } }, x)))),
+        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan Approved / PL Costing Balance 没欠 / Car Costing 按了 DONE 会自动出现）")) :
           vis.map((r, i) => { const c = cmOf(r.id), ty = TY[r.type] || [r.type, "#334155", "#f1f5f9"], bg = c.paid ? { background: "#f0fdf4" } : {};
             return h("tr", { key: r.id },
               h("td", { style: { ...td, ...bg, color: "#94a3b8", fontWeight: 800 } }, i + 1),
@@ -7818,15 +7818,16 @@ function CommissionPage({ currentUser, clients }) {
               h("td", { style: { ...td, ...bg, fontWeight: 900 }, title: r.bank || undefined }, String(r.name || "—").toUpperCase(), r.bank ? h("div", { style: { fontSize: 10.5, color: "#64748b", fontWeight: 700 } }, r.bank.toUpperCase()) : null),
               h("td", { style: { ...td, ...bg, fontWeight: 700 } }, String(r.agent || "—").toUpperCase()),
               h("td", { style: { ...td, ...bg } }, h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 12.5 } }, czAvatar(r.admin || "?", 22), String(r.admin || "—").toUpperCase())),
-              /* SUBMIT：那种 Loan 的 ★ 是 ADMIN 自己 → 200.00（可以改）；不是就空着 */
-              h("td", { style: { ...td, ...bg, textAlign: "right" } }, starOf(r) && (!admF || starOf(r) === admF) ? h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6 } },
-                h("span", { style: { background: (LOAN_STAFF_HL.find(z => z[0] === starOf(r)) || [])[2] || "#f1f5f9", borderRadius: 999, padding: "2px 8px", fontWeight: 900, fontSize: 11 } }, "★ " + starOf(r).toUpperCase()), h("input", { key: r.id + ":s:" + subOf(r), defaultValue: subOf(r), readOnly: ro, inputMode: "decimal", title: "SUBMIT commission（自动 200.00，可以改）",
-                onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== subOf(r) || (!v && c.subAmt)) setCm(r.id, { subAmt: v }); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
-                style: { width: 100, textAlign: "right", border: "1px solid #c4b5fd", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#6d28d9", background: "#fff" } })) : null),
+              /* ADMIN 的 COMMISSION */
               h("td", { style: { ...td, ...bg, textAlign: "right" } }, admF && r.admin !== admF ? null : h("input", { key: r.id + ":" + amtOf(r.id), defaultValue: amtOf(r.id), readOnly: ro, placeholder: COMM_DEF, inputMode: "decimal", title: "自动 200.00，可以自己改（清空 = 回到 200.00）",
                 onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== amtOf(r.id) || (!v && c.amt)) setCm(r.id, { amt: v }); },
-                onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
-                style: { width: 110, textAlign: "right", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#0f766e", background: "#fff" } }))); })))),
+                onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { width: 110, textAlign: "right", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#0f766e", background: "#fff" } })),
+              /* SUBMIT：Loan ★ 是谁 */
+              h("td", { style: { ...td, ...bg } }, starOf(r) && (!admF || starOf(r) === admF) ? h("span", { style: { background: (LOAN_STAFF_HL.find(z => z[0] === starOf(r)) || [])[2] || "#f1f5f9", borderRadius: 999, padding: "3px 10px", fontWeight: 900, fontSize: 11.5, whiteSpace: "nowrap" } }, "★ " + starOf(r).toUpperCase()) : null),
+              /* SUBMIT 的 COMMISSION（自动 200.00，可以改） */
+              h("td", { style: { ...td, ...bg, textAlign: "right" } }, starOf(r) && (!admF || starOf(r) === admF) ? h("input", { key: r.id + ":s:" + subOf(r), defaultValue: subOf(r), readOnly: ro, inputMode: "decimal", title: "SUBMIT commission（自动 200.00，可以改）",
+                onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== subOf(r) || (!v && c.subAmt)) setCm(r.id, { subAmt: v }); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
+                style: { width: 110, textAlign: "right", border: "1px solid #c4b5fd", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#6d28d9", background: "#fff" } }) : null)); })))),
     h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing：Balance 没欠（0 或负数）就出现；Car Costing：DONE 那格选了就出现。"));
 }
 /* ===== ACCOUNT → Car Rental：名字 · 每月供期 · 平台 · Model · 老板租出去多少（每月）· 赚多少 ===== */
