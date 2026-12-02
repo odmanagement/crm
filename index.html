@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202125000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202125500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2112,6 +2112,9 @@ function CreditCardPage({ currentUser }) {
   const [list, save] = useCloudList("od_credit_card");
   const items = list || [];
   const blank = () => ({ name: "", date: today(), amount: "", co: "", photos: [] });
+  /* NAME 连接 Bank Statement（+ Rencai）的名字：打字会跳出来选 */
+  const [bsP1] = useCloudList("bank_stmt_people"), [bsP2] = useCloudList("bank_stmt_people_rencai");
+  const bsNames = Array.from(new Set([...(Array.isArray(bsP1) ? bsP1 : []), ...(Array.isArray(bsP2) ? bsP2 : [])].map(x => String((x && x.name) || "").trim().toUpperCase()).filter(Boolean))).sort();
   const CC_COS = ["FUTURE MERCHANT", "MOTOR CONCEPT TNG"];
   const ccCo = v => /^(FUTURE|FINPRO)/.test(v || "") ? "FUTURE MERCHANT" : /^MOTOR CONCEPT/.test(v || "") ? "MOTOR CONCEPT TNG" : (v || "");   /* 以前的 FUTURE / FINPRO / MOTOR CONCEPT 一样显示新名字 */   /* Amount 隔壁选公司 */
   const canChk = me === "chialing" || me === "sam" || isMissionBoss(me);   /* 打勾：Chialing（老板也可以） */
@@ -2152,18 +2155,19 @@ function CreditCardPage({ currentUser }) {
     .slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
   const total = rows.reduce((t, x) => t + lsNum(x.amount), 0);
   const inp = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 9, border: "1px solid #cbd5e1", fontSize: 14, fontFamily: "inherit", outline: "none", background: "#fff" };
-  const cell = (x, k, ex) => h("input", { defaultValue: k === "amount" ? (x.amount ? lsFmt(lsNum(x.amount)) : "") : (x[k] || ""), key: x.id + k + (x[k] || ""), readOnly: ro, type: k === "date" ? "date" : "text",
+  const cell = (x, k, ex) => h("input", { defaultValue: k === "amount" ? (x.amount ? lsFmt(lsNum(x.amount)) : "") : (x[k] || ""), key: x.id + k + (x[k] || ""), readOnly: ro, type: k === "date" ? "date" : "text", list: k === "name" ? "cc-bs-names" : undefined,
     onBlur: e => { let v = e.target.value; if (k === "amount") v = lsNum(v); else if (k === "name") v = String(v).trim().toUpperCase(); if (String(v) !== String(x[k] == null ? "" : x[k])) upd(x.id, { [k]: v }); },
     onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { ...inp, border: "1px solid transparent", background: "transparent", ...(ex || {}) } });
   const th = S.th, td = S.td;
   return h("div", { className: "cz-page" },
+    h("datalist", { id: "cc-bs-names" }, bsNames.map(n => h("option", { key: n, value: n }))),
     h("div", { style: { display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" } },
       h("div", { style: { flex: "1 1 160px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "💳 TOTAL CREDIT CARD" + (ql ? "（搜寻结果）" : "")), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, "RM " + lsFmt(total))),
       h("div", { style: { flex: "1 1 160px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "−6% TOTAL"), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#15803d" } }, "RM " + lsFmt(rows.reduce((t, x) => t + Math.round(lsNum(x.amount) * 94) / 100, 0)))),
       h("div", { style: { flex: "1 1 120px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "笔数"), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, rows.length))),
     h("div", { style: { ...S.searchWrap, marginBottom: 12 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search 名字 / 日期 / 数目", value: q, onChange: e => setQ(e.target.value) })),
     !ro && h("div", { style: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", background: "#fff", border: "1px solid #eef0f6", borderRadius: 14, padding: "12px 14px", marginBottom: 14 } },
-      h("div", { style: { flex: "2 1 200px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "NAME"), h("input", { value: nf.name, onChange: e => setNf({ ...nf, name: e.target.value }), onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textTransform: "uppercase", fontWeight: 800 } })),
+      h("div", { style: { flex: "2 1 200px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "NAME"), h("input", { value: nf.name, list: "cc-bs-names", placeholder: "打名字 → 从 Bank Statement 选", onChange: e => setNf({ ...nf, name: e.target.value }), onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textTransform: "uppercase", fontWeight: 800 } })),
       h("div", { style: { flex: "1 1 140px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "DATE"), h("input", { type: "date", value: nf.date, onChange: e => setNf({ ...nf, date: e.target.value }), style: inp })),
       h("div", { style: { flex: "1 1 120px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "AMOUNT (RM)"), h("input", { value: nf.amount, inputMode: "decimal", onChange: e => setNf({ ...nf, amount: e.target.value }), onBlur: e => { const v = e.target.value.trim(); if (v) setNf({ ...nf, amount: lsFmt(lsNum(v)) }); }, onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textAlign: "right", fontWeight: 800 } })),
       h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "公司"), coSel(nf.co, v => setNf(f => ({ ...f, co: v })))),
