@@ -548,7 +548,7 @@
   </div>
   <div class="row">
     <div class="label">Monthly Installment (RM)</div>
-    <div class="val"><input type="text" class="money mth-inst" inputmode="decimal" oninput="syncMonthly()" onblur="fmtMoney(this);syncMonthly()"><input type="hidden" class="bank-fee"></div>
+    <div class="val"><input type="text" class="money mth-inst" inputmode="decimal" oninput="var h=this.closest('.sheet').querySelector('.mth-hide');if(h)h.value='';syncMonthly()" onblur="fmtMoney(this);syncMonthly()"><input type="hidden" class="bank-fee"></div>
   </div>
   <div class="row">
     <div class="label">Tenure</div>
@@ -607,6 +607,8 @@
   <div class="actions">
     <button class="btn-ghost" onclick="removeSheet(this)">Remove this page</button>
   </div>
+  <!-- 放最后：不会弄乱以前存档的格子顺序（× 删掉 Monthly / Bank Fees 那一行用） -->
+  <input type="hidden" class="mth-hide"><input type="hidden" class="bf-hide">
 </div>
 </template>
 
@@ -793,6 +795,7 @@
       const inst = s.querySelector('.mth-inst');
       const val = inst ? inst.value.trim() : '';
       // Monthly installment row (display only)
+      const hideM = s.querySelector('.mth-hide'), hideB = s.querySelector('.bf-hide');
       const row = document.createElement('div');
       row.className = 'mth-row';
       const label = document.createElement('div');
@@ -805,9 +808,10 @@
       const del = document.createElement('button');
       del.className = 'mth-del';
       del.textContent = '×';
-      del.onclick = ()=>{ if(inst){ inst.value=''; syncMonthly(); } };
+      // × = 整行删掉（那一页的 Monthly Installment 再改 = 回来）
+      del.onclick = ()=>{ if(inst) inst.value=''; if(hideM) hideM.value='1'; syncMonthly(); };
       row.appendChild(label); row.appendChild(amt); row.appendChild(del);
-      list.appendChild(row);
+      if(!(hideM && hideM.value)) list.appendChild(row);
 
       // Bank fees row (editable, stored on the page's hidden .bank-fee)
       const store = s.querySelector('.bank-fee');
@@ -824,9 +828,9 @@
       const bdel = document.createElement('button');
       bdel.className = 'mth-del';
       bdel.textContent = '×';
-      bdel.onclick = ()=>{ if(store) store.value=''; bamt.value=''; calcFinal(fp.querySelector('.pa-final')); };
+      bdel.onclick = ()=>{ if(store) store.value=''; bamt.value=''; if(hideB) hideB.value='1'; syncMonthly(); };   // × = 整行删掉
       brow.appendChild(blabel); brow.appendChild(bamt); brow.appendChild(bdel);
-      list.appendChild(brow);
+      if(!(hideB && hideB.value)) list.appendChild(brow);
     });
     calcFinal(fp.querySelector('.pa-final'));
   }
