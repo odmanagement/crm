@@ -192,7 +192,7 @@
     <div class="phead">Account Info</div>
     <div class="acct-block">
       <div class="acct-title">PART A + A.A + B = COSTING</div>
-      <div class="acct-detail">FUTURE ADVISORY SDN. BHD.<br>BANK : CIMB<br>ACC NUM : 8605 804 414</div>
+      <div class="acct-detail">MEGA CAP SDN BHD<br>BANK : OCBC<br>ACC NUM : 7011 694 561</div>
       <div class="acct-amt">Amount to transfer : RM <span id="costingAmt">0.00</span></div>
       <div class="acct-title">PART C = SALARY</div>
       <div class="acct-detail">FINPRO CAPITAL BERHAD<br>BANK : CIMB<br>ACC NUM : 8605 535 100</div>
@@ -659,7 +659,7 @@ function copyAll(btn){
     return `${i+1}. ${nm} - ${RM(amt)}`+(bMixed?` x ${pc}% = ${RM(amt*pc/100)}`:''); }).join('\n');
   out+=`PART B ( ${RM(bTotal)} )\n\n${bRows}\n\nTOTAL : ${bMixed?RM(bTotal):`${RM(bSum)} x ${cPct}% = ${RM(bTotal)}`}\n`;
   out+='\n-------------------------------\n\n';
-  out+=`PART A + PART A.A + PART B = RM *${fmt(costingAmt)}*\n(pls transfer to this bank)\n\nFUTURE ADVISORY SDN. BHD.\nBANK : CIMB\nACC NUM : 8605 804 414\n\n🚨Do not mention any sensitive words as Loan, Fee\n`;
+  out+=`PART A + PART A.A + PART B = RM *${fmt(costingAmt)}*\n(pls transfer to this bank)\n\nMEGA CAP SDN BHD\nBANK : OCBC\nACC NUM : 7011 694 561\n\n🚨Do not mention any sensitive words as Loan, Fee\n`;
   out+='\n'+line+'\n\n';
   let salTotal=0;
   const salRowsPlain=[...document.getElementById('partSalBody').querySelectorAll('tr')].map(r=>{
