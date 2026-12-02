@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202163000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202164000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4554,7 +4554,9 @@ function MissionPopups({ missions, notices, currentUser, onView, onDone, onClear
 /* Mission 权限：这些人是老板，可以看全部任务内容 */
 const MISSION_BOSSES = ["lucas"];
 const sameUser = (a, b) => !!a && !!b && canonUser(a) === canonUser(b);
-const isMissionBoss = u => MISSION_BOSSES.includes(canonUser(u));
+/* 权限跟老板一样的人（通知还是只发给老板 MISSION_BOSSES） */
+const BOSS_PERM_USERS = ["sam"];
+const isMissionBoss = u => MISSION_BOSSES.includes(canonUser(u)) || BOSS_PERM_USERS.includes(canonUser(u));
 function PwDialog({ title, desc, confirmText, onOk, onCancel }) {
   const h = React.createElement;
   const [pw, setPw] = React.useState(""), [err, setErr] = React.useState(""), [busy, setBusy] = React.useState(false);
