@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202161000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7742,16 +7742,17 @@ function CommissionPage({ currentUser, clients }) {
   (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house") return; hlAll.push({ id: "hl:" + l.id, name: c.name || "", ok: houseApproved(l), stage: l.stage || "" });
     const pinned = pinHL.has("hl:" + l.id);
     if (!pinned && !houseApproved(l)) return;
-    const isJoey = pinned || loanStaff(c, "house") === "joey" || (!loanStaff(c, "house") && !c.flag);   /* House Loan：★ JOEY = Joey 的；以前没 highlight 的也算 Joey */
+    /* ① Approved → 算给 House 的 highlight（★）那个人；② Disbursed → 算给 House 列表 STAFF 那一格选的人 */
+    const hiStaff = loanStaff(c, "house") || (c.flag && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, "house") ? "lucas" : "");
     const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
     const db = ab.find(b => b.status === "disbursed"), isDis = !!db || l.stage === "disbursed", bk = ab.map(b => b.bank).filter(Boolean).join(" / ");
     /* House Loan 两笔：① Approved（Approved 那天）② Disbursed（Disbursed 那天）；7 月（之前）的不算 */
     const apDate = iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date);
-    if (isJoey && (pinned || !(apDate && apDate.slice(0, 7) <= "2026-07")))
-      rows.push({ id: "hl:" + l.id, type: "HOUSE", stage: "APPROVED", name: c.name || "", agent: l.agent || "", admin: "joey", date: apDate, amt, bank: "APPROVED · " + bk });
-    if (isDis) { /* Disbursed：不管 ★ 是谁，一 Disbursed 名字就自动跳进来 */ const dsDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || apDate);
+    if (hiStaff && (pinned || !(apDate && apDate.slice(0, 7) <= "2026-07")))
+      rows.push({ id: "hl:" + l.id, type: "HOUSE", stage: "APPROVED", name: c.name || "", agent: l.agent || "", admin: hiStaff, date: apDate, amt, bank: "APPROVED · " + bk });
+    if (isDis && l.hlStaff) { const dsDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || apDate);
       if (pinned || !(dsDate && dsDate.slice(0, 7) <= "2026-07"))
-        rows.push({ id: "hld:" + l.id, type: "HOUSE", stage: "DISBURSED", name: c.name || "", agent: l.agent || "", admin: "joey", date: dsDate, amt, bank: "✅ DISBURSED · " + bk }); } }));
+        rows.push({ id: "hld:" + l.id, type: "HOUSE", stage: "DISBURSED", name: c.name || "", agent: l.agent || "", admin: l.hlStaff, date: dsDate, amt, bank: "✅ DISBURSED · " + bk }); } }));
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
   const mm = new Map((Array.isArray(metaL) ? metaL : []).filter(x => x && x.id).map(x => [x.id, x]));
   const ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
@@ -7770,7 +7771,7 @@ function CommissionPage({ currentUser, clients }) {
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
   const ql = q.trim().toLowerCase();
   const starAuto = (() => { const m = {}; (clients || []).forEach(c => { if (c && c.name) m[slNameKey(c.name)] = c; });
-    return r => { const c = m[slNameKey(r.name)]; if (!c || r.stage === "DISBURSED") return "";   /* House 的 SUBMIT 只算 Approved 那一笔 */ const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
+    return r => { const c = m[slNameKey(r.name)]; if (!c || r.type === "HOUSE") return "";   /* House 没有 SUBMIT（Approved 算给 highlight 的人、Disbursed 算给 STAFF） */ const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
       return loanStaff(c, ty) || (c.flag && ty !== "car" && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, ty) ? (ty === "personal" ? "vv" : "lucas") : ""); }; })();   /* SUBMIT = 那种 Loan 的 ★ 是谁 */   /* 那种 Loan 有 ★ → 有 SUBMIT；SUBMIT 是 ADMIN 的 */
   /* 手动调整：SUBMIT 选单（存在 commission_list 的 subBy；"none" = 没有） */
   const starOf = r => { const o = cmOf(r.id).subBy; if (o === "none") return ""; if (o) return o; return starAuto(r); };
