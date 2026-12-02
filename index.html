@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202150000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202151000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7744,10 +7744,14 @@ function CommissionPage({ currentUser, clients }) {
     if (!pinned && !houseApproved(l)) return;
     if (!pinned && !(loanStaff(c, "house") === "joey" || (!loanStaff(c, "house") && !c.flag))) return;   /* House Loan：★ 选 JOEY（红色）= Joey 的；以前没 highlight 的也算 Joey */
     const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
-    const db = ab.find(b => b.status === "disbursed"), isDis = !!db || l.stage === "disbursed";
-    const hlDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || (ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date);   /* Disbursed 的用 Disbursed 那天 */
-    if (!pinned && hlDate && hlDate.slice(0, 7) <= "2026-07" && !(db && db.disbursedAt)) return;   /* House Loan：7 月（之前）的不算 Commission（之后才 Disbursed 的要算） */
-    rows.push({ id: "hl:" + l.id, type: "HOUSE", name: c.name || "", agent: l.agent || "", admin: "joey", date: hlDate, amt, bank: (isDis ? "✅ DISBURSED · " : "APPROVED · ") + ab.map(b => b.bank).filter(Boolean).join(" / ") }); }));
+    const db = ab.find(b => b.status === "disbursed"), isDis = !!db || l.stage === "disbursed", bk = ab.map(b => b.bank).filter(Boolean).join(" / ");
+    /* House Loan 两笔：① Approved（Approved 那天）② Disbursed（Disbursed 那天）；7 月（之前）的不算 */
+    const apDate = iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date);
+    if (pinned || !(apDate && apDate.slice(0, 7) <= "2026-07"))
+      rows.push({ id: "hl:" + l.id, type: "HOUSE", stage: "APPROVED", name: c.name || "", agent: l.agent || "", admin: "joey", date: apDate, amt, bank: "APPROVED · " + bk });
+    if (isDis) { const dsDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || apDate);
+      if (pinned || !(dsDate && dsDate.slice(0, 7) <= "2026-07"))
+        rows.push({ id: "hld:" + l.id, type: "HOUSE", stage: "DISBURSED", name: c.name || "", agent: l.agent || "", admin: "joey", date: dsDate, amt, bank: "✅ DISBURSED · " + bk }); } }));
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
   const mm = new Map((Array.isArray(metaL) ? metaL : []).filter(x => x && x.id).map(x => [x.id, x]));
   const ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
@@ -7766,7 +7770,7 @@ function CommissionPage({ currentUser, clients }) {
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
   const ql = q.trim().toLowerCase();
   const starAuto = (() => { const m = {}; (clients || []).forEach(c => { if (c && c.name) m[slNameKey(c.name)] = c; });
-    return r => { const c = m[slNameKey(r.name)]; if (!c) return ""; const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
+    return r => { const c = m[slNameKey(r.name)]; if (!c || r.stage === "DISBURSED") return "";   /* House 的 SUBMIT 只算 Approved 那一笔 */ const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
       return loanStaff(c, ty) || (c.flag && ty !== "car" && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, ty) ? (ty === "personal" ? "vv" : "lucas") : ""); }; })();   /* SUBMIT = 那种 Loan 的 ★ 是谁 */   /* 那种 Loan 有 ★ → 有 SUBMIT；SUBMIT 是 ADMIN 的 */
   /* 手动调整：SUBMIT 选单（存在 commission_list 的 subBy；"none" = 没有） */
   const starOf = r => { const o = cmOf(r.id).subBy; if (o === "none") return ""; if (o) return o; return starAuto(r); };
@@ -7790,7 +7794,7 @@ function CommissionPage({ currentUser, clients }) {
   const stText = (() => { if (!admF) return "";
     const rs = rows.filter(r => (r.admin === admF || starOf(r) === admF) && String(r.date || "").slice(0, 7) === stYm).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
     const grp = []; rs.forEach(r => { const k = String(r.name || "").toUpperCase() + " - " + String(r.agent || "—").toUpperCase(); let g = grp.find(x => x.k === k); if (!g) grp.push(g = { k, L: [] });
-      if (r.admin === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" : r.type === "CAR" ? "CAR" : "PERSONAL") + " - " + n0(amtOf(r.id))); if (subOf(r) && starOf(r) === admF) g.L.push("SUBMIT - " + n0(subOf(r))); });
+      if (r.admin === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" + (r.stage ? " (" + r.stage + ")" : "") : r.type === "CAR" ? "CAR" : "PERSONAL") + " - " + n0(amtOf(r.id))); if (subOf(r) && starOf(r) === admF) g.L.push("SUBMIT - " + n0(subOf(r))); });
     const comm = rs.reduce((t, r) => t + (r.admin === admF ? lsNum(amtOf(r.id)) : 0) + (starOf(r) === admF ? lsNum(subOf(r) || 0) : 0), 0), alw = lsNum(stRec.alw || 0), net = lsNum(stRec.net || 0);
     return MON3[+stYm.slice(5) - 1] + " " + stYm.slice(0, 4) + " SALARY\n\n" + (grp.length ? grp.map(g => g.k + "\n" + g.L.join("\n")).join("\n\n") : "（这个月没有）") +
       "\n--------------------------------------------------------------\nCOMMISSION : RM " + lsFmt(comm) + "\nALLOWANCE : RM " + lsFmt(alw) + "\nNETT SALARY : RM " + lsFmt(net) + "\n\nTOTAL : RM " + lsFmt(comm + alw + net); })();
