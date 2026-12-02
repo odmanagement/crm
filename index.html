@@ -968,7 +968,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202111500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202112000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7747,8 +7747,10 @@ function CommissionPage({ currentUser, clients }) {
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.name).localeCompare(String(b.name)));
   const admins = Array.from(new Set(rows.map(r => r.admin).filter(Boolean))).sort();
   const TY = { HOUSE: ["🏠 HOUSE", "#0f766e", "#ccfbf1"], FINPRO: ["💼 FINPRO", "#1d4ed8", "#dbeafe"], FUTURE: ["💼 FUTURE", "#c2410c", "#ffedd5"], PL: ["💼 PL", "#6d28d9", "#ede9fe"], CAR: ["🚗 CAR", "#a21caf", "#fae8ff"] };
-  const totC = vis.reduce((t, r) => t + lsNum(cmOf(r.id).amt || 0), 0), totP = vis.filter(r => cmOf(r.id).paid).reduce((t, r) => t + lsNum(cmOf(r.id).amt || 0), 0);
-  const byAdm = {}; vis.forEach(r => { const a = r.admin || "—"; byAdm[a] = byAdm[a] || { n: 0, c: 0 }; byAdm[a].n++; byAdm[a].c += lsNum(cmOf(r.id).amt || 0); });
+  const COMM_DEF = "200.00";   /* 没手动改过 → 自动 200.00 */
+  const amtOf = id => { const a = cmOf(id).amt; return a == null || a === "" ? COMM_DEF : a; };
+  const totC = vis.reduce((t, r) => t + lsNum(amtOf(r.id)), 0), totP = vis.filter(r => cmOf(r.id).paid).reduce((t, r) => t + lsNum(amtOf(r.id)), 0);
+  const byAdm = {}; vis.forEach(r => { const a = r.admin || "—"; byAdm[a] = byAdm[a] || { n: 0, c: 0 }; byAdm[a].n++; byAdm[a].c += lsNum(amtOf(r.id)); });
   const ro = READONLY_USERS.includes(me);
   const inList = new Set(rows.map(r => r.id));
   const hlAdd = hlAll.filter(x => !inList.has(x.id)).sort((a, b) => (b.ok - a.ok) || String(a.name).localeCompare(String(b.name)));
@@ -7782,8 +7784,8 @@ function CommissionPage({ currentUser, clients }) {
               h("td", { style: { ...td, ...bg, fontWeight: 900 }, title: r.bank || undefined }, String(r.name || "—").toUpperCase(), r.bank ? h("div", { style: { fontSize: 10.5, color: "#64748b", fontWeight: 700 } }, r.bank.toUpperCase()) : null),
               h("td", { style: { ...td, ...bg, fontWeight: 700 } }, String(r.agent || "—").toUpperCase()),
               h("td", { style: { ...td, ...bg } }, h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 12.5 } }, czAvatar(r.admin || "?", 22), String(r.admin || "—").toUpperCase())),
-              h("td", { style: { ...td, ...bg, textAlign: "right" } }, h("input", { key: r.id + ":" + (c.amt || ""), defaultValue: c.amt || "", readOnly: ro, placeholder: "0.00", inputMode: "decimal",
-                onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if (v !== (c.amt || "")) setCm(r.id, { amt: v }); },
+              h("td", { style: { ...td, ...bg, textAlign: "right" } }, h("input", { key: r.id + ":" + amtOf(r.id), defaultValue: amtOf(r.id), readOnly: ro, placeholder: COMM_DEF, inputMode: "decimal", title: "自动 200.00，可以自己改（清空 = 回到 200.00）",
+                onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== amtOf(r.id) || (!v && c.amt)) setCm(r.id, { amt: v }); },
                 onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
                 style: { width: 110, textAlign: "right", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#0f766e", background: "#fff" } })),
               /* SUBMIT COMMISSION · 已付 · REMARK 放在一起 */
