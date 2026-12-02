@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202180000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202180500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2186,7 +2186,12 @@ function CreditCardPage({ currentUser }) {
   const ro = READONLY_USERS.includes(me);
   const [list, save] = useCloudList("od_credit_card");
   const items = list || [];
-  const blank = () => ({ name: "", date: today(), amount: "", co: "", photos: [] });
+  const blank = () => ({ name: "", date: today(), amount: "", co: "", ccBank: "", photos: [] });
+  /* 哪一间银行的 Credit Card */
+  const CC_BANKS = ["MAYBANK", "CIMB", "PUBLIC BANK", "RHB", "HONG LEONG", "AMBANK", "UOB", "OCBC", "HSBC", "STANDARD CHARTERED", "AFFIN", "ALLIANCE", "BANK ISLAM", "BANK RAKYAT", "BSN", "AEON", "MBSB", "MUAMALAT"];
+  const bankSel = (val, onCh) => h("select", { value: val || "", disabled: ro, onChange: e => onCh(e.target.value),
+    style: { width: "auto", minWidth: 130, border: "1px solid " + (val ? "#c7d2fe" : "#e2e8f0"), borderRadius: 10, padding: "7px 8px", fontFamily: "inherit", fontWeight: 900, fontSize: 12.5, background: val ? "#eef2ff" : "#fff", color: val ? "#3730a3" : "#94a3b8", cursor: ro ? "default" : "pointer" } },
+    h("option", { value: "" }, "— 选 —"), (val && !CC_BANKS.includes(val) ? [val] : []).concat(CC_BANKS).map(b => h("option", { key: b, value: b }, b)));
   /* NAME 连接 Bank Statement（+ Rencai）的名字：打字会跳出来选 */
   const [bsP1] = useCloudList("bank_stmt_people"), [bsP2] = useCloudList("bank_stmt_people_rencai");
   const bsNames = Array.from(new Set([...(Array.isArray(bsP1) ? bsP1 : []), ...(Array.isArray(bsP2) ? bsP2 : [])].map(x => String((x && x.name) || "").trim().toUpperCase()).filter(Boolean))).sort();
@@ -2221,7 +2226,7 @@ function CreditCardPage({ currentUser }) {
   const ql = q.trim().toLowerCase();
   const add = () => {
     if (!String(nf.name || "").trim()) { alert("请填 Name"); return; }
-    save([{ id: uid(), at: Date.now(), by: me, name: String(nf.name).trim().toUpperCase(), date: nf.date || today(), amount: lsNum(nf.amount), co: nf.co || "", photos: nf.photos || [] }, ...items]);
+    save([{ id: uid(), at: Date.now(), by: me, name: String(nf.name).trim().toUpperCase(), date: nf.date || today(), amount: lsNum(nf.amount), co: nf.co || "", ccBank: nf.ccBank || "", photos: nf.photos || [] }, ...items]);
     setNf(blank()); try { monetSfx("create"); } catch (e) {}
   };
   const upd = (id, patch) => { if (ro) return; save(items.map(x => x.id === id ? { ...x, ...patch } : x)); };
@@ -2246,12 +2251,13 @@ function CreditCardPage({ currentUser }) {
       h("div", { style: { flex: "1 1 140px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "DATE"), h("input", { type: "date", value: nf.date, onChange: e => setNf({ ...nf, date: e.target.value }), style: inp })),
       h("div", { style: { flex: "1 1 120px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "AMOUNT (RM)"), h("input", { value: nf.amount, inputMode: "decimal", onChange: e => setNf({ ...nf, amount: e.target.value }), onBlur: e => { const v = e.target.value.trim(); if (v) setNf({ ...nf, amount: lsFmt(lsNum(v)) }); }, onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textAlign: "right", fontWeight: 800 } })),
       h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "公司"), coSel(nf.co, v => setNf(f => ({ ...f, co: v })))),
+      h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "CC BANK"), bankSel(nf.ccBank, v => setNf(f => ({ ...f, ccBank: v })))),
       h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "照片（Ctrl+V）"), h(LfPhotos, { ids: nf.photos, compact: true, onChange: v => setNf(f => ({ ...f, photos: v })) })),
       h("button", { onClick: add, style: { ...S.addBtn, height: 38 } }, h(Plus, { size: 16 }), " Add")),
     h("div", { style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
-      h("thead", null, h("tr", null, ["#", "Name", "Date", "Amount (RM)", "−6% (RM)", "公司", "照片", "By", "✓ Check", ""].map((x, i) => h("th", { key: i, style: i === 3 || i === 4 ? { ...th, ...S.thNum } : i === 8 ? { ...th, textAlign: "center" } : th }, x)))),
-      h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 10, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
-        !rows.length ? h("tr", null, h("td", { colSpan: 10, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 在上面填 Name / Date / Amount 按 Add")) :
+      h("thead", null, h("tr", null, ["#", "Name", "Date", "Amount (RM)", "−6% (RM)", "公司", "CC Bank", "照片", "By", "✓ Check", ""].map((x, i) => h("th", { key: i, style: i === 3 || i === 4 ? { ...th, ...S.thNum } : i === 9 ? { ...th, textAlign: "center" } : th }, x)))),
+      h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 11, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
+        !rows.length ? h("tr", null, h("td", { colSpan: 11, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 在上面填 Name / Date / Amount 按 Add")) :
         rows.map((x, i) => h("tr", { key: x.id },
           h("td", { style: { ...td, width: 34, color: "#94a3b8", fontWeight: 800 } }, i + 1),
           h("td", { style: { ...td, minWidth: 180 } }, cell(x, "name", { textTransform: "uppercase", fontWeight: 900, fontSize: 15 })),
@@ -2260,6 +2266,7 @@ function CreditCardPage({ currentUser }) {
           /* Amount − 6%（例：1,000 → 940.00） */
           h("td", { style: { ...td, width: 120, textAlign: "right", fontWeight: 900, fontSize: 15, color: "#15803d", whiteSpace: "nowrap" }, title: "Amount × 94%" }, lsNum(x.amount) ? lsFmt(Math.round(lsNum(x.amount) * 94) / 100) : ""),
           h("td", { style: { ...td, width: 170 } }, coSel(ccCo(x.co), v => upd(x.id, { co: v }))),
+          h("td", { style: { ...td, width: 150 } }, bankSel(x.ccBank, v => upd(x.id, { ccBank: v }))),
           h("td", { style: td }, h(LfPhotos, { ids: x.photos || [], compact: true, ro, onChange: v => upd(x.id, { photos: v }) })),
           h("td", { style: { ...td, fontSize: 12, color: "#64748b", fontWeight: 800, whiteSpace: "nowrap" } }, x.by ? String(x.by).toUpperCase() : ""),
           h("td", { style: { ...td, width: 110, textAlign: "center" } }, h("button", {
