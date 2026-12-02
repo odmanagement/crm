@@ -928,7 +928,9 @@ const bankStatusStyle = status => {
 /* House Loan 算 Approved：进度是 Approved / Disbursed，或者有银行是 Approved / Disbursed */
 /* Loan 的 ★：哪个 staff 处理 → 名字的颜色（以前的 ★ 没选人 = 荧光绿 / Personal 粉红） */
 const LOAN_STAFF_HL = [["money", "MONEY", "#fde047"], ["alice", "ALICE", "#c4b5fd"], ["lucas", "LUCAS", "#b6ff3b"], ["joey", "JOEY", "#fdba74"], ["vv", "VV", "#f9a8d4"]];
-const loanHl = (c, l) => { if (!c) return null; const st = c.hStaff && LOAN_STAFF_HL.find(x => x[0] === c.hStaff); if (st) return st[2]; return c.flag ? (l && l.type === "personal" ? "#f9a8d4" : "#b6ff3b") : null; };
+/* ★ 每种 Loan 分开：House 的 ★ 只在 House 显示，Car 的只在 Car（c.hStaffT[type]；以前的 c.hStaff 当作全部） */
+const loanStaff = (c, type) => { if (!c) return ""; const T = c.hStaffT || {}; if (type && Object.prototype.hasOwnProperty.call(T, type)) return T[type] || ""; return c.hStaff || ""; };
+const loanHl = (c, l) => { if (!c) return null; const sf = loanStaff(c, l && l.type), st = sf && LOAN_STAFF_HL.find(x => x[0] === sf); if (st) return st[2]; if (sf) return null; const T = c.hStaffT || {}; if (l && Object.prototype.hasOwnProperty.call(T, l.type)) return null; return c.flag ? (l && l.type === "personal" ? "#f9a8d4" : "#b6ff3b") : null; };
 const houseApproved = l => !!l && (["approved", "disbursed"].includes(l.stage) || (l.banks || []).some(b => b.status === "approved" || b.status === "disbursed"));
 const STAGES = [{
   id: "lead",
@@ -968,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202114500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202115000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7721,7 +7723,7 @@ function CommissionPage({ currentUser, clients }) {
   (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house") return; hlAll.push({ id: "hl:" + l.id, name: c.name || "", ok: houseApproved(l), stage: l.stage || "" });
     const pinned = pinHL.has("hl:" + l.id);
     if (!pinned && !houseApproved(l)) return;
-    if (!pinned && !(c.hStaff === "joey" || (!c.hStaff && !c.flag))) return;   /* House Loan：★ 选 JOEY（红色）= Joey 的；以前没 highlight 的也算 Joey */
+    if (!pinned && !(loanStaff(c, "house") === "joey" || (!loanStaff(c, "house") && !c.flag))) return;   /* House Loan：★ 选 JOEY（红色）= Joey 的；以前没 highlight 的也算 Joey */
     const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
     const hlDate = iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date);
     if (!pinned && hlDate && hlDate.slice(0, 7) <= "2026-07") return;   /* House Loan：7 月（之前）的不算 Commission */
@@ -7743,8 +7745,9 @@ function CommissionPage({ currentUser, clients }) {
   const setCm = (id, p) => { const cur = Array.isArray(cm) ? cm : [], o = cur.find(x => x && x.id === id) || { id }; saveCm([...cur.filter(x => x && x.id !== id), { ...o, ...p, id, by: me, at: Date.now() }]); };
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
   const ql = q.trim().toLowerCase();
-  const starOf = (() => { const m = {}; (clients || []).forEach(c => { if (!c || !c.name) return; const st = c.hStaff || (c.flag ? ((c.loans || []).some(l => l && l.type === "personal") ? "vv" : "lucas") : "");
-    if (st) m[slNameKey(c.name)] = st; }); return r => r.type === "HOUSE" || r.type === "CAR" ? "" : m[slNameKey(r.name)] || ""; })();   /* SUBMIT 只给 PERSONAL；House 就是 House、Car 就是 Car commission */
+  const starOf = (() => { const m = {}; (clients || []).forEach(c => { if (c && c.name) m[slNameKey(c.name)] = c; });
+    return r => { const c = m[slNameKey(r.name)]; if (!c) return ""; const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
+      return loanStaff(c, ty) || (c.flag && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, ty) ? (ty === "personal" ? "vv" : "lucas") : ""); }; })();
   const vis = rows.filter(r => (ym === "all" || String(r.date || "").slice(0, 7) === ym) && (!typeF || (typeF === "PL" ? ["PL", "FINPRO", "FUTURE"].includes(r.type) : r.type === typeF)) && (!admF || r.admin === admF || starOf(r) === admF)
     && (!paidF || (paidF === "paid" ? !!cmOf(r.id).paid : !cmOf(r.id).paid)) && (!ql || [r.name, r.agent, r.admin, r.bank].join(" ").toLowerCase().includes(ql)))
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.name).localeCompare(String(b.name)));
@@ -7820,7 +7823,7 @@ function CommissionPage({ currentUser, clients }) {
                 style: { width: 110, textAlign: "right", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#0f766e", background: "#fff" } })),
               /* SUBMIT COMMISSION · 已付 · REMARK 放在一起 */
               h("td", { style: { ...td, ...bg } }, h("div", { style: { display: "flex", alignItems: "center", gap: 6 } },
-                (() => { if (r.type === "HOUSE" || r.type === "CAR") return null; const st = starOf(r), col = (LOAN_STAFF_HL.find(z => z[0] === st) || [])[2];   /* SUBMIT = Loan ★ 是谁（只有 PERSONAL） */
+                (() => { const st = starOf(r), col = (LOAN_STAFF_HL.find(z => z[0] === st) || [])[2];   /* SUBMIT = Loan ★ 是谁（只有 PERSONAL） */
                   return h("span", { title: st ? "SUBMIT：Loan ★ 是 " + st.toUpperCase() : "Loan 没有 ★（没有 SUBMIT commission）", style: { display: "inline-flex", alignItems: "center", gap: 4, borderRadius: 999, border: "1.5px solid " + (st ? "#1e293b" : "#e2e8f0"), background: col || "#f8fafc", color: st ? "#1e293b" : "#cbd5e1", fontWeight: 900, fontSize: 11, padding: "3px 10px", whiteSpace: "nowrap" } }, "SUBMIT" + (st ? " · " + st.toUpperCase() : "")); })(),
                 starOf(r) && h("input", { key: r.id + ":s:" + subOf(r), defaultValue: subOf(r), readOnly: ro, inputMode: "decimal", title: "SUBMIT commission（自动 200.00，可以改）",
                   onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== subOf(r) || (!v && c.subAmt)) setCm(r.id, { subAmt: v }); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
@@ -13840,12 +13843,13 @@ function Detail({
   }, copiedV ? "✓ 已复制" : "📋 Copy"), React.createElement("span", { style: { position: "relative", display: "inline-flex" } },
     /* ★：选哪个 staff 处理（名字会变那个人的颜色） */
     React.createElement("button", {
-      style: { ...S.iconBtn, width: "auto", padding: "0 10px", gap: 4, fontWeight: 900, fontSize: 12, color: "#1e293b", background: loanHl(client) || undefined },
+      style: { ...S.iconBtn, width: "auto", padding: "0 10px", gap: 4, fontWeight: 900, fontSize: 12, color: "#1e293b", background: loanHl(client, { type: onlyType || (((client.loans || [])[0] || {}).type) || "personal" }) || undefined },
       onClick: () => { const me0 = canonUser(window.__crmUser || ""); if (!me0 || READONLY_USERS.includes(me0)) return;
         /* 谁按 ★ 就是谁（自动用登入的 staff）；自己再按一次 = 取消 */
-        onUpdate({ ...client, hStaff: client.hStaff === me0 ? null : me0, hStaffAt: Date.now(), flag: false }); },
-      title: client.hStaff ? "★ " + client.hStaff.toUpperCase() + " 处理（按一下 = 换成你；你自己的再按 = 取消）" : "按一下 = 你处理"
-    }, loanHl(client) ? "\u2605" : "\u2606", client.hStaff ? " " + client.hStaff.toUpperCase() : ""),
+        const ty = onlyType || (((client.loans || [])[0] || {}).type) || "personal", cur = loanStaff(client, ty);   /* 这种 Loan 的 ★（House / Car / Personal 分开） */
+        onUpdate({ ...client, hStaffT: { ...(client.hStaffT || {}), [ty]: cur === me0 ? null : me0 }, hStaffAt: Date.now(), flag: false }); },
+      title: (() => { const ty = onlyType || (((client.loans || [])[0] || {}).type) || "personal", cur = loanStaff(client, ty); return (cur ? "★ " + cur.toUpperCase() + " 处理" : "按一下 = 你处理") + "（" + String(ty).toUpperCase() + " 的 ★）"; })()
+    }, (() => { const ty = onlyType || (((client.loans || [])[0] || {}).type) || "personal", cur = loanStaff(client, ty); return (loanHl(client, { type: ty }) || cur ? "\u2605" : "\u2606") + (cur ? " " + cur.toUpperCase() : ""); })()),
     staffMenu && React.createElement("div", { style: { position: "absolute", top: "110%", right: 0, zIndex: 50, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 12px 30px rgba(15,23,42,.18)", padding: 6, display: "flex", flexDirection: "column", gap: 4, minWidth: 130 } },
       LOAN_STAFF_HL.map(([k, lb, col]) => React.createElement("button", { key: k, onClick: () => { onUpdate({ ...client, hStaff: k, flag: false }); setStaffMenu(false); },
         style: { border: client.hStaff === k ? "2px solid #1e293b" : "1px solid #e2e8f0", background: col, borderRadius: 8, padding: "6px 10px", fontWeight: 900, fontSize: 12.5, cursor: "pointer", textAlign: "left", fontFamily: "inherit" } }, (client.hStaff === k ? "✓ " : "") + lb)),
