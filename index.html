@@ -929,8 +929,8 @@ const bankStatusStyle = status => {
 /* Loan 的 ★：哪个 staff 处理 → 名字的颜色（以前的 ★ 没选人 = 荧光绿 / Personal 粉红） */
 const LOAN_STAFF_HL = [["money", "MONEY", "#fde047"], ["alice", "ALICE", "#c4b5fd"], ["lucas", "LUCAS", "#b6ff3b"], ["joey", "JOEY", "#fdba74"], ["vv", "VV", "#f9a8d4"]];
 /* ★ 每种 Loan 分开：House 的 ★ 只在 House 显示，Car 的只在 Car（c.hStaffT[type]；以前的 c.hStaff 当作全部） */
-const loanStaff = (c, type) => { if (!c) return ""; const T = c.hStaffT || {}; if (type && Object.prototype.hasOwnProperty.call(T, type)) return T[type] || ""; return c.hStaff || ""; };
-const loanHl = (c, l) => { if (!c) return null; const sf = loanStaff(c, l && l.type), st = sf && LOAN_STAFF_HL.find(x => x[0] === sf); if (st) return st[2]; if (sf) return null; const T = c.hStaffT || {}; if (l && Object.prototype.hasOwnProperty.call(T, l.type)) return null; return c.flag ? (l && l.type === "personal" ? "#f9a8d4" : "#b6ff3b") : null; };
+const loanStaff = (c, type) => { if (!c) return ""; const T = c.hStaffT || {}; if (type && Object.prototype.hasOwnProperty.call(T, type)) return T[type] || ""; return type === "car" ? "" : c.hStaff || ""; };   /* Car：以前的 highlight 全部清掉，只看 Car 自己的 ★ */
+const loanHl = (c, l) => { if (!c) return null; const sf = loanStaff(c, l && l.type), st = sf && LOAN_STAFF_HL.find(x => x[0] === sf); if (st) return st[2]; if (sf) return null; const T = c.hStaffT || {}; if (l && (l.type === "car" || Object.prototype.hasOwnProperty.call(T, l.type))) return null; return c.flag ? (l && l.type === "personal" ? "#f9a8d4" : "#b6ff3b") : null; };
 const houseApproved = l => !!l && (["approved", "disbursed"].includes(l.stage) || (l.banks || []).some(b => b.status === "approved" || b.status === "disbursed"));
 const STAGES = [{
   id: "lead",
@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202115000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202115500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7747,7 +7747,7 @@ function CommissionPage({ currentUser, clients }) {
   const ql = q.trim().toLowerCase();
   const starOf = (() => { const m = {}; (clients || []).forEach(c => { if (c && c.name) m[slNameKey(c.name)] = c; });
     return r => { const c = m[slNameKey(r.name)]; if (!c) return ""; const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
-      return loanStaff(c, ty) || (c.flag && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, ty) ? (ty === "personal" ? "vv" : "lucas") : ""); }; })();
+      return loanStaff(c, ty) || (c.flag && ty !== "car" && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, ty) ? (ty === "personal" ? "vv" : "lucas") : ""); }; })();
   const vis = rows.filter(r => (ym === "all" || String(r.date || "").slice(0, 7) === ym) && (!typeF || (typeF === "PL" ? ["PL", "FINPRO", "FUTURE"].includes(r.type) : r.type === typeF)) && (!admF || r.admin === admF || starOf(r) === admF)
     && (!paidF || (paidF === "paid" ? !!cmOf(r.id).paid : !cmOf(r.id).paid)) && (!ql || [r.name, r.agent, r.admin, r.bank].join(" ").toLowerCase().includes(ql)))
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.name).localeCompare(String(b.name)));
