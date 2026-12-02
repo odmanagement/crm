@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202124000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202124500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7740,9 +7740,10 @@ function CommissionPage({ currentUser, clients }) {
     if (!pinned && !houseApproved(l)) return;
     if (!pinned && !(loanStaff(c, "house") === "joey" || (!loanStaff(c, "house") && !c.flag))) return;   /* House Loan：★ 选 JOEY（红色）= Joey 的；以前没 highlight 的也算 Joey */
     const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
-    const hlDate = iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date);
-    if (!pinned && hlDate && hlDate.slice(0, 7) <= "2026-07") return;   /* House Loan：7 月（之前）的不算 Commission */
-    rows.push({ id: "hl:" + l.id, type: "HOUSE", name: c.name || "", agent: l.agent || "", admin: "joey", date: iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date), amt, bank: ab.map(b => b.bank).filter(Boolean).join(" / ") }); }));
+    const db = ab.find(b => b.status === "disbursed"), isDis = !!db || l.stage === "disbursed";
+    const hlDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || (ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date);   /* Disbursed 的用 Disbursed 那天 */
+    if (!pinned && hlDate && hlDate.slice(0, 7) <= "2026-07" && !(db && db.disbursedAt)) return;   /* House Loan：7 月（之前）的不算 Commission（之后才 Disbursed 的要算） */
+    rows.push({ id: "hl:" + l.id, type: "HOUSE", name: c.name || "", agent: l.agent || "", admin: "joey", date: hlDate, amt, bank: (isDis ? "✅ DISBURSED · " : "APPROVED · ") + ab.map(b => b.bank).filter(Boolean).join(" / ") }); }));
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
   const mm = new Map((Array.isArray(metaL) ? metaL : []).filter(x => x && x.id).map(x => [x.id, x]));
   const ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
@@ -14331,7 +14332,7 @@ function LoanBlock({
     banks: banks.map((b, j) => j === i ? {
       ...b,
       [k]: v,
-      ...(k === "status" && (v === "approved" || v === "disbursed") && !b.approvedAt ? { approvedAt: today() } : {}),
+      ...(k === "status" && (v === "approved" || v === "disbursed") && !b.approvedAt ? { approvedAt: today() } : {}), ...(k === "status" && v === "disbursed" && !b.disbursedAt ? { disbursedAt: today() } : {}),
       ...(k === "dis" && v === "collect" && !b.collectAt ? { collectAt: today() } : {})
     } : b)
   }));
@@ -14722,7 +14723,7 @@ function LoanForm({
   const setBank = (i, k, v) => set("banks", banks.map((b, j) => j === i ? {
     ...b,
     [k]: v,
-    ...(k === "status" && (v === "approved" || v === "disbursed") && !b.approvedAt ? { approvedAt: today() } : {}),
+    ...(k === "status" && (v === "approved" || v === "disbursed") && !b.approvedAt ? { approvedAt: today() } : {}), ...(k === "status" && v === "disbursed" && !b.disbursedAt ? { disbursedAt: today() } : {}),
     ...(k === "dis" && v === "collect" && !b.collectAt ? { collectAt: today() } : {})
   } : b));
   const removeBank = i => set("banks", banks.filter((_, j) => j !== i));
