@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202180000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2110,8 +2110,24 @@ function CollectionPage({ currentUser, clients }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
   const [list, save] = useCloudList("od_collection");
   const items = Array.isArray(list) ? list : [];
-  const [bsP1] = useCloudList("bank_stmt_people"), [bsP2] = useCloudList("bank_stmt_people_rencai"), [drafts] = useCloudList("form_drafts");
+  const [bsP1] = useCloudList("bank_stmt_people"), [bsP2] = useCloudList("bank_stmt_people_rencai"), [drafts, saveDrafts] = useCloudList("form_drafts");
   const U = v => String(v || "").trim().toUpperCase();
+  /* 打勾 → 数目自动加去同名 PL Costing（Costing Part）的 PAYMENT；取消打勾 → 那一行拿掉 */
+  const canChk = me === "chialing" || isMissionBoss(me);
+  const dmy = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "")); return m ? m[3] + "/" + m[2] + "/" + m[1] : String(v || ""); };
+  const draftsNow = () => Array.isArray(_clMem["form_drafts"]) ? _clMem["form_drafts"] : (drafts || []);
+  const findCost = name => { const k = U(name).replace(/\s+/g, " ");
+    return draftsNow().filter(d => d && /COSTING_PART\.html$/i.test(d.file || "") && d.native && d.native.data && costKeyName(d) === k).sort((p1, p2) => (p2.at || 0) - (p1.at || 0))[0] || null; };
+  const putDraft = (id, fn) => { let hit = false;
+    const nx = draftsNow().map(d => { if (!d || d.id !== id) return d; const data = fn(d.native.data); if (!data) return d; hit = true; return { ...d, native: { ...d.native, data, saved: new Date().toISOString() }, at: Date.now() }; });
+    if (hit) { window.__crmSysWrite = true; try { saveDrafts(nx); } finally { window.__crmSysWrite = false; } } return hit; };
+  const addPay = x => { const d = findCost(x.name); if (!d) { alert("找不到「" + U(x.name) + "」的 PL Costing — 没有加去 PAYMENT（打勾还是有效）"); return null; }
+    const pay = { date: dmy(x.date), remark: U(x.co) || "COLLECTION", amt: lsFmt(lsNum(x.amount)) };
+    const files = (x.photos || []).map(id => ({ id, t: /^data:application\/pdf/.test(String(_photoCache[id] || "")) ? "application/pdf" : "image/jpeg", n: "" }));
+    putDraft(d.id, data => ({ ...data, balance: [...(data.balance || []), { ...pay, files }] }));
+    return { draft: d.id, ...pay }; };
+  const delPay = cp => { if (!cp || !cp.draft) return; putDraft(cp.draft, data => { const bal = data.balance || []; const i = bal.findIndex(r => r && String(r.remark || "").toUpperCase() === cp.remark && lsNum(r.amt) === lsNum(cp.amt) && String(r.date || "") === cp.date);
+    if (i < 0) return null; return { ...data, balance: bal.filter((_, j) => j !== i) }; }); };
   const names = Array.from(new Set([
     ...(clients || []).map(c => U(c && c.name)),
     ...[...(Array.isArray(bsP1) ? bsP1 : []), ...(Array.isArray(bsP2) ? bsP2 : [])].map(x => U(x && x.name)),
@@ -2124,6 +2140,7 @@ function CollectionPage({ currentUser, clients }) {
     save([{ id: uid(), at: Date.now(), by: me, name: U(nf.name), date: nf.date || today(), co: U(nf.co), amount: nf.amount ? lsFmt(lsNum(nf.amount)) : "", photos: nf.photos || [] }, ...items]); setNf(blank()); };
   const upd = (id, p) => save(items.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x));
   const del = id => { if (window.confirm("删除这一笔？")) save(items.filter(x => x.id !== id)); };
+  const toggleChk = x => { if (x.chk) { delPay(x.colPay); upd(x.id, { chk: null, colPay: null }); } else { const cp = addPay(x); upd(x.id, { chk: { by: me, at: Date.now() }, colPay: cp }); } };
   const ql = q.trim().toLowerCase();
   const rows = items.filter(x => !ql || [x.name, x.date, x.co, x.amount, x.by].join(" ").toLowerCase().includes(ql)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
   const total = rows.reduce((t, x) => t + lsNum(x.amount || 0), 0);
@@ -2147,9 +2164,9 @@ function CollectionPage({ currentUser, clients }) {
       h("div", { style: { flex: "0 0 auto" } }, lb("照片（Ctrl+V）"), h(LfPhotos, { ids: nf.photos, compact: true, onChange: v => setNf(f => ({ ...f, photos: v })) })),
       h("button", { onClick: add, style: { ...S.addBtn, height: 38 } }, h(Plus, { size: 16 }), " Add")),
     h("div", { style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
-      h("thead", null, h("tr", null, ["#", "Name", "Date", "Company", "Amount (RM)", "照片", "By", ""].map((x, i) => h("th", { key: i, style: i === 4 ? { ...th, ...S.thNum } : th }, x)))),
-      h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 8, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
-        !rows.length ? h("tr", null, h("td", { colSpan: 8, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 在上面填 Name / Date / Company / Amount 按 Add")) :
+      h("thead", null, h("tr", null, ["#", "Name", "Date", "Company", "Amount (RM)", "照片", "By", "✓ Check", ""].map((x, i) => h("th", { key: i, style: i === 4 ? { ...th, ...S.thNum } : i === 7 ? { ...th, textAlign: "center" } : th }, x)))),
+      h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
+        !rows.length ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 在上面填 Name / Date / Company / Amount 按 Add")) :
         rows.map((x, i) => h("tr", { key: x.id },
           h("td", { style: { ...td, width: 34, color: "#94a3b8", fontWeight: 800 } }, i + 1),
           h("td", { style: { ...td, minWidth: 180 } }, cell(x, "name", { textTransform: "uppercase", fontWeight: 900, fontSize: 15 })),
@@ -2158,6 +2175,9 @@ function CollectionPage({ currentUser, clients }) {
           h("td", { style: { ...td, width: 140 } }, cell(x, "amount", { textAlign: "right", fontWeight: 900, fontSize: 16 })),
           h("td", { style: td }, h(LfPhotos, { ids: x.photos || [], compact: true, ro, onChange: v => upd(x.id, { photos: v }) })),
           h("td", { style: { ...td, fontSize: 12, color: "#64748b", fontWeight: 800, whiteSpace: "nowrap" } }, x.by ? String(x.by).toUpperCase() : ""),
+          h("td", { style: { ...td, width: 110, textAlign: "center" } }, h("button", { onClick: canChk && !ro ? () => toggleChk(x) : undefined,
+            title: x.chk ? "✓ " + String(x.chk.by || "").toUpperCase() + " · " + new Date(x.chk.at || Date.now()).toLocaleDateString("en-GB") + (x.colPay ? "\n已加去 PL Costing PAYMENT：" + x.colPay.remark + " RM " + x.colPay.amt : "") + (canChk ? "（再按一下取消）" : "") : canChk ? "按一下打勾 → 加去 PL Costing PAYMENT" : "等 Chialing / 老板打勾",
+            style: { border: x.chk ? "none" : "1.5px dashed #cbd5e1", borderRadius: 8, width: 30, height: 30, cursor: canChk && !ro ? "pointer" : "default", fontWeight: 900, fontSize: 16, background: x.chk ? "linear-gradient(135deg,#22c55e,#16a34a)" : "#fff", color: x.chk ? "#fff" : "#cbd5e1" } }, x.chk ? "✓" : "")),
           h("td", { style: { ...td, width: 40, textAlign: "center" } }, !ro && h("button", { onClick: () => del(x.id), title: "删除", style: { border: "none", background: "transparent", color: "#ef4444", cursor: "pointer" } }, h(Trash2, { size: 15 })))))))));
 }
 function CreditCardPage({ currentUser }) {
@@ -7814,7 +7834,7 @@ function CommissionPage({ currentUser, clients }) {
         rows.push({ id: "hld:" + l.id, type: "HOUSE", stage: "DISBURSED", name: c.name || "", agent: l.agent || "", admin: l.hlStaff, date: dsDate, amt, bank: "✅ DISBURSED · " + bk }); } }));
   /* 🧧 Referral：批准了就跳进来，算给介绍人；数目 = 红包（还没拆 = 200） */
   (Array.isArray(refL) ? refL : []).forEach(r => { if (!r || r.status !== "approved") return;
-    rows.push({ id: "rf:" + r.id, type: "REFERRAL", name: r.agent || "", agent: "", admin: canonUser(r.by || ""), date: iso(r.decidedAt || r.date), amt: 0, def: r.packet != null && Number(r.packet) > 0 ? lsFmt(Number(r.packet)) : "" }); });
+    rows.push({ id: "rf:" + r.id, type: "REFERRAL", name: "", agent: r.agent || "", admin: canonUser(r.by || ""), date: iso(r.decidedAt || r.date), amt: 0, def: r.packet != null && Number(r.packet) > 0 ? lsFmt(Number(r.packet)) : "" }); });
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
   const mm = new Map((Array.isArray(metaL) ? metaL : []).filter(x => x && x.id).map(x => [x.id, x]));
   const ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
@@ -7859,7 +7879,7 @@ function CommissionPage({ currentUser, clients }) {
   const n0 = v => { const x = lsNum(v || 0); return Math.abs(x - Math.round(x)) < 0.005 ? String(Math.round(x)) : lsFmt(x); };
   const stText = (() => { if (!admF) return "";
     const rs = rows.filter(r => (r.admin === admF || starOf(r) === admF) && String(r.date || "").slice(0, 7) === stYm).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
-    const grp = []; rs.forEach(r => { const k = String(r.name || "").toUpperCase() + " - " + String(r.agent || "—").toUpperCase(); let g = grp.find(x => x.k === k); if (!g) grp.push(g = { k, L: [] });
+    const grp = []; rs.forEach(r => { const k = r.name ? String(r.name).toUpperCase() + " - " + String(r.agent || "—").toUpperCase() : String(r.agent || "—").toUpperCase(); let g = grp.find(x => x.k === k); if (!g) grp.push(g = { k, L: [] });
       if (r.admin === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" + (r.stage ? " (" + r.stage + ")" : "") : r.type === "CAR" ? "CAR" : r.type === "REFERRAL" ? "REFERRAL" : "PERSONAL") + " - " + n0(amtOf(r.id))); if (subOf(r) && starOf(r) === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" : r.type === "CAR" ? "CAR" : "PERSONAL") + " SUBMIT - " + n0(subOf(r)));   /* CAR SUBMIT / PERSONAL SUBMIT / HOUSE SUBMIT */ });
     const comm = rs.reduce((t, r) => t + (r.admin === admF ? lsNum(amtOf(r.id)) : 0) + (starOf(r) === admF ? lsNum(subOf(r) || 0) : 0), 0), alw = lsNum(stRec.alw || 0), net = lsNum(stRec.net || 0);
     return MON3[+stYm.slice(5) - 1] + " " + stYm.slice(0, 4) + " SALARY\n\n" + (grp.length ? grp.map(g => g.k + "\n" + g.L.join("\n")).join("\n\n") : "（这个月没有）") +
