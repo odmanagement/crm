@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202102000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202103000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7724,8 +7724,8 @@ function CommissionPage({ currentUser, clients }) {
     const m = mm.get(d0.id) || d0.meta, d = { ...d0, meta: m }, nm = costKeyName(d), k = d.file + "|" + nm; if (nm) { if (seen.has(k)) return; seen.add(k); }
     const e = ex.get(d.id) || {}; if (e.bad || d.bad) return;   /* 跑了的不算 */
     const isCar = d.file === "CAR_SALES_QUOTATION.html", date0 = e.date || d.date || iso(d.c0 || d.at);
-    if (isCar) { if (!(e.chk || d.chk)) return; const ck = e.chk || d.chk;
-      rows.push({ id: "cs:" + d.id, type: "CAR", name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: iso(ck.at) || date0, amt: m && m.subtotal != null ? m.subtotal : 0 }); return; }
+    if (isCar) { const dn = e.done || d.done; if (!dn) return;   /* Car Costing：DONE 那格一选（SALARY / COSTING / CUSTOMER 任何一个）就跳进来 */
+      rows.push({ id: "cs:" + d.id, type: "CAR", name: carClientName(d) || (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: iso(dn.at) || date0, amt: m && m.subtotal != null ? m.subtotal : 0 }); return; }
     if (!costPaid(m)) return;
     const kind = /FUTURE/i.test(d.file) ? "FUTURE" : /FINPRO/i.test(d.file) ? "FINPRO" : "PL";
     rows.push({ id: "pl:" + d.id, type: kind, name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: date0, amt: m.subtotal || 0 }); });
@@ -7764,7 +7764,7 @@ function CommissionPage({ currentUser, clients }) {
     h("div", { style: { background: "#fff", borderRadius: 14, overflow: "auto", border: "1px solid #eef0f4", maxHeight: "calc(100vh - 230px)" } },
       h("table", { style: { width: "100%", borderCollapse: "collapse" } },
         h("thead", null, h("tr", null, ["#", "种类", "DATE", "NAME", "AGENT", "ADMIN", "COMMISSION (RM)", "已付", "REMARK"].map((x, i) => h("th", { key: i, style: { ...th, ...(i === 6 ? { textAlign: "right" } : {}) } }, x)))),
-        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan Approved / PL Costing 付清 / Car Costing 打勾 会自动出现）")) :
+        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan Approved / PL Costing Balance 没欠 / Car Costing 按了 DONE 会自动出现）")) :
           vis.map((r, i) => { const c = cmOf(r.id), ty = TY[r.type] || [r.type, "#334155", "#f1f5f9"], bg = c.paid ? { background: "#f0fdf4" } : {};
             return h("tr", { key: r.id },
               h("td", { style: { ...td, ...bg, color: "#94a3b8", fontWeight: 800 } }, i + 1),
@@ -7781,7 +7781,7 @@ function CommissionPage({ currentUser, clients }) {
                 style: { width: 24, height: 24, borderRadius: 6, border: "2px solid " + (c.paid ? "#16a34a" : "#cbd5e1"), background: c.paid ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro ? "default" : "pointer", padding: 0 } }, c.paid ? "✓" : "")),
               h("td", { style: { ...td, ...bg } }, c.pin && !ro && h("button", { title: "从 Commission 拿掉（自己加的）", onClick: () => { if (window.confirm("拿掉 " + String(r.name).toUpperCase() + "？")) setCm(r.id, { pin: false }); }, style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 6, fontWeight: 900, cursor: "pointer", marginRight: 6, padding: "2px 6px" } }, "✕"), h("input", { key: r.id + ":r:" + (c.rmk || ""), defaultValue: c.rmk || "", readOnly: ro, placeholder: "REMARK…", onBlur: e => { const v = e.target.value; if (v !== (c.rmk || "")) setCm(r.id, { rmk: v }); },
                 onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { width: 180, border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontFamily: "inherit", fontSize: 12.5 } }))); })))),
-    h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing 的 Balance 要先在 Costing 页算好才会出现；Car Costing 要 Admin 后面那个勾打了才会出现。"));
+    h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing：Balance 没欠（0 或负数）就出现；Car Costing：DONE 那格选了就出现。"));
 }
 /* ===== ACCOUNT → Car Rental：名字 · 每月供期 · 平台 · Model · 老板租出去多少（每月）· 赚多少 ===== */
 function CarRentalPage({ currentUser }) {
