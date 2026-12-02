@@ -965,7 +965,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202101500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202102000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7805,22 +7805,22 @@ function CarRentalPage({ currentUser }) {
   const pf = x => { if (!String(x.rent || "").trim() || !String(x.inst || "").trim()) return null; return lsNum(x.rent) - lsNum(x.inst); };
   const pfCell = v => v == null ? h("span", { style: { color: "#cbd5e1" } }, "—") : h("span", { style: { fontWeight: 900, color: v >= 0 ? "#15803d" : "#dc2626" } }, (v < 0 ? "-" : "") + lsFmt(Math.abs(v)));
   const dcell = (x, k) => h("input", { type: "date", value: x[k] || "", readOnly: ro, onChange: e => upd(x.id, k, e.target.value),
-    style: { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, background: "#fff", color: x[k] ? "#1e293b" : "#94a3b8" } });
+    style: { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, background: "#fff", color: x[k] ? "#1e293b" : "transparent" } });
   /* 栏位：NAME · CAR PLATE · MODEL · 平台 · 每月供期 · BANK · DUE DATE（每月几号供）· 老板租出去 · 赚 · TAKE CAR · RETURN · 租几个月 */
   const COLS = [
     { t: "#", w: "40px", r: (x, i) => h("span", { style: { color: "#94a3b8", fontWeight: 800 } }, i + 1) },
-    { t: "NAME", k: "name", w: "190px", r: x => cell(x, "name", { ph: "名字" }) },
-    { t: "CAR PLATE", w: "110px", r: x => cell(x, "plate", { ph: "例 VBX 1234" }) },
-    { t: "MODEL", w: "120px", r: x => cell(x, "model", { ph: "例 J7 PHEV" }) },
-    { t: "平台", w: "100px", r: x => cell(x, "platform", { ph: "例 FLUX" }) },
-    { t: "每月供期 (RM)", k: "inst", w: "120px", al: "right", r: x => cell(x, "inst", { num: 1, ph: "0.00" }) },
-    { t: "BANK", w: "110px", r: x => cell(x, "bank", { ph: "例 CIMB" }) },
-    { t: "供期 DUE DATE", w: "110px", al: "center", r: x => cell(x, "due", { ph: "例 每月 7 号" }) },
-    { t: "老板租出去 (RM / 月)", k: "rent", w: "140px", al: "right", r: x => cell(x, "rent", { num: 1, ph: "0.00" }) },
+    { t: "NAME", k: "name", w: "190px", r: x => cell(x, "name", { ph: "" }) },
+    { t: "CAR PLATE", w: "110px", r: x => cell(x, "plate", { ph: "" }) },
+    { t: "MODEL", w: "120px", r: x => cell(x, "model", { ph: "" }) },
+    { t: "平台", w: "100px", r: x => cell(x, "platform", { ph: "" }) },
+    { t: "每月供期 (RM)", k: "inst", w: "120px", al: "right", r: x => cell(x, "inst", { num: 1, ph: "" }) },
+    { t: "BANK", w: "110px", r: x => cell(x, "bank", { ph: "" }) },
+    { t: "供期 DUE DATE", w: "110px", al: "center", r: x => cell(x, "due", { ph: "" }) },
+    { t: "老板租出去 (RM / 月)", k: "rent", w: "140px", al: "right", r: x => cell(x, "rent", { num: 1, ph: "" }) },
     { t: "赚 (RM)", k: "pf", w: "100px", al: "right", r: x => pfCell(pf(x)) },
     { t: "TAKE CAR DATE", w: "135px", r: x => dcell(x, "take") },
     { t: "RETURN DATE", w: "135px", r: x => dcell(x, "ret") },
-    { t: "租几个月", w: "80px", al: "center", r: x => h("input", { key: x.id + "m" + (x.months || ""), defaultValue: x.months || "", readOnly: ro, placeholder: "例 12", inputMode: "numeric",
+    { t: "租几个月", w: "80px", al: "center", r: x => h("input", { key: x.id + "m" + (x.months || ""), defaultValue: x.months || "", readOnly: ro, placeholder: "", inputMode: "numeric",
         onBlur: e => { const v = e.target.value.trim(); if (v !== (x.months || "")) upd(x.id, "months", v); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
         style: { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 8, padding: "6px 8px", fontFamily: "inherit", fontSize: 13, fontWeight: 900, textAlign: "center", background: "#fff" } }) },
     { t: "", w: "46px", al: "center", r: x => !ro && h("button", { onClick: () => del(x), title: "删除", style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 8, cursor: "pointer", fontWeight: 900, padding: "3px 8px" } }, "✕") }];
