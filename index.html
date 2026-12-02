@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202162500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202163000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7774,7 +7774,7 @@ function CommissionPage({ currentUser, clients }) {
     return r => { if (r.type === "HOUSE") return r.subStaff || ""; const c = m[slNameKey(r.name)]; if (!c) return "";   /* House：Approved 的 SUBMIT = highlight ★；Disbursed 没有 SUBMIT */ const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
       return loanStaff(c, ty) || (c.flag && ty !== "car" && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, ty) ? (ty === "personal" ? "vv" : "lucas") : ""); }; })();   /* SUBMIT = 那种 Loan 的 ★ 是谁 */   /* 那种 Loan 有 ★ → 有 SUBMIT；SUBMIT 是 ADMIN 的 */
   /* 手动调整：SUBMIT 选单（存在 commission_list 的 subBy；"none" = 没有） */
-  const starOf = r => { const o = cmOf(r.id).subBy; if (o === "none") return ""; if (o) return o; return starAuto(r); };
+  const starOf = r => { if (r.stage === "DISBURSED") return ""; const o = cmOf(r.id).subBy;   /* House Disbursed：没有 SUBMIT */ if (o === "none") return ""; if (o) return o; return starAuto(r); };
   const vis = rows.filter(r => (ym === "all" || String(r.date || "").slice(0, 7) === ym) && (!typeF || (typeF === "PL" ? ["PL", "FINPRO", "FUTURE"].includes(r.type) : r.type === typeF)) && (!admF || r.admin === admF || starOf(r) === admF)
     && (!paidF || (paidF === "paid" ? !!cmOf(r.id).paid : !cmOf(r.id).paid)) && (!ql || [r.name, r.agent, r.admin, r.bank].join(" ").toLowerCase().includes(ql)))
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.name).localeCompare(String(b.name)));
@@ -7851,7 +7851,7 @@ function CommissionPage({ currentUser, clients }) {
                 onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== amtOf(r.id) || (!v && c.amt)) setCm(r.id, { amt: v }); },
                 onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { width: 110, textAlign: "right", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#0f766e", background: "#fff" } })),
               /* SUBMIT：Loan ★ 是谁 */
-              h("td", { style: { ...td, ...bg } }, admF && starOf(r) !== admF ? null : (() => { const st = starOf(r), au = starAuto(r), ov = cmOf(r.id).subBy || "";
+              h("td", { style: { ...td, ...bg } }, r.stage === "DISBURSED" || (admF && starOf(r) !== admF) ? null : (() => { const st = starOf(r), au = starAuto(r), ov = cmOf(r.id).subBy || "";
                 return h("select", { value: ov, disabled: ro, title: "SUBMIT 是谁（自动 = Loan 的 ★；可以手动换）", onChange: e => setCm(r.id, { subBy: e.target.value || null }),
                   style: { background: (LOAN_STAFF_HL.find(z => z[0] === st) || [])[2] || "#f8fafc", border: "1px solid " + (st ? "#1e293b" : "#e2e8f0"), borderRadius: 999, padding: "3px 6px", fontWeight: 900, fontSize: 11.5, color: st ? "#1e293b" : "#94a3b8", cursor: ro ? "default" : "pointer", fontFamily: "inherit", maxWidth: 130 } },
                   h("option", { value: "" }, au ? "★ " + au.toUpperCase() + "（自动）" : "—（自动）"),
