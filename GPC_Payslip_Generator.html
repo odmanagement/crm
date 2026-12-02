@@ -137,7 +137,9 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function up05(x){return Math.ceil(Math.round(x*100)/5-1e-9)*5/100;}
 /* statutory (Category 1, below 60) */
 function mid(w){const c=Math.min(w,6000);if(c<=0)return 0;return c>=5900?5950:Math.floor(c/100)*100+50;}
-function socsoEe(w){return w<=0?0:Math.round(mid(w)*0.005*100)/100;}
+let SOCSO_NEW=true; /* Jun 2026 起：员工 1.25%（0.5% Invalidity + 0.75% Lindung 24 Jam），之前 0.5% */
+function isNewSocso(y,m){if(y===null||y===undefined){const d=new Date();y=d.getFullYear();m=d.getMonth();}return y>2026||(y===2026&&m>=5);}
+function socsoEe(w){if(w<=0)return 0;return SOCSO_NEW?up05(mid(w)*0.0125):Math.round(mid(w)*0.005*100)/100;}
 function socsoEr(w){return w<=0?0:up05(mid(w)*0.0175);}
 function eis(w){return w<=0?0:Math.round(mid(w)*0.002*100)/100;}
 function epfEe(w){return Math.ceil(w*0.11);}
@@ -159,7 +161,7 @@ function addEarn(d,v){
   $('earn').appendChild(r); render();
 }
 function earnings(){return [...document.querySelectorAll('#earn .it')].map(r=>({d:r.querySelector('.d').value.trim(),v:num(r.querySelector('.v').value)})).filter(x=>x.d||x.v!==null);}
-function stat(id,auto){const el=$(id);const v=num(el.value);const man=el.value.trim()!=='';el.classList.toggle('man',man);if(!man)el.placeholder='';return man?v:auto;}
+function stat(id,auto){const el=$(id);const v=num(el.value);const man=el.value.trim()!=='';el.classList.toggle('man',man);return man?v:auto;}
 function months(){
   const mv=$('fMonth').value; if(!mv)return [];
   let [y,m]=mv.split('-').map(Number); const n=+$('fCount').value, back=$('fDir').value==='back', out=[];
@@ -169,15 +171,16 @@ function months(){
 function render(){
   const E=earnings(), gross=E.reduce((s,x)=>s+(x.v||0),0);
   const basic=gross;
-  const D={EPF:stat('dEPF',epfEe(basic)),SOCSO:stat('dSOCSO',socsoEe(basic)),EIS:stat('dEIS',eis(basic)),PCB:stat('dPCB',pcb(basic))};
-  const R={EPF:stat('eEPF',epfEr(basic)),SOCSO:stat('eSOCSO',socsoEr(basic)),EIS:stat('eEIS',eis(basic))};
   ['dEPF','dSOCSO','dEIS','dPCB','eEPF','eSOCSO','eEIS'].forEach(id=>{const el=$(id);if(el.value.trim()==='')el.setAttribute('data-auto','');});
-  // show auto values as hint
+  const name=esc($('fName').value.trim().toUpperCase()), ic=esc($('fIC').value.trim()), pos=esc($('fPos').value.trim().toUpperCase());
+  {const mv=$('fMonth').value;if(mv){const [yy,mm]=mv.split('-').map(Number);SOCSO_NEW=isNewSocso(yy,mm-1);}else SOCSO_NEW=isNewSocso(null);}
   $('dEPF').placeholder=m2(epfEe(basic));$('dSOCSO').placeholder=m2(socsoEe(basic));$('dEIS').placeholder=m2(eis(basic));$('dPCB').placeholder=m2(pcb(basic));
   $('eEPF').placeholder=m2(epfEr(basic));$('eSOCSO').placeholder=m2(socsoEr(basic));$('eEIS').placeholder=m2(eis(basic));
+  function calc(y,m){SOCSO_NEW=isNewSocso(y,m);
+  const D={EPF:stat('dEPF',epfEe(basic)),SOCSO:stat('dSOCSO',socsoEe(basic)),EIS:stat('dEIS',eis(basic)),PCB:stat('dPCB',pcb(basic))};
+  const R={EPF:stat('eEPF',epfEr(basic)),SOCSO:stat('eSOCSO',socsoEr(basic)),EIS:stat('eEIS',eis(basic))};
   const ded=D.EPF+D.SOCSO+D.EIS+D.PCB, net=gross-ded;
   const erPct=gross>5000?12:13;
-  const name=esc($('fName').value.trim().toUpperCase()), ic=esc($('fIC').value.trim()), pos=esc($('fPos').value.trim().toUpperCase());
   const rows=Math.max(9,E.length);
   const dk=[['EPF',D.EPF],['SOCSO',D.SOCSO],['EIS',D.EIS],['PCB',D.PCB]];
   let body='';
@@ -185,8 +188,10 @@ function render(){
     const e=E[i], d=dk[i];
     body+='<tr'+(i===rows-1?' class="last"':'')+'><td class="na">'+(e?esc(e.d):'')+'</td><td class="am">'+(e&&e.v!==null?m2(e.v):'')+'</td><td class="na">'+(d?d[0]:'')+'</td><td class="am">'+(d?m2(d[1]):'')+'</td></tr>';
   }
+
+  return {D,R,ded,net,erPct,body};}
   const M=months(); const list=M.length?M:[[null,null]];
-  $('slips').innerHTML=list.map(([y,m])=>`<div class="slip">
+  $('slips').innerHTML=list.map(([y,m])=>{const {D,R,ded,net,erPct,body}=calc(y,m);return `<div class="slip">
     <div class="sh"><img src="${logo}"><div class="co"><div class="n">GPC GEMMOLOGICAL CORRIDOR SDN BHD</div>
       <div>Company Reg.No : 202301029894 (1523817-A)</div><div>B-G-13A Boulevard Business Park,</div>
       <div>Pusat Komersial Jalan Kuching, Jalan Kepayang, Off Jalan Kuching, 51200 KL.</div><div>Tel: 03-7890 0557</div></div></div>
@@ -202,7 +207,7 @@ function render(){
       <tr class="tot"><td colspan="3" style="text-align:right;border-right:none;border-top:none">Net Salary RM</td><td class="am" style="border:1px solid #000">${m2(net)}</td></tr>
     </table>
     <div class="ec">EMPLOYER CONTRIBUTION<div class="r"><span style="width:90px">EPF (${erPct}%)</span><span style="width:30px">:</span><span style="width:310px">${m2(R.EPF)}</span><span style="width:70px">SOCSO</span><span style="width:30px">:</span><span style="width:235px">${m2(R.SOCSO)}</span><span style="width:45px">EIS</span><span style="width:20px">:</span><span>${m2(R.EIS)}</span></div></div>
-  </div>`).join('');
+  </div>`;}).join('');
 }
 ['fName','fIC','fPos','fMonth','fCount','fDir'].forEach(id=>{$(id).addEventListener('input',render);$(id).addEventListener('change',render);});
 document.querySelectorAll('.st').forEach(el=>{el.addEventListener('input',render);el.addEventListener('blur',()=>{const n=num(el.value);if(n!==null)el.value=m2(n);render();});});
