@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202164500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202165500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2105,6 +2105,61 @@ function OdPayWatch({ me }) {
   return null;
 }
 /* ---------- Credit Card（OD Management）：Name · Date · Amount · 照片（点一下上传 / 鼠标放在 📷 上 Ctrl+V 贴上） ---------- */
+/* ===== OD Management → Collection：NAME · DATE · COMPANY · AMOUNT (RM) · 照片（Ctrl+V）；名字连接 CRM 全部的名字 ===== */
+function CollectionPage({ currentUser, clients }) {
+  const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
+  const [list, save] = useCloudList("od_collection");
+  const items = Array.isArray(list) ? list : [];
+  const [bsP1] = useCloudList("bank_stmt_people"), [bsP2] = useCloudList("bank_stmt_people_rencai"), [drafts] = useCloudList("form_drafts");
+  const U = v => String(v || "").trim().toUpperCase();
+  const names = Array.from(new Set([
+    ...(clients || []).map(c => U(c && c.name)),
+    ...[...(Array.isArray(bsP1) ? bsP1 : []), ...(Array.isArray(bsP2) ? bsP2 : [])].map(x => U(x && x.name)),
+    ...(Array.isArray(drafts) ? drafts : []).filter(d => d && !d.deleted && /COSTING|AGREEMENT|QUOTATION|LEANDING/i.test(d.file || "")).map(d => U((d.meta && d.meta.client) || d.title))
+  ].filter(n => n && !/^未命名/.test(n)))).sort();
+  const cos = Array.from(new Set([...(Array.isArray(bsP1) ? bsP1 : []), ...(Array.isArray(bsP2) ? bsP2 : [])].map(x => U(x && x.bs && x.bs.company)).concat(items.map(x => U(x.co))).filter(Boolean))).sort();
+  const blank = () => ({ name: "", date: today(), co: "", amount: "", photos: [] });
+  const [nf, setNf] = React.useState(blank), [q, setQ] = React.useState("");
+  const add = () => { if (ro) return; if (!U(nf.name)) { alert("请填 Name"); return; }
+    save([{ id: uid(), at: Date.now(), by: me, name: U(nf.name), date: nf.date || today(), co: U(nf.co), amount: nf.amount ? lsFmt(lsNum(nf.amount)) : "", photos: nf.photos || [] }, ...items]); setNf(blank()); };
+  const upd = (id, p) => save(items.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x));
+  const del = id => { if (window.confirm("删除这一笔？")) save(items.filter(x => x.id !== id)); };
+  const ql = q.trim().toLowerCase();
+  const rows = items.filter(x => !ql || [x.name, x.date, x.co, x.amount, x.by].join(" ").toLowerCase().includes(ql)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
+  const total = rows.reduce((t, x) => t + lsNum(x.amount || 0), 0);
+  const inp = { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 10, padding: "8px 10px", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, background: "#fff" };
+  const cell = (x, k, ex) => h("input", { key: x.id + k + (x[k] || ""), defaultValue: x[k] || "", readOnly: ro, type: k === "date" ? "date" : "text", list: k === "name" ? "col-names" : k === "co" ? "col-cos" : undefined, inputMode: k === "amount" ? "decimal" : undefined,
+    onBlur: e => { let v = e.target.value.trim(); if (k === "amount") v = v ? lsFmt(lsNum(v)) : ""; else if (k !== "date") v = v.toUpperCase(); if (v !== (x[k] || "")) upd(x.id, { [k]: v }); },
+    onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { ...inp, border: "1px solid transparent", background: "transparent", ...(ex || {}) } });
+  const th = S.th, td = S.td, lb = t => h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, t);
+  return h("div", { className: "cz-page" },
+    h("datalist", { id: "col-names" }, names.map(n => h("option", { key: n, value: n }))),
+    h("datalist", { id: "col-cos" }, cos.map(n => h("option", { key: n, value: n }))),
+    h("div", { style: { display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" } },
+      h("div", { style: { flex: "1 1 160px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "💰 TOTAL COLLECTION" + (ql ? "（搜寻结果）" : "")), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, "RM " + lsFmt(total))),
+      h("div", { style: { flex: "1 1 120px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "笔数"), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, rows.length))),
+    h("div", { style: { ...S.searchWrap, marginBottom: 12 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search 名字 / 日期 / 公司 / 数目", value: q, onChange: e => setQ(e.target.value) })),
+    !ro && h("div", { style: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", background: "#fff", border: "1px solid #eef0f6", borderRadius: 14, padding: "12px 14px", marginBottom: 14 } },
+      h("div", { style: { flex: "2 1 200px" } }, lb("NAME"), h("input", { value: nf.name, list: "col-names", placeholder: "打名字 → CRM 全部的名字都可以选", onChange: e => setNf({ ...nf, name: e.target.value }), onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textTransform: "uppercase" } })),
+      h("div", { style: { flex: "1 1 140px" } }, lb("DATE"), h("input", { type: "date", value: nf.date, onChange: e => setNf({ ...nf, date: e.target.value }), style: inp })),
+      h("div", { style: { flex: "1 1 170px" } }, lb("COMPANY"), h("input", { value: nf.co, list: "col-cos", onChange: e => setNf({ ...nf, co: e.target.value }), style: { ...inp, textTransform: "uppercase" } })),
+      h("div", { style: { flex: "1 1 120px" } }, lb("AMOUNT (RM)"), h("input", { value: nf.amount, inputMode: "decimal", onChange: e => setNf({ ...nf, amount: e.target.value }), onBlur: e => { const v = e.target.value.trim(); if (v) setNf(f => ({ ...f, amount: lsFmt(lsNum(v)) })); }, onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textAlign: "right" } })),
+      h("div", { style: { flex: "0 0 auto" } }, lb("照片（Ctrl+V）"), h(LfPhotos, { ids: nf.photos, compact: true, onChange: v => setNf(f => ({ ...f, photos: v })) })),
+      h("button", { onClick: add, style: { ...S.addBtn, height: 38 } }, h(Plus, { size: 16 }), " Add")),
+    h("div", { style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
+      h("thead", null, h("tr", null, ["#", "Name", "Date", "Company", "Amount (RM)", "照片", "By", ""].map((x, i) => h("th", { key: i, style: i === 4 ? { ...th, ...S.thNum } : th }, x)))),
+      h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 8, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
+        !rows.length ? h("tr", null, h("td", { colSpan: 8, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 在上面填 Name / Date / Company / Amount 按 Add")) :
+        rows.map((x, i) => h("tr", { key: x.id },
+          h("td", { style: { ...td, width: 34, color: "#94a3b8", fontWeight: 800 } }, i + 1),
+          h("td", { style: { ...td, minWidth: 180 } }, cell(x, "name", { textTransform: "uppercase", fontWeight: 900, fontSize: 15 })),
+          h("td", { style: { ...td, width: 150 } }, cell(x, "date")),
+          h("td", { style: { ...td, minWidth: 170 } }, cell(x, "co", { textTransform: "uppercase", fontWeight: 800 })),
+          h("td", { style: { ...td, width: 140 } }, cell(x, "amount", { textAlign: "right", fontWeight: 900, fontSize: 16 })),
+          h("td", { style: td }, h(LfPhotos, { ids: x.photos || [], compact: true, ro, onChange: v => upd(x.id, { photos: v }) })),
+          h("td", { style: { ...td, fontSize: 12, color: "#64748b", fontWeight: 800, whiteSpace: "nowrap" } }, x.by ? String(x.by).toUpperCase() : ""),
+          h("td", { style: { ...td, width: 40, textAlign: "center" } }, !ro && h("button", { onClick: () => del(x.id), title: "删除", style: { border: "none", background: "transparent", color: "#ef4444", cursor: "pointer" } }, h(Trash2, { size: 15 })))))))));
+}
 function CreditCardPage({ currentUser }) {
   const h = React.createElement;
   const me = canonUser(currentUser || "");
@@ -4216,7 +4271,7 @@ function CRM({ onLogout, currentUser }) {
   }) : page === "html_company" || page === "html_payslip" || page === "html_offer" ? /*#__PURE__*/React.createElement(CompanyFilesPage, null) : page === "banker" ? /*#__PURE__*/React.createElement(BankerPage, {
     bankers: bankers,
     onSave: persistBankers
-  }) : page === "banksop" ? /*#__PURE__*/React.createElement(BankSopPage, null) : page === "collection" ? React.createElement(AccountBlankPage, { title: "Collection" }) : page === "property" ? React.createElement(PropertyPage, { currentUser }) : page === "carappt" ? /*#__PURE__*/React.createElement(CarApptPage, { clients, currentUser }) : page === "leave" ? /*#__PURE__*/React.createElement(LeavePage, {
+  }) : page === "banksop" ? /*#__PURE__*/React.createElement(BankSopPage, null) : page === "collection" ? React.createElement(CollectionPage, { currentUser, clients }) : page === "property" ? React.createElement(PropertyPage, { currentUser }) : page === "carappt" ? /*#__PURE__*/React.createElement(CarApptPage, { clients, currentUser }) : page === "leave" ? /*#__PURE__*/React.createElement(LeavePage, {
     currentUser: currentUser
   }) : page === "doctrack" && DT_USERS.includes(canonUser(currentUser)) ? /*#__PURE__*/React.createElement(CustomerDocsPage, {
     currentUser: currentUser
@@ -7797,7 +7852,7 @@ function CommissionPage({ currentUser, clients }) {
   const stText = (() => { if (!admF) return "";
     const rs = rows.filter(r => (r.admin === admF || starOf(r) === admF) && String(r.date || "").slice(0, 7) === stYm).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
     const grp = []; rs.forEach(r => { const k = String(r.name || "").toUpperCase() + " - " + String(r.agent || "—").toUpperCase(); let g = grp.find(x => x.k === k); if (!g) grp.push(g = { k, L: [] });
-      if (r.admin === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" + (r.stage ? " (" + r.stage + ")" : "") : r.type === "CAR" ? "CAR" : "PERSONAL") + " - " + n0(amtOf(r.id))); if (subOf(r) && starOf(r) === admF) g.L.push((r.type === "HOUSE" ? "HOUSE SUBMIT" : "SUBMIT") + " - " + n0(subOf(r))); });
+      if (r.admin === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" + (r.stage ? " (" + r.stage + ")" : "") : r.type === "CAR" ? "CAR" : "PERSONAL") + " - " + n0(amtOf(r.id))); if (subOf(r) && starOf(r) === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" : r.type === "CAR" ? "CAR" : "PERSONAL") + " SUBMIT - " + n0(subOf(r)));   /* CAR SUBMIT / PERSONAL SUBMIT / HOUSE SUBMIT */ });
     const comm = rs.reduce((t, r) => t + (r.admin === admF ? lsNum(amtOf(r.id)) : 0) + (starOf(r) === admF ? lsNum(subOf(r) || 0) : 0), 0), alw = lsNum(stRec.alw || 0), net = lsNum(stRec.net || 0);
     return MON3[+stYm.slice(5) - 1] + " " + stYm.slice(0, 4) + " SALARY\n\n" + (grp.length ? grp.map(g => g.k + "\n" + g.L.join("\n")).join("\n\n") : "（这个月没有）") +
       "\n--------------------------------------------------------------\nCOMMISSION : RM " + lsFmt(comm) + "\nALLOWANCE : RM " + lsFmt(alw) + "\nNETT SALARY : RM " + lsFmt(net) + "\n\nTOTAL : RM " + lsFmt(comm + alw + net); })();
