@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202180500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202181000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2249,24 +2249,24 @@ function CreditCardPage({ currentUser }) {
     !ro && h("div", { style: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", background: "#fff", border: "1px solid #eef0f6", borderRadius: 14, padding: "12px 14px", marginBottom: 14 } },
       h("div", { style: { flex: "2 1 200px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "NAME"), h("input", { value: nf.name, list: "cc-bs-names", placeholder: "打名字 → 从 Bank Statement 选", onChange: e => setNf({ ...nf, name: e.target.value }), onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textTransform: "uppercase", fontWeight: 800 } })),
       h("div", { style: { flex: "1 1 140px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "DATE"), h("input", { type: "date", value: nf.date, onChange: e => setNf({ ...nf, date: e.target.value }), style: inp })),
+      h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "CC BANK"), bankSel(nf.ccBank, v => setNf(f => ({ ...f, ccBank: v })))),
       h("div", { style: { flex: "1 1 120px" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "AMOUNT (RM)"), h("input", { value: nf.amount, inputMode: "decimal", onChange: e => setNf({ ...nf, amount: e.target.value }), onBlur: e => { const v = e.target.value.trim(); if (v) setNf({ ...nf, amount: lsFmt(lsNum(v)) }); }, onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textAlign: "right", fontWeight: 800 } })),
       h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "公司"), coSel(nf.co, v => setNf(f => ({ ...f, co: v })))),
-      h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "CC BANK"), bankSel(nf.ccBank, v => setNf(f => ({ ...f, ccBank: v })))),
       h("div", { style: { flex: "0 0 auto" } }, h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, "照片（Ctrl+V）"), h(LfPhotos, { ids: nf.photos, compact: true, onChange: v => setNf(f => ({ ...f, photos: v })) })),
       h("button", { onClick: add, style: { ...S.addBtn, height: 38 } }, h(Plus, { size: 16 }), " Add")),
     h("div", { style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
-      h("thead", null, h("tr", null, ["#", "Name", "Date", "Amount (RM)", "−6% (RM)", "公司", "CC Bank", "照片", "By", "✓ Check", ""].map((x, i) => h("th", { key: i, style: i === 3 || i === 4 ? { ...th, ...S.thNum } : i === 9 ? { ...th, textAlign: "center" } : th }, x)))),
+      h("thead", null, h("tr", null, ["#", "Name", "Date", "CC Bank", "Amount (RM)", "−6% (RM)", "公司", "照片", "By", "✓ Check", ""].map((x, i) => h("th", { key: i, style: i === 4 || i === 5 ? { ...th, ...S.thNum } : i === 9 ? { ...th, textAlign: "center" } : th }, x)))),
       h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 11, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
         !rows.length ? h("tr", null, h("td", { colSpan: 11, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 在上面填 Name / Date / Amount 按 Add")) :
         rows.map((x, i) => h("tr", { key: x.id },
           h("td", { style: { ...td, width: 34, color: "#94a3b8", fontWeight: 800 } }, i + 1),
           h("td", { style: { ...td, minWidth: 180 } }, cell(x, "name", { textTransform: "uppercase", fontWeight: 900, fontSize: 15 })),
           h("td", { style: { ...td, width: 150 } }, cell(x, "date")),
+          h("td", { style: { ...td, width: 150 } }, bankSel(x.ccBank, v => upd(x.id, { ccBank: v }))),   /* CC Bank：放在日期右边 */
           h("td", { style: { ...td, width: 140 } }, cell(x, "amount", { textAlign: "right", fontWeight: 900, fontSize: 16 })),
           /* Amount − 6%（例：1,000 → 940.00） */
           h("td", { style: { ...td, width: 120, textAlign: "right", fontWeight: 900, fontSize: 15, color: "#15803d", whiteSpace: "nowrap" }, title: "Amount × 94%" }, lsNum(x.amount) ? lsFmt(Math.round(lsNum(x.amount) * 94) / 100) : ""),
           h("td", { style: { ...td, width: 170 } }, coSel(ccCo(x.co), v => upd(x.id, { co: v }))),
-          h("td", { style: { ...td, width: 150 } }, bankSel(x.ccBank, v => upd(x.id, { ccBank: v }))),
           h("td", { style: td }, h(LfPhotos, { ids: x.photos || [], compact: true, ro, onChange: v => upd(x.id, { photos: v }) })),
           h("td", { style: { ...td, fontSize: 12, color: "#64748b", fontWeight: 800, whiteSpace: "nowrap" } }, x.by ? String(x.by).toUpperCase() : ""),
           h("td", { style: { ...td, width: 110, textAlign: "center" } }, h("button", {
