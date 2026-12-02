@@ -926,6 +926,9 @@ const bankStatusStyle = status => {
   };
 };
 /* House Loan 算 Approved：进度是 Approved / Disbursed，或者有银行是 Approved / Disbursed */
+/* Loan 的 ★：哪个 staff 处理 → 名字的颜色（以前的 ★ 没选人 = 荧光绿 / Personal 粉红） */
+const LOAN_STAFF_HL = [["money", "MONEY", "#fde047"], ["alice", "ALICE", "#c4b5fd"], ["lucas", "LUCAS", "#b6ff3b"], ["joey", "JOEY", "#fca5a5"], ["vv", "VV", "#f9a8d4"]];
+const loanHl = (c, l) => { if (!c) return null; const st = c.hStaff && LOAN_STAFF_HL.find(x => x[0] === c.hStaff); if (st) return st[2]; return c.flag ? (l && l.type === "personal" ? "#f9a8d4" : "#b6ff3b") : null; };
 const houseApproved = l => !!l && (["approved", "disbursed"].includes(l.stage) || (l.banks || []).some(b => b.status === "approved" || b.status === "disbursed"));
 const STAGES = [{
   id: "lead",
@@ -965,7 +968,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202103500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202110000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1828,6 +1831,10 @@ const NAV = [{
     id: "carappt",
     label: "Car Appointment",
     icon: CalendarDays
+  }, {
+    id: "property",   /* Property 表（跟 Google Sheet 一样的栏） */
+    label: "Property",
+    icon: Home
   }, {
     id: "submission",
     label: "Closing",
@@ -4188,7 +4195,7 @@ function CRM({ onLogout, currentUser }) {
   }) : page === "html_company" || page === "html_payslip" || page === "html_offer" ? /*#__PURE__*/React.createElement(CompanyFilesPage, null) : page === "banker" ? /*#__PURE__*/React.createElement(BankerPage, {
     bankers: bankers,
     onSave: persistBankers
-  }) : page === "banksop" ? /*#__PURE__*/React.createElement(BankSopPage, null) : page === "carappt" ? /*#__PURE__*/React.createElement(CarApptPage, { clients, currentUser }) : page === "leave" ? /*#__PURE__*/React.createElement(LeavePage, {
+  }) : page === "banksop" ? /*#__PURE__*/React.createElement(BankSopPage, null) : page === "property" ? React.createElement(PropertyPage, { currentUser }) : page === "carappt" ? /*#__PURE__*/React.createElement(CarApptPage, { clients, currentUser }) : page === "leave" ? /*#__PURE__*/React.createElement(LeavePage, {
     currentUser: currentUser
   }) : page === "doctrack" && DT_USERS.includes(canonUser(currentUser)) ? /*#__PURE__*/React.createElement(CustomerDocsPage, {
     currentUser: currentUser
@@ -7713,7 +7720,7 @@ function CommissionPage({ currentUser, clients }) {
   (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house") return; hlAll.push({ id: "hl:" + l.id, name: c.name || "", ok: houseApproved(l), stage: l.stage || "" });
     const pinned = pinHL.has("hl:" + l.id);
     if (!pinned && !houseApproved(l)) return;
-    if (!pinned && c.flag) return;   /* House Loan：名字没有荧光绿 highlight（★ 标记）= Joey 的；有 highlight 的不算 */
+    if (!pinned && !(c.hStaff === "joey" || (!c.hStaff && !c.flag))) return;   /* House Loan：★ 选 JOEY（红色）= Joey 的；以前没 highlight 的也算 Joey */
     const ab = (l.banks || []).filter(b => b.status === "approved" || b.status === "disbursed"), amt = ab.reduce((t, b) => t + lsAmt(b.amount), 0) || lsAmt(l.amount);
     rows.push({ id: "hl:" + l.id, type: "HOUSE", name: c.name || "", agent: l.agent || "", admin: "joey", date: iso((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date), amt, bank: ab.map(b => b.bank).filter(Boolean).join(" / ") }); }));
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
@@ -7784,6 +7791,63 @@ function CommissionPage({ currentUser, clients }) {
     h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing：Balance 没欠（0 或负数）就出现；Car Costing：DONE 那格选了就出现。"));
 }
 /* ===== ACCOUNT → Car Rental：名字 · 每月供期 · 平台 · Model · 老板租出去多少（每月）· 赚多少 ===== */
+/* ===== SALES → Property：跟 Google Sheet 一样的栏；可以从 Google Sheet 复制整片贴进来 ===== */
+const PROP_COLS = [
+  { k: "name", t: "NAME", w: 210 }, { k: "sup", t: "SUPPLIES", w: 90 }, { k: "area", t: "AREA", w: 90 },
+  { k: "spa", t: "SPA", w: 110, num: 1 }, { k: "netR", t: "NET PRICE", w: 110, c: 1 }, { k: "net", t: "NET PRICE", w: 110, num: 1 },
+  { k: "p100", t: "100%", w: 110, num: 1 }, { k: "p90", t: "90%", w: 110, num: 1 }, { k: "pct", t: "%", w: 75, c: 1 },
+  { k: "detail", t: "DETAIL", w: 80, c: 1 }, { k: "tenure", t: "FREE/LEASE", w: 100, c: 1 }, { k: "sqf", t: "SQF", w: 70, c: 1 },
+  { k: "bank", t: "BANK", w: 190, c: 1 }, { k: "black", t: "BLACKLIST", w: 110, c: 1 }, { k: "done", t: "DONE", w: 70, c: 1 }];
+function PropertyPage({ currentUser }) {
+  const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
+  const [list, save] = useCloudList("property_list");
+  const items = Array.isArray(list) ? list : [];
+  const [q, setQ] = React.useState(""), [paste, setPaste] = React.useState(null);
+  const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, [k]: v, updBy: me, updAt: Date.now() } : x));
+  const add = () => { if (ro) return; save([...items, { id: uid(), by: me, at: Date.now() }]); };
+  const del = x => { if (window.confirm("删除「" + (x.name || "没有名字") + "」？")) save(items.filter(y => y.id !== x.id)); };
+  const isNum = t => /^-?[\d,]+(\.\d+)?$/.test(String(t || "").trim());
+  const doImport = () => { const rows = String(paste || "").split(/\r?\n/).map(l => l.split("\t")).filter(r => r.some(c => String(c).trim()));
+    const out = []; rows.forEach(r => { if (/^\s*(NAME)?\s*$/i.test(r[0] || "") && /SUPPLIES|SPA/i.test(r.join(" "))) return;   /* 标题那行不要 */
+      const o = { id: uid(), by: me, at: Date.now() }; PROP_COLS.forEach((c, i) => { let v = String(r[i] == null ? "" : r[i]).trim(); if (c.num && isNum(v)) v = lsFmt(lsNum(v)); if (v) o[c.k] = v; });
+      if (o.name) out.push(o); });
+    if (!out.length) { alert("没有读到资料 — 从 Google Sheet 选 A 到 O 那几栏，复制（Ctrl+C）再贴进来"); return; }
+    save([...items, ...out]); setPaste(null); alert("加了 " + out.length + " 个"); };
+  const ql = q.trim().toLowerCase();
+  const vis = items.filter(x => !ql || PROP_COLS.map(c => x[c.k] || "").join(" ").toLowerCase().includes(ql));
+  const th = { background: "#b91c1c", color: "#fff", padding: "9px 8px", fontSize: 11, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1 };
+  const td = { padding: "3px 4px", borderBottom: "1px solid #eef0f4", borderRight: "1px solid #f1f5f9", fontSize: 12.5 };
+  const cell = (x, c) => h("input", { key: x.id + c.k + (x[c.k] || ""), defaultValue: x[c.k] || "", readOnly: ro, inputMode: c.num ? "decimal" : undefined,
+    title: c.k === "p100" ? "右键 = 青色 highlight" : undefined,
+    onBlur: e => { let v = e.target.value.trim(); if (c.num && v && isNum(v)) v = lsFmt(lsNum(v)); if (v !== (x[c.k] || "")) upd(x.id, c.k, v); },
+    onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
+    onContextMenu: c.k === "p100" && !ro ? e => { e.preventDefault(); upd(x.id, "hl", !x.hl); } : undefined,
+    style: { width: "100%", boxSizing: "border-box", border: "1px solid transparent", borderRadius: 6, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: c.k === "name" ? 900 : 700,
+      textAlign: c.num ? "right" : c.c ? "center" : "left", background: c.k === "p100" && x.hl ? "#22d3ee" : "transparent", fontVariantNumeric: "tabular-nums", textTransform: c.k === "name" ? "uppercase" : "none" } });
+  return h("div", { className: "cz-page" },
+    h("div", { style: { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 } },
+      h("div", { style: { fontSize: 20, fontWeight: 900, color: "#1e1b4b" } }, "🏠 PROPERTY"),
+      h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "SEARCH NAME / AREA / BANK …", style: { flex: 1, minWidth: 180, maxWidth: 380, border: "1px solid #e2e8f0", borderRadius: 999, padding: "9px 14px", fontFamily: "inherit", fontSize: 13 } }),
+      h("span", { style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, vis.length + " 个"),
+      !ro && h("button", { onClick: () => setPaste(""), style: { marginLeft: "auto", border: "1px solid #99f6e4", background: "#f0fdfa", color: "#0f766e", borderRadius: 12, padding: "8px 14px", fontWeight: 900, cursor: "pointer" } }, "📋 从 Google Sheet 贴上"),
+      !ro && h("button", { onClick: add, style: { border: "none", background: "linear-gradient(135deg,#6366f1,#4f46e5)", color: "#fff", borderRadius: 12, padding: "8px 16px", fontWeight: 900, cursor: "pointer" } }, "+ 加一个")),
+    paste != null && h("div", { onClick: () => setPaste(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+      h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 16, width: "100%", maxWidth: 720, padding: 18 } },
+        h("div", { style: { fontWeight: 900, fontSize: 16, marginBottom: 6 } }, "📋 从 Google Sheet 贴上"),
+        h("div", { style: { fontSize: 12.5, color: "#64748b", fontWeight: 700, marginBottom: 10 } }, "在 Google Sheet 选 A 栏到 O 栏（NAME → DONE）的那几行，Ctrl+C，再在下面 Ctrl+V。标题那行有没有都可以。"),
+        h("textarea", { value: paste, onChange: e => setPaste(e.target.value), rows: 12, autoFocus: true, style: { width: "100%", boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 10, padding: 10, fontFamily: "ui-monospace,monospace", fontSize: 12 } }),
+        h("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 10 } },
+          h("button", { onClick: () => setPaste(null), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 10, padding: "8px 16px", fontWeight: 800, cursor: "pointer" } }, "取消"),
+          h("button", { onClick: doImport, style: { border: "none", background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", borderRadius: 10, padding: "8px 18px", fontWeight: 900, cursor: "pointer" } }, "加进去")))),
+    h("div", { style: { background: "#fff", borderRadius: 14, overflow: "auto", border: "1px solid #eef0f4", maxHeight: "calc(100vh - 190px)" } },
+      h("table", { style: { borderCollapse: "collapse", tableLayout: "fixed", width: 36 + PROP_COLS.reduce((t, c) => t + c.w, 0) + 40 } },
+        h("thead", null, h("tr", null, h("th", { style: { ...th, width: 36 } }, "#"), PROP_COLS.map(c => h("th", { key: c.k, style: { ...th, width: c.w, textAlign: c.num ? "right" : c.c ? "center" : "left" } }, c.t)), h("th", { style: { ...th, width: 40 } }, ""))),
+        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: PROP_COLS.length + 2, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 按「📋 从 Google Sheet 贴上」把整片贴进来，或「+ 加一个」")) :
+          vis.map((x, i) => h("tr", { key: x.id },
+            h("td", { style: { ...td, color: "#94a3b8", fontWeight: 800, textAlign: "center" } }, i + 1),
+            PROP_COLS.map(c => h("td", { key: c.k, style: td }, cell(x, c))),
+            h("td", { style: { ...td, textAlign: "center" } }, !ro && h("button", { onClick: () => del(x), title: "删除", style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 6, cursor: "pointer", fontWeight: 900, padding: "1px 6px" } }, "✕"))))))));
+}
 function CarRentalPage({ currentUser }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
   const [list, save] = useCloudList("car_rental");
@@ -11952,7 +12016,7 @@ function ClientsPage({
   });
   return /*#__PURE__*/React.createElement("tr", {
     key: l.id,
-    style: c.flag ? { ...S.tr, background: "#fde68a" } : S.tr,
+    style: loanHl(c, l) ? { ...S.tr, background: loanHl(c, l) } : S.tr,
     onClick: () => onOpen(c.id)
   }, /*#__PURE__*/React.createElement("td", {
     style: {
@@ -11960,11 +12024,11 @@ function ClientsPage({
       ...S.tdNumCol
     }
   }, _i + 1), /*#__PURE__*/React.createElement("td", {
-    style: c.flag ? {
+    style: loanHl(c, l) ? {
       ...S.td,
       ...S.tdName,
       ...S.tdSticky,
-      background: "#b6ff3b"
+      background: loanHl(c, l)
     } : {
       ...S.td,
       ...S.tdName,
@@ -12361,9 +12425,9 @@ React.createElement(LoanSumBar, { rows: statRows, yr: sumYr, setYr: setSumYr }),
   });
   return /*#__PURE__*/React.createElement("tr", {
     key: l.id,
-    style: c.flag ? {
+    style: loanHl(c, l) ? {
       ...S.tr,
-      background: l.type === "personal" ? "#f9a8d4" : "#b6ff3b"   /* 标记的客户（★）：Personal = 粉红色，其他 = 荧光绿 */
+      background: loanHl(c, l)   /* ★ 选的 staff 颜色：Money 黄 / Alice 紫 / Lucas 荧光绿 / Joey 红 / VV 粉红 */
     } : S.tr,
     "data-rid": l.id,   /* House / Personal / Car 一样：点一下整行 highlight，点两下打开 */
     onDoubleClick: () => { try { window.getSelection().removeAllRanges(); } catch (e) {} onOpen(c.id); }
@@ -12393,11 +12457,11 @@ React.createElement(LoanSumBar, { rows: statRows, yr: sumYr, setYr: setSumYr }),
     onChange: e => onSetBase(c.id, l.id, e.target.value),
     style: l.base ? czPill(baseHue(l.base), { padding: "3px 6px", fontSize: 12, fontWeight: 800, cursor: "pointer", border: "none", outline: "none", maxWidth: 130, fontFamily: "inherit" }) : { padding: "3px 6px", fontSize: 12, color: "#94a3b8", border: "1px dashed #cbd5e1", borderRadius: 999, background: "#fff", cursor: "pointer", fontFamily: "inherit" }
   }, React.createElement("option", { value: "" }, "—"), (l.base && !LOAN_BASES.includes(l.base) ? [l.base] : []).concat(LOAN_BASES).map(b => React.createElement("option", { key: b, value: b }, baseLabel(b).toUpperCase()))) : basePill(l.base, "跟着 Verify")), /*#__PURE__*/React.createElement("td", {
-    style: c.flag ? {
+    style: loanHl(c, l) ? {
       ...S.td,
       ...S.tdName,
       ...S.tdSticky,
-      background: l.type === "personal" ? "#f9a8d4" : "#b6ff3b"
+      background: loanHl(c, l)
     } : {
       ...S.td,
       ...S.tdName,
@@ -13648,6 +13712,7 @@ function Detail({
   const [addingLoan, setAddingLoan] = useState(false);
   const [showOtherLoans, setShowOtherLoans] = useState(false);   /* 从 Personal / Car / House 打开：按上面的 Loan 名字 → 也看这个客户其他的 Loan */
   const [copiedV, setCopiedV] = useState(false);
+  const [staffMenu, setStaffMenu] = useState(false);
   const [showHist, setShowHist] = useState(false);
   const loans = client.loans || [];
   /* 同一个人在别的客户资料（同 IC / 同电话 / 同名字）的 Loan 也算「其他 Loan」 */
@@ -13718,18 +13783,18 @@ function Detail({
     style: { ...S.iconBtn, width: "auto", padding: "0 12px", gap: 6, fontWeight: 800, fontSize: 12.5, color: copiedV ? "#16a34a" : "#4f46e5", borderColor: copiedV ? "#bbf7d0" : "#c7d2fe", background: copiedV ? "#f0fdf4" : "#eef2ff" },
     onClick: () => { try { navigator.clipboard.writeText(verifyCopyText(verification)); } catch (e) {} setCopiedV(true); setTimeout(() => setCopiedV(false), 1500); },
     title: "复制 Verify 的 Applicant / Company / Previous Company"
-  }, copiedV ? "✓ 已复制" : "📋 Copy"), /*#__PURE__*/React.createElement("button", {
-    style: {
-      ...S.iconBtn,
-      color: client.flag ? "#f59e0b" : "#94a3b8",
-      background: client.flag ? "#fffbeb" : undefined
-    },
-    onClick: () => onUpdate({
-      ...client,
-      flag: !client.flag
-    }),
-    title: client.flag ? "\u53D6\u6D88\u6807\u8BB0" : "\u6807\u8BB0\u91CD\u8981"
-  }, client.flag ? "\u2605" : "\u2606"), /*#__PURE__*/React.createElement("button", {
+  }, copiedV ? "✓ 已复制" : "📋 Copy"), React.createElement("span", { style: { position: "relative", display: "inline-flex" } },
+    /* ★：选哪个 staff 处理（名字会变那个人的颜色） */
+    React.createElement("button", {
+      style: { ...S.iconBtn, width: "auto", padding: "0 10px", gap: 4, fontWeight: 900, fontSize: 12, color: "#1e293b", background: loanHl(client) || undefined },
+      onClick: () => setStaffMenu(v => !v),
+      title: "选哪个 staff 处理"
+    }, loanHl(client) ? "\u2605" : "\u2606", client.hStaff ? " " + client.hStaff.toUpperCase() : ""),
+    staffMenu && React.createElement("div", { style: { position: "absolute", top: "110%", right: 0, zIndex: 50, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 12px 30px rgba(15,23,42,.18)", padding: 6, display: "flex", flexDirection: "column", gap: 4, minWidth: 130 } },
+      LOAN_STAFF_HL.map(([k, lb, col]) => React.createElement("button", { key: k, onClick: () => { onUpdate({ ...client, hStaff: k, flag: false }); setStaffMenu(false); },
+        style: { border: client.hStaff === k ? "2px solid #1e293b" : "1px solid #e2e8f0", background: col, borderRadius: 8, padding: "6px 10px", fontWeight: 900, fontSize: 12.5, cursor: "pointer", textAlign: "left", fontFamily: "inherit" } }, (client.hStaff === k ? "✓ " : "") + lb)),
+      (client.hStaff || client.flag) && React.createElement("button", { onClick: () => { onUpdate({ ...client, hStaff: null, flag: false }); setStaffMenu(false); },
+        style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 8, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer", color: "#64748b", fontFamily: "inherit" } }, "✕ 没有颜色"))), /*#__PURE__*/React.createElement("button", {
     style: S.iconBtn,
     onClick: () => setShowHist(true),
     title: "\u4FEE\u6539\u5386\u53F2 / History"
