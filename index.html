@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261202172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7786,6 +7786,7 @@ function CommissionPage({ currentUser, clients }) {
   const h = React.createElement, me = canonUser(currentUser || "");
   const [drafts] = useCloudList("form_drafts"), [metaL] = useCloudList("costing_meta"), [extL] = useCloudList("costing_extras");
   const [cm, saveCm] = useCloudList("commission_list");
+  const [refL] = useCloudList("referrals");
   const [payCfgC] = useCloudList("acc_sal_cfg");
   const [viewSaved, setViewSaved] = React.useState(false);
   const [ym, setYm] = React.useState(() => { try { return localStorage.getItem("crm_comm_ym") || "all"; } catch (e) { return "all"; } });
@@ -7811,6 +7812,9 @@ function CommissionPage({ currentUser, clients }) {
     if (isDis && l.hlStaff) { const dsDate = iso((db && (db.disbursedAt || db.approvedAt || db.date)) || apDate);
       if (pinned || !(dsDate && dsDate.slice(0, 7) <= "2026-07"))
         rows.push({ id: "hld:" + l.id, type: "HOUSE", stage: "DISBURSED", name: c.name || "", agent: l.agent || "", admin: l.hlStaff, date: dsDate, amt, bank: "✅ DISBURSED · " + bk }); } }));
+  /* 🧧 Referral：批准了就跳进来，算给介绍人；数目 = 红包（还没拆 = 200） */
+  (Array.isArray(refL) ? refL : []).forEach(r => { if (!r || r.status !== "approved") return;
+    rows.push({ id: "rf:" + r.id, type: "REFERRAL", name: r.agent || "", agent: "", admin: canonUser(r.by || ""), date: iso(r.decidedAt || r.date), amt: 0, def: r.packet != null && Number(r.packet) > 0 ? lsFmt(Number(r.packet)) : "" }); });
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
   const mm = new Map((Array.isArray(metaL) ? metaL : []).filter(x => x && x.id).map(x => [x.id, x]));
   const ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
@@ -7829,7 +7833,7 @@ function CommissionPage({ currentUser, clients }) {
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
   const ql = q.trim().toLowerCase();
   const starAuto = (() => { const m = {}; (clients || []).forEach(c => { if (c && c.name) m[slNameKey(c.name)] = c; });
-    return r => { if (r.type === "HOUSE") return r.subStaff || ""; const c = m[slNameKey(r.name)]; if (!c) return "";   /* House：Approved 的 SUBMIT = highlight ★；Disbursed 没有 SUBMIT */ const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
+    return r => { if (r.type === "REFERRAL") return ""; if (r.type === "HOUSE") return r.subStaff || ""; const c = m[slNameKey(r.name)]; if (!c) return "";   /* House：Approved 的 SUBMIT = highlight ★；Disbursed 没有 SUBMIT */ const ty = r.type === "HOUSE" ? "house" : r.type === "CAR" ? "car" : "personal";   /* SUBMIT = 那种 Loan 的 ★ 是谁 */
       return loanStaff(c, ty) || (c.flag && ty !== "car" && !Object.prototype.hasOwnProperty.call(c.hStaffT || {}, ty) ? (ty === "personal" ? "vv" : "lucas") : ""); }; })();   /* SUBMIT = 那种 Loan 的 ★ 是谁 */   /* 那种 Loan 有 ★ → 有 SUBMIT；SUBMIT 是 ADMIN 的 */
   /* 手动调整：SUBMIT 选单（存在 commission_list 的 subBy；"none" = 没有） */
   const starOf = r => { if (r.stage === "DISBURSED") return ""; const o = cmOf(r.id).subBy;   /* House Disbursed：没有 SUBMIT */ if (o === "none") return ""; if (o) return o; return starAuto(r); };
@@ -7837,9 +7841,10 @@ function CommissionPage({ currentUser, clients }) {
     && (!paidF || (paidF === "paid" ? !!cmOf(r.id).paid : !cmOf(r.id).paid)) && (!ql || [r.name, r.agent, r.admin, r.bank].join(" ").toLowerCase().includes(ql)))
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.name).localeCompare(String(b.name)));
   const admins = Array.from(new Set(rows.map(r => r.admin).concat(rows.map(r => starOf(r))).filter(Boolean))).sort();
-  const TY = { HOUSE: ["🏠 HOUSE", "#0f766e", "#ccfbf1"], FINPRO: ["💼 FINPRO", "#1d4ed8", "#dbeafe"], FUTURE: ["💼 FUTURE", "#c2410c", "#ffedd5"], PL: ["💼 PL", "#6d28d9", "#ede9fe"], CAR: ["🚗 CAR", "#a21caf", "#fae8ff"] };
+  const TY = { REFERRAL: ["🧧 REFERRAL", "#b91c1c", "#fee2e2"], HOUSE: ["🏠 HOUSE", "#0f766e", "#ccfbf1"], FINPRO: ["💼 FINPRO", "#1d4ed8", "#dbeafe"], FUTURE: ["💼 FUTURE", "#c2410c", "#ffedd5"], PL: ["💼 PL", "#6d28d9", "#ede9fe"], CAR: ["🚗 CAR", "#a21caf", "#fae8ff"] };
   const COMM_DEF = "200.00";   /* 没手动改过 → 自动 200.00 */
-  const amtOf = id => { const a = cmOf(id).amt; return a == null || a === "" ? COMM_DEF : a; };
+  const defById = {}; rows.forEach(r => { if (r.def) defById[r.id] = r.def; });
+  const amtOf = id => { const a = cmOf(id).amt; return a == null || a === "" ? (defById[id] || COMM_DEF) : a; };   /* Referral 默认 = 红包数目 */
   /* SUBMIT commission = Loan 的 ★ 是谁（客户名字对 Loan 的 ★ staff）→ 那个 staff 拿 SUBMIT（自动 200.00，可以改） */
   const subOf = r => { if (!starOf(r)) return ""; const c = cmOf(r.id); return c.subAmt == null || c.subAmt === "" ? COMM_DEF : c.subAmt; };
   const rowTot = r => (r.admin ? lsNum(amtOf(r.id)) : 0) + lsNum(subOf(r) || 0);   /* 没有 ADMIN 的（House Approved）只算 SUBMIT */
@@ -7855,7 +7860,7 @@ function CommissionPage({ currentUser, clients }) {
   const stText = (() => { if (!admF) return "";
     const rs = rows.filter(r => (r.admin === admF || starOf(r) === admF) && String(r.date || "").slice(0, 7) === stYm).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
     const grp = []; rs.forEach(r => { const k = String(r.name || "").toUpperCase() + " - " + String(r.agent || "—").toUpperCase(); let g = grp.find(x => x.k === k); if (!g) grp.push(g = { k, L: [] });
-      if (r.admin === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" + (r.stage ? " (" + r.stage + ")" : "") : r.type === "CAR" ? "CAR" : "PERSONAL") + " - " + n0(amtOf(r.id))); if (subOf(r) && starOf(r) === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" : r.type === "CAR" ? "CAR" : "PERSONAL") + " SUBMIT - " + n0(subOf(r)));   /* CAR SUBMIT / PERSONAL SUBMIT / HOUSE SUBMIT */ });
+      if (r.admin === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" + (r.stage ? " (" + r.stage + ")" : "") : r.type === "CAR" ? "CAR" : r.type === "REFERRAL" ? "REFERRAL" : "PERSONAL") + " - " + n0(amtOf(r.id))); if (subOf(r) && starOf(r) === admF) g.L.push((r.type === "HOUSE" ? "HOUSE" : r.type === "CAR" ? "CAR" : "PERSONAL") + " SUBMIT - " + n0(subOf(r)));   /* CAR SUBMIT / PERSONAL SUBMIT / HOUSE SUBMIT */ });
     const comm = rs.reduce((t, r) => t + (r.admin === admF ? lsNum(amtOf(r.id)) : 0) + (starOf(r) === admF ? lsNum(subOf(r) || 0) : 0), 0), alw = lsNum(stRec.alw || 0), net = lsNum(stRec.net || 0);
     return MON3[+stYm.slice(5) - 1] + " " + stYm.slice(0, 4) + " SALARY\n\n" + (grp.length ? grp.map(g => g.k + "\n" + g.L.join("\n")).join("\n\n") : "（这个月没有）") +
       "\n--------------------------------------------------------------\nCOMMISSION : RM " + lsFmt(comm) + "\nALLOWANCE : RM " + lsFmt(alw) + "\nNETT SALARY : RM " + lsFmt(net) + "\n\nTOTAL : RM " + lsFmt(comm + alw + net); })();
@@ -7870,7 +7875,7 @@ function CommissionPage({ currentUser, clients }) {
   return h("div", { className: "cz-page" },
     h("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 } },
       h("select", { value: ym, onChange: e => setYm(e.target.value), style: selS }, ["all"].concat(yms).map(k => h("option", { key: k, value: k }, monName(k)))),
-      h("select", { value: typeF, onChange: e => setTypeF(e.target.value), style: selS }, h("option", { value: "" }, "全部种类"), h("option", { value: "HOUSE" }, "🏠 House Loan"), h("option", { value: "PL" }, "💼 PL Costing"), h("option", { value: "CAR" }, "🚗 Car Costing")),
+      h("select", { value: typeF, onChange: e => setTypeF(e.target.value), style: selS }, h("option", { value: "" }, "全部种类"), h("option", { value: "HOUSE" }, "🏠 House Loan"), h("option", { value: "PL" }, "💼 PL Costing"), h("option", { value: "CAR" }, "🚗 Car Costing"), h("option", { value: "REFERRAL" }, "🧧 Referral")),
       h("select", { value: admF, onChange: e => setAdmF(e.target.value), style: selS }, h("option", { value: "" }, "全部 Admin"), admins.map(a => h("option", { key: a, value: a }, a.toUpperCase()))),
       h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "SEARCH NAME / AGENT / ADMIN", style: { flex: 1, minWidth: 180, border: "1px solid #e2e8f0", borderRadius: 12, padding: "9px 14px", fontFamily: "inherit", fontSize: 13 } })),
     h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 } },
