@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203112000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -11212,6 +11212,7 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
     .filter(d => { const nm = costKeyName(d); if (!nm) return true; const k = d.file + "|" + nm; if (seen.has(k)) return false; seen.add(k); return true; }); })();
   const ql = q.trim().toLowerCase();
   const [kYr, setKYr] = React.useState(String(new Date().getFullYear()));
+  const [doneV, setDoneV] = React.useState(false);   /* ✅ 完成档：Admin 打勾的放这里 */
   const yrD = d => d && d.at ? String(new Date(d.createdAt || d.at).getFullYear()) : "";
   const rows = allRows.filter(d => kYr === "all" || yrD(d) === kYr).filter(d => !ql || [d.title, d.by, d.meta && d.meta.client, d.meta && d.meta.agent].join(" ").toLowerCase().includes(ql));
   const latest = React.useRef(drafts); latest.current = drafts;
@@ -11308,15 +11309,20 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
               style: { border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff", fontWeight: 800, fontSize: 12, padding: "2px 4px", textTransform: "uppercase", fontFamily: "inherit", cursor: "pointer" } },
               Array.from(new Set([canonUser(d.by || "")].concat((drafts || []).map(x => canonUser(x.by || ""))))).filter(Boolean).sort().map(u => h("option", { key: u, value: u }, u.toUpperCase())))
             : String(d.by || "—").toUpperCase()))); })))));
+  const isChk = d => !!withExt(d).chk;
+  const nDone = rows.filter(isChk).length, rowsV = rows.filter(d => isChk(d) === doneV);
+  const tabB = (on, lb, fn) => h("button", { onClick: fn, style: { border: "2px solid " + (on ? "#16a34a" : "#e2e8f0"), background: on ? "#f0fdf4" : "#fff", color: on ? "#15803d" : "#475569", borderRadius: 999, padding: "6px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer", whiteSpace: "nowrap" } }, lb);
   return h("div", null,
     h("div", { style: { display: "flex", gap: 10, marginBottom: 14, alignItems: "center", flexWrap: "wrap" } },
       h(YearBar, { items: allRows, getYear: yrD, value: kYr, onChange: setKYr }),
+      tabB(!doneV, "📂 进行中 (" + (rows.length - nDone) + ")", () => setDoneV(false)),
+      tabB(doneV, "✅ 完成档 (" + nDone + ")", () => setDoneV(true)),
       h("div", { style: { ...S.searchWrap, flex: 1, marginBottom: 0 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search name / agent / admin", value: q, onChange: e => setQ(e.target.value) })),
       tools.filter(t => !t.noAdd).map(t => h("button", { key: t.file, style: S.addBtn, onClick: () => onOpen(t, null) }, h(Plus, { size: 16 }), tools.length > 1 ? " 新增 " + t.name.replace(/ Costing Part$/i, "") : " 新增 " + (t.file === "CAR_SALES_QUOTATION.html" ? "Quotation" : "Costing")))),
     h("div", { style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
       h("thead", null, h("tr", null, ["PDF", "Agent", "Name", "Date", "Subtotal", "Balance"].concat(hasCar ? ["Customer Balance", "Done"] : [], ["Commission", "Admin"], hasCar ? [] : ["跑了"]).map((x, i) => h("th", { key: i, style: i === 4 || i === 5 || (hasCar && i === 6) ? { ...th, ...S.thNum } : th }, x)))),
-      h("tbody", null, rows.length === 0 ? h("tr", null, h("td", { colSpan: hasCar ? 10 : 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, allRows.length ? "找不到" : "还没有 — 按「新增 Costing」，填好按 💾 存档")) :
-        rows.map(d0 => { const d = withExt(d0), m = d.meta || {}, t = tools.find(x => x.file === d.file) || {}, can = draftCanEdit(d, me), ld = !d.meta || d.meta.subtotal == null && d.meta.at !== d.at, stale = !!d.meta && d.meta.at !== d.at;   /* 重新算的时候先显示旧的数目（淡一点） */
+      h("tbody", null, rowsV.length === 0 ? h("tr", null, h("td", { colSpan: hasCar ? 10 : 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, allRows.length ? (doneV ? "完成档还没有 — Admin 打勾就会搬来这里" : "找不到") : "还没有 — 按「新增 Costing」，填好按 💾 存档")) :
+        rowsV.map(d0 => { const d = withExt(d0), m = d.meta || {}, t = tools.find(x => x.file === d.file) || {}, can = draftCanEdit(d, me), ld = !d.meta || d.meta.subtotal == null && d.meta.at !== d.at, stale = !!d.meta && d.meta.at !== d.at;   /* 重新算的时候先显示旧的数目（淡一点） */
           const closed = !ld && costPaid(m);   /* Balance 没欠（0 或 负数）= 付清了 → 变色 */
           const isDone = hasCar && !!d.done;   /* Car Costing：按了 Done → 整行紫色 */
           const isBad = !hasCar && !!d.bad;   /* 跑了、钱收不回 → 整行红色 */
