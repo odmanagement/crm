@@ -229,7 +229,7 @@ function clearForm(){$('empSel').value='';['fName','fIC','fPos'].forEach(id=>$(i
 $('logoUp').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=x=>{logo=x.target.result;try{localStorage.setItem(KEY,logo);}catch(_){}render();};r.readAsDataURL(f);e.target.value='';});
 try{const l=localStorage.getItem(KEY);if(l)logo=l;}catch(e){}
 function printPDF(){const n=$('fName').value.trim(),old=document.title;const M=months();
-  document.title='Payslip - '+(n||'Employee')+(M.length?' - '+M.map(([y,m])=>MS[m]+String(y).slice(2)).join(','):'');window.print();setTimeout(()=>document.title=old,500);}
+  document.title='PAYSLIP '+(M.length?M.map(([y,m])=>y+'-'+String(m+1).padStart(2,'0')).join(','):'')+' - '+(n.toUpperCase()||'EMPLOYEE');window.print();setTimeout(()=>document.title=old,500);}
 fillSel();$('fMonth').value=thisMonth();addEarn('Basic Pay','');
 </script>
 </body>
