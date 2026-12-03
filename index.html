@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203110500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2151,8 +2151,11 @@ function CollectionPage({ currentUser, clients }) {
   const del = id => { if (!window.confirm("删除这一笔？")) return; const x = items.find(y => y.id === id); if (x && x.chk) delPay(x.colPay);   /* 删掉 → PL Costing PAYMENT 那一行也拿掉 */
     save(items.filter(x => x.id !== id)); };
   const toggleChk = x => { if (x.chk) { delPay(x.colPay); upd(x.id, { chk: null, colPay: null }); } else { const cp = addPay(x); upd(x.id, { chk: { by: me, at: Date.now() }, colPay: cp }); } };
+  /* 年份 / 月份选择 */
+  const [yr, setYr] = React.useState(String(new Date().getFullYear())), [mo, setMo] = React.useState("");
+  const years = Array.from(new Set(items.map(x => String(x.date || "").slice(0, 4)).filter(y => /^\d{4}$/.test(y)).concat(String(new Date().getFullYear())))).sort().reverse();
   const ql = q.trim().toLowerCase();
-  const rows = items.filter(x => !ql || [x.name, x.date, x.co, x.amount, x.by].join(" ").toLowerCase().includes(ql)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
+  const rows = items.filter(x => (!yr || String(x.date || "").slice(0, 4) === yr) && (!mo || String(x.date || "").slice(5, 7) === mo)).filter(x => !ql || [x.name, x.date, x.co, x.amount, x.by].join(" ").toLowerCase().includes(ql)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
   const total = rows.reduce((t, x) => t + lsNum(x.amount || 0), 0);
   const inp = { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 10, padding: "8px 10px", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, background: "#fff" };
   const cell = (x, k, ex) => h("input", { key: x.id + k + (x[k] || ""), defaultValue: x[k] || "", readOnly: ro, type: k === "date" ? "date" : "text", list: k === "name" ? "col-names" : k === "co" ? "col-cos" : undefined, inputMode: k === "amount" ? "decimal" : undefined,
@@ -2163,9 +2166,14 @@ function CollectionPage({ currentUser, clients }) {
     h("datalist", { id: "col-names" }, names.map(n => h("option", { key: n, value: n }))),
     h("datalist", { id: "col-cos" }, cos.map(n => h("option", { key: n, value: n }))),
     h("div", { style: { display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" } },
-      h("div", { style: { flex: "1 1 160px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "💰 TOTAL COLLECTION" + (ql ? "（搜寻结果）" : "")), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, "RM " + lsFmt(total))),
+      h("div", { style: { flex: "1 1 160px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "💰 TOTAL COLLECTION · " + (yr || "全部年份") + (mo ? " " + ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][+mo - 1] : "") + (ql ? "（搜寻结果）" : "")), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, "RM " + lsFmt(total))),
       h("div", { style: { flex: "1 1 120px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "笔数"), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, rows.length))),
-    h("div", { style: { ...S.searchWrap, marginBottom: 12 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search 名字 / 日期 / 公司 / 数目", value: q, onChange: e => setQ(e.target.value) })),
+    h("div", { style: { display: "flex", gap: 8, marginBottom: 12, alignItems: "center" } },
+      h("select", { value: yr, onChange: e => setYr(e.target.value), style: { border: "2px solid #c7d2fe", borderRadius: 12, padding: "8px 12px", fontWeight: 900, fontSize: 13, fontFamily: "inherit", background: "#fff", color: "#3730a3", cursor: "pointer" } },
+        h("option", { value: "" }, "全部年份"), years.map(y => h("option", { key: y, value: y }, y))),
+      h("select", { value: mo, onChange: e => setMo(e.target.value), style: { border: "2px solid #c7d2fe", borderRadius: 12, padding: "8px 12px", fontWeight: 900, fontSize: 13, fontFamily: "inherit", background: "#fff", color: "#3730a3", cursor: "pointer" } },
+        h("option", { value: "" }, "全部月份"), ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"].map((x, i) => h("option", { key: x, value: String(i + 1).padStart(2, "0") }, x))),
+      h("div", { style: { ...S.searchWrap, flex: 1, margin: 0 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search 名字 / 日期 / 公司 / 数目", value: q, onChange: e => setQ(e.target.value) }))),
     !ro && h("div", { style: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", background: "#fff", border: "1px solid #eef0f6", borderRadius: 14, padding: "12px 14px", marginBottom: 14 } },
       h("div", { style: { flex: "2 1 200px" } }, lb("NAME"), h("input", { value: nf.name, list: "col-names", placeholder: "打名字 → CRM 全部的名字都可以选", onChange: e => setNf({ ...nf, name: e.target.value }), onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textTransform: "uppercase" } })),
       h("div", { style: { flex: "1 1 140px" } }, lb("DATE"), h("input", { type: "date", value: nf.date, onChange: e => setNf({ ...nf, date: e.target.value }), style: inp })),
