@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203154500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203155000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1897,6 +1897,10 @@ const NAV = [{
   }, {
     id: "acc_carrental",   /* Car Rental：名字 / 每月供期 / 平台 / Model / 老板租出去多少 */
     label: "Car Rental",
+    icon: Folder
+  }, {
+    id: "acc_gps",   /* GPS Tracker：TrackerKing Pro 网页放进 CRM */
+    label: "GPS Tracker",
     icon: Folder
   }, {
     id: "acc_megacap",   /* 新开：Mega Cap */
@@ -4401,7 +4405,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
-  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
+  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_gps" ? React.createElement(GpsTrackerPage, null) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
     clients: clients,
     currentUser: currentUser,
     onSetStatus: (cid, st, mo) => persist(clients.map(c => c.id === cid ? { ...c, salaryStatusM: { ...(c.salaryStatusM || {}), [mo]: st }, salaryStatusBy: canonUser(currentUser || ""), salaryStatusAt: Date.now() } : c)),
@@ -4799,7 +4803,7 @@ function MissionPhotos({ mission, onChange, onClose, onRemark, canManage = true 
 /* ---------- 左边菜单（头像 + 职位 + 文字菜单） ---------- */
 const ROLE_LABELS = { lucas: "Boss", admin: "Admin" };
 /* 上面的搜索：打页面名字（例如 boss take）→ 直接跳去那页 */
-const PAGE_ALIAS = { carappt: "car appointment 约 时间 appt 预约 batu caves", banksop: "sop 银行 步骤 alliance muamalat 表格 form", receipt: "老板 boss 收据", returnsalary: "退薪 return", bankstmt: "银行 bank statement bs", bankstmt2: "人才 rencai", lendingfee: "lending 借", costing_pl: "pl costing 成本", costing_car: "car costing 车", submission: "closing 结案", salarylist: "salary status 薪水", acc_salary: "salary listing 薪水 account", acc_final: "final record", phone: "phone sim 电话", banker: "banker 银行家", mission: "mission 任务", verify: "verify 核对", onleave: "leave 请假", referral: "referral 红包", todo: "todo 待办", dashboard: "dashboard 首页", agreement: "agreement 合约", odpayment: "od payment pending payment 付款", creditcard: "credit card 信用卡 cc", fundercol: "funder collection 收款" };
+const PAGE_ALIAS = { carappt: "car appointment 约 时间 appt 预约 batu caves", banksop: "sop 银行 步骤 alliance muamalat 表格 form", receipt: "老板 boss 收据", returnsalary: "退薪 return", bankstmt: "银行 bank statement bs", bankstmt2: "人才 rencai", lendingfee: "lending 借", costing_pl: "pl costing 成本", costing_car: "car costing 车", submission: "closing 结案", salarylist: "salary status 薪水", acc_salary: "salary listing 薪水 account", acc_final: "final record", phone: "phone sim 电话", banker: "banker 银行家", mission: "mission 任务", verify: "verify 核对", onleave: "leave 请假", referral: "referral 红包", todo: "todo 待办", dashboard: "dashboard 首页", agreement: "agreement 合约", odpayment: "od payment pending payment 付款", creditcard: "credit card 信用卡 cc", fundercol: "funder collection 收款", acc_gps: "gps tracker trackerking 车 定位" };
 function NightToggle() {
   const [on, setOn] = React.useState(() => document.documentElement.classList.contains("crm-night"));
   const flip = () => { const v = !on; setOn(v); document.documentElement.classList.toggle("crm-night", v); try { localStorage.setItem("crm_night", v ? "1" : "0"); } catch (e) {} };
@@ -8068,6 +8072,21 @@ const PROP_COLS = [
   { k: "p100", t: "100%", w: 110, num: 1 }, { k: "p90", t: "90%", w: 110, num: 1 }, { k: "pct", t: "%", w: 75, c: 1 },
   { k: "detail", t: "DETAIL", w: 80, c: 1 }, { k: "tenure", t: "FREE/LEASE", w: 100, c: 1 }, { k: "sqf", t: "SQF", w: 70, c: 1 },
   { k: "bank", t: "BANK", w: 190, c: 1 }, { k: "black", t: "BLACKLIST", w: 110, c: 1 }, { k: "done", t: "DONE", w: 70, c: 1 }];
+/* ===== Account → GPS Tracker：TrackerKing Pro（trackerkingpro.com）直接放在 CRM 里面看；对方网站不给放的话 → 按「在新视窗打开」 ===== */
+const GPS_URL = "https://trackerkingpro.com/#/index/home";
+function GpsTrackerPage() {
+  const h = React.createElement, [k, setK] = React.useState(0);
+  const btn = (t, fn, c) => h("button", { onClick: fn, style: { border: "1px solid " + c, background: "#fff", color: c, borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, t);
+  return h("div", { className: "cz-page" },
+    h("div", { style: { display: "flex", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" } },
+      h("div", { style: { fontWeight: 900, fontSize: 15, color: "#1e1b4b" } }, "📍 TrackerKing Pro"),
+      btn("↗ 在新视窗打开", () => window.open(GPS_URL, "_blank", "noopener"), "#2563eb"),
+      btn("⟳ 重新载入", () => setK(x => x + 1), "#64748b"),
+      h("a", { href: "https://apps.apple.com/my/app/trackerking-pro/id6764222564", target: "_blank", rel: "noopener", style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, "iPhone App"),
+      h("a", { href: "https://play.google.com/store/apps/details?id=com.trackingday.app", target: "_blank", rel: "noopener", style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, "Android App"),
+      h("span", { style: { fontSize: 12, color: "#94a3b8", fontWeight: 700 } }, "下面空白 / 登入不了 → 按「在新视窗打开」")),
+    h("iframe", { key: k, src: GPS_URL, title: "TrackerKing Pro", allow: "geolocation; fullscreen", style: { width: "100%", height: "calc(100vh - 170px)", minHeight: 420, border: "1px solid #e2e8f0", borderRadius: 14, background: "#fff" } }));
+}
 function PropertyPage({ currentUser }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
   const [list, save] = useCloudList("property_list");
