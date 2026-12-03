@@ -133,7 +133,7 @@ const MS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec
 let logo=LOGO_DEF;
 for(let i=1;i<=12;i++)$('fCount').insertAdjacentHTML('beforeend','<option value="'+i+'">'+i+' 个月</option>');
 function num(v){const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n;}
-function m2(n){return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function m2(n){if(Math.abs(n)<0.005)n=0;return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function up05(x){return Math.ceil(Math.round(x*100)/5-1e-9)*5/100;}
 /* statutory (Category 1, below 60) */
