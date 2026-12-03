@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203113000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203114500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1872,6 +1872,10 @@ const NAV = [{
     id: "collection",   /* Collection：放在 OD Management */
     label: "Collection",
     icon: Folder
+  }, {
+    id: "fundercol",   /* Funder Collection：跟 Collection 一样，另外一份记录 */
+    label: "Funder Collection",
+    icon: Folder
   }]
 }, {
   /* ACCOUNT：Salary Listing / Final Record */
@@ -2106,9 +2110,10 @@ function OdPayWatch({ me }) {
 }
 /* ---------- Credit Card（OD Management）：Name · Date · Amount · 照片（点一下上传 / 鼠标放在 📷 上 Ctrl+V 贴上） ---------- */
 /* ===== OD Management → Collection：NAME · DATE · COMPANY · AMOUNT (RM) · 照片（Ctrl+V）；名字连接 CRM 全部的名字 ===== */
-function CollectionPage({ currentUser, clients }) {
+function CollectionPage({ currentUser, clients, funder }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
-  const [list, save] = useCloudList("od_collection");
+  const FD = !!funder, DL = FD ? "fcol-" : "col-";   /* Funder Collection：自己一份记录 + 自己的公司名单，打勾不加去 PL Costing */
+  const [list, save] = useCloudList(FD ? "od_funder_collection" : "od_collection");
   const items = Array.isArray(list) ? list : [];
   const [bsP1] = useCloudList("bank_stmt_people"), [bsP2] = useCloudList("bank_stmt_people_rencai"), [drafts, saveDrafts] = useCloudList("form_drafts");
   const U = v => String(v || "").trim().toUpperCase();
@@ -2121,7 +2126,7 @@ function CollectionPage({ currentUser, clients }) {
   const putDraft = (id, fn) => { let hit = false;
     const nx = draftsNow().map(d => { if (!d || d.id !== id) return d; const data = fn(d.native.data); if (!data) return d; hit = true; return { ...d, native: { ...d.native, data, saved: new Date().toISOString() }, at: Date.now() }; });
     if (hit) { window.__crmSysWrite = true; try { saveDrafts(nx); } finally { window.__crmSysWrite = false; } } return hit; };
-  const addPay = x => { const d = findCost(x.name); if (!d) { alert("找不到「" + U(x.name) + "」的 PL Costing — 没有加去 PAYMENT（打勾还是有效）"); return null; }
+  const addPay = x => { if (FD) return null; const d = findCost(x.name); if (!d) { alert("找不到「" + U(x.name) + "」的 PL Costing — 没有加去 PAYMENT（打勾还是有效）"); return null; }
     const pay = { date: dmy(x.date), remark: U(x.co) || "COLLECTION", amt: lsFmt(lsNum(x.amount)) };
     const files = (x.photos || []).map(id => ({ id, t: /^data:application\/pdf/.test(String(_photoCache[id] || "")) ? "application/pdf" : "image/jpeg", n: "" }));
     putDraft(d.id, data => ({ ...data, balance: [...(data.balance || []), { ...pay, files, src: "col:" + x.id }] }));   /* src：Collection 删掉 → PAYMENT 跟着删 */
@@ -2134,7 +2139,7 @@ function CollectionPage({ currentUser, clients }) {
     ...(Array.isArray(drafts) ? drafts : []).filter(d => d && !d.deleted && /COSTING|AGREEMENT|QUOTATION|LEANDING/i.test(d.file || "")).map(d => U((d.meta && d.meta.client) || d.title))
   ].filter(n => n && !/^未命名/.test(n)))).sort();
   /* COMPANY：Chialing（老板也可以）自己加 / 删 */
-  const [coL, saveCoL] = useCloudList("od_collection_cos"), [coMgr, setCoMgr] = React.useState(false), [newCo, setNewCo] = React.useState("");
+  const [coL, saveCoL] = useCloudList(FD ? "od_funder_collection_cos" : "od_collection_cos"), [coMgr, setCoMgr] = React.useState(false), [newCo, setNewCo] = React.useState("");
   const canCo = me === "chialing" || isMissionBoss(me);
   const coList = (Array.isArray(coL) ? coL : []).map(x => U(x && x.name)).filter(Boolean);
   const addCo = () => { const v = U(newCo); if (!v) return; if (coList.includes(v)) { setNewCo(""); return; } saveCoL([...(Array.isArray(coL) ? coL : []), { id: uid(), name: v, by: me, at: Date.now() }]); setNewCo(""); };
@@ -2158,15 +2163,15 @@ function CollectionPage({ currentUser, clients }) {
   const rows = items.filter(x => (!yr || String(x.date || "").slice(0, 4) === yr) && (!mo || String(x.date || "").slice(5, 7) === mo)).filter(x => !ql || [x.name, x.date, x.co, x.amount, x.by].join(" ").toLowerCase().includes(ql)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
   const total = rows.reduce((t, x) => t + lsNum(x.amount || 0), 0);
   const inp = { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 10, padding: "8px 10px", fontFamily: "inherit", fontSize: 13.5, fontWeight: 700, background: "#fff" };
-  const cell = (x, k, ex) => h("input", { key: x.id + k + (x[k] || ""), defaultValue: x[k] || "", readOnly: ro, type: k === "date" ? "date" : "text", list: k === "name" ? "col-names" : k === "co" ? "col-cos" : undefined, inputMode: k === "amount" ? "decimal" : undefined,
+  const cell = (x, k, ex) => h("input", { key: x.id + k + (x[k] || ""), defaultValue: x[k] || "", readOnly: ro, type: k === "date" ? "date" : "text", list: k === "name" ? DL + "names" : k === "co" ? DL + "cos" : undefined, inputMode: k === "amount" ? "decimal" : undefined,
     onBlur: e => { let v = e.target.value.trim(); if (k === "amount") v = v ? lsFmt(lsNum(v)) : ""; else if (k !== "date") v = v.toUpperCase(); if (v !== (x[k] || "")) upd(x.id, { [k]: v }); },
     onKeyDown: e => { if (e.key === "Enter") e.target.blur(); }, style: { ...inp, border: "1px solid transparent", background: "transparent", ...(ex || {}) } });
   const th = S.th, td = S.td, lb = t => h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, t);
   return h("div", { className: "cz-page" },
-    h("datalist", { id: "col-names" }, names.map(n => h("option", { key: n, value: n }))),
-    h("datalist", { id: "col-cos" }, cos.map(n => h("option", { key: n, value: n }))),
+    h("datalist", { id: DL + "names" }, names.map(n => h("option", { key: n, value: n }))),
+    h("datalist", { id: DL + "cos" }, cos.map(n => h("option", { key: n, value: n }))),
     h("div", { style: { display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" } },
-      h("div", { style: { flex: "1 1 160px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "💰 TOTAL COLLECTION · " + (yr || "全部年份") + (mo ? " " + ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][+mo - 1] : "") + (ql ? "（搜寻结果）" : "")), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, "RM " + lsFmt(total))),
+      h("div", { style: { flex: "1 1 160px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, (FD ? "💰 TOTAL FUNDER COLLECTION · " : "💰 TOTAL COLLECTION · ") + (yr || "全部年份") + (mo ? " " + ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][+mo - 1] : "") + (ql ? "（搜寻结果）" : "")), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, "RM " + lsFmt(total))),
       h("div", { style: { flex: "1 1 120px", background: "#fff", borderRadius: 14, padding: "12px 16px", border: "1px solid #eef0f6" } }, h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#94a3b8" } }, "笔数"), h("div", { style: { fontSize: 19, fontWeight: 900, color: "#1e1b4b" } }, rows.length))),
     h("div", { style: { display: "flex", gap: 8, marginBottom: 12, alignItems: "center" } },
       h("select", { value: yr, onChange: e => setYr(e.target.value), style: { border: "2px solid #c7d2fe", borderRadius: 12, padding: "8px 12px", fontWeight: 900, fontSize: 13, fontFamily: "inherit", background: "#fff", color: "#3730a3", cursor: "pointer" } },
@@ -2175,7 +2180,7 @@ function CollectionPage({ currentUser, clients }) {
         h("option", { value: "" }, "全部月份"), ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"].map((x, i) => h("option", { key: x, value: String(i + 1).padStart(2, "0") }, x))),
       h("div", { style: { ...S.searchWrap, flex: 1, margin: 0 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search 名字 / 日期 / 公司 / 数目", value: q, onChange: e => setQ(e.target.value) }))),
     !ro && h("div", { style: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", background: "#fff", border: "1px solid #eef0f6", borderRadius: 14, padding: "12px 14px", marginBottom: 14 } },
-      h("div", { style: { flex: "2 1 200px" } }, lb("NAME"), h("input", { value: nf.name, list: "col-names", placeholder: "打名字 → CRM 全部的名字都可以选", onChange: e => setNf({ ...nf, name: e.target.value }), onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textTransform: "uppercase" } })),
+      h("div", { style: { flex: "2 1 200px" } }, lb("NAME"), h("input", { value: nf.name, list: DL + "names", placeholder: "打名字 → CRM 全部的名字都可以选", onChange: e => setNf({ ...nf, name: e.target.value }), onKeyDown: e => { if (e.key === "Enter") add(); }, style: { ...inp, textTransform: "uppercase" } })),
       h("div", { style: { flex: "1 1 140px" } }, lb("DATE"), h("input", { type: "date", value: nf.date, onChange: e => setNf({ ...nf, date: e.target.value }), style: inp })),
       h("div", { style: { flex: "1 1 190px", position: "relative" } }, h("div", { style: { display: "flex", alignItems: "center", gap: 6, marginBottom: 4 } }, h("span", { style: { fontSize: 11, fontWeight: 800, color: "#64748b" } }, "COMPANY"),
           canCo && h("button", { onClick: () => setCoMgr(v => !v), style: { border: "1px solid #c7d2fe", background: coMgr ? "#4f46e5" : "#eef2ff", color: coMgr ? "#fff" : "#4f46e5", borderRadius: 999, padding: "0 8px", fontSize: 10.5, fontWeight: 900, cursor: "pointer" } }, "⚙ 加 / 删公司")),
@@ -2202,7 +2207,7 @@ function CollectionPage({ currentUser, clients }) {
           h("td", { style: td }, h(LfPhotos, { ids: x.photos || [], compact: true, ro, onChange: v => upd(x.id, { photos: v }) })),
           h("td", { style: { ...td, fontSize: 12, color: "#64748b", fontWeight: 800, whiteSpace: "nowrap" } }, x.by ? String(x.by).toUpperCase() : ""),
           h("td", { style: { ...td, width: 110, textAlign: "center" } }, h("button", { onClick: canChk && !ro ? () => toggleChk(x) : undefined,
-            title: x.chk ? "✓ " + String(x.chk.by || "").toUpperCase() + " · " + new Date(x.chk.at || Date.now()).toLocaleDateString("en-GB") + (x.colPay ? "\n已加去 PL Costing PAYMENT：" + x.colPay.remark + " RM " + x.colPay.amt : "") + (canChk ? "（再按一下取消）" : "") : canChk ? "按一下打勾 → 加去 PL Costing PAYMENT" : "等 Chialing / 老板打勾",
+            title: x.chk ? "✓ " + String(x.chk.by || "").toUpperCase() + " · " + new Date(x.chk.at || Date.now()).toLocaleDateString("en-GB") + (x.colPay ? "\n已加去 PL Costing PAYMENT：" + x.colPay.remark + " RM " + x.colPay.amt : "") + (canChk ? "（再按一下取消）" : "") : canChk ? (FD ? "按一下打勾（确认收到）" : "按一下打勾 → 加去 PL Costing PAYMENT") : "等 Chialing / 老板打勾",
             style: { border: x.chk ? "none" : "1.5px dashed #cbd5e1", borderRadius: 8, width: 30, height: 30, cursor: canChk && !ro ? "pointer" : "default", fontWeight: 900, fontSize: 16, background: x.chk ? "linear-gradient(135deg,#22c55e,#16a34a)" : "#fff", color: x.chk ? "#fff" : "#cbd5e1" } }, x.chk ? "✓" : "")),
           h("td", { style: { ...td, width: 40, textAlign: "center" } }, !ro && h("button", { onClick: () => del(x.id), title: "删除", style: { border: "none", background: "transparent", color: "#ef4444", cursor: "pointer" } }, h(Trash2, { size: 15 })))))))));
 }
@@ -4325,7 +4330,7 @@ function CRM({ onLogout, currentUser }) {
   }) : page === "html_company" || page === "html_payslip" || page === "html_offer" ? /*#__PURE__*/React.createElement(CompanyFilesPage, null) : page === "banker" ? /*#__PURE__*/React.createElement(BankerPage, {
     bankers: bankers,
     onSave: persistBankers
-  }) : page === "banksop" ? /*#__PURE__*/React.createElement(BankSopPage, null) : page === "collection" ? React.createElement(CollectionPage, { currentUser, clients }) : page === "property" ? React.createElement(PropertyPage, { currentUser }) : page === "carappt" ? /*#__PURE__*/React.createElement(CarApptPage, { clients, currentUser }) : page === "leave" ? /*#__PURE__*/React.createElement(LeavePage, {
+  }) : page === "banksop" ? /*#__PURE__*/React.createElement(BankSopPage, null) : page === "collection" ? React.createElement(CollectionPage, { currentUser, clients }) : page === "fundercol" ? React.createElement(CollectionPage, { key: "funder", currentUser, clients, funder: true }) : page === "property" ? React.createElement(PropertyPage, { currentUser }) : page === "carappt" ? /*#__PURE__*/React.createElement(CarApptPage, { clients, currentUser }) : page === "leave" ? /*#__PURE__*/React.createElement(LeavePage, {
     currentUser: currentUser
   }) : page === "doctrack" && DT_USERS.includes(canonUser(currentUser)) ? /*#__PURE__*/React.createElement(CustomerDocsPage, {
     currentUser: currentUser
@@ -4756,7 +4761,7 @@ function MissionPhotos({ mission, onChange, onClose, onRemark, canManage = true 
 /* ---------- 左边菜单（头像 + 职位 + 文字菜单） ---------- */
 const ROLE_LABELS = { lucas: "Boss", admin: "Admin" };
 /* 上面的搜索：打页面名字（例如 boss take）→ 直接跳去那页 */
-const PAGE_ALIAS = { carappt: "car appointment 约 时间 appt 预约 batu caves", banksop: "sop 银行 步骤 alliance muamalat 表格 form", receipt: "老板 boss 收据", returnsalary: "退薪 return", bankstmt: "银行 bank statement bs", bankstmt2: "人才 rencai", lendingfee: "lending 借", costing_pl: "pl costing 成本", costing_car: "car costing 车", submission: "closing 结案", salarylist: "salary status 薪水", acc_salary: "salary listing 薪水 account", acc_final: "final record", phone: "phone sim 电话", banker: "banker 银行家", mission: "mission 任务", verify: "verify 核对", onleave: "leave 请假", referral: "referral 红包", todo: "todo 待办", dashboard: "dashboard 首页", agreement: "agreement 合约", odpayment: "od payment 付款", creditcard: "credit card 信用卡 cc" };
+const PAGE_ALIAS = { carappt: "car appointment 约 时间 appt 预约 batu caves", banksop: "sop 银行 步骤 alliance muamalat 表格 form", receipt: "老板 boss 收据", returnsalary: "退薪 return", bankstmt: "银行 bank statement bs", bankstmt2: "人才 rencai", lendingfee: "lending 借", costing_pl: "pl costing 成本", costing_car: "car costing 车", submission: "closing 结案", salarylist: "salary status 薪水", acc_salary: "salary listing 薪水 account", acc_final: "final record", phone: "phone sim 电话", banker: "banker 银行家", mission: "mission 任务", verify: "verify 核对", onleave: "leave 请假", referral: "referral 红包", todo: "todo 待办", dashboard: "dashboard 首页", agreement: "agreement 合约", odpayment: "od payment 付款", creditcard: "credit card 信用卡 cc", fundercol: "funder collection 收款" };
 function NightToggle() {
   const [on, setOn] = React.useState(() => document.documentElement.classList.contains("crm-night"));
   const flip = () => { const v = !on; setOn(v); document.documentElement.classList.toggle("crm-night", v); try { localStorage.setItem("crm_night", v ? "1" : "0"); } catch (e) {} };
@@ -4765,7 +4770,7 @@ function NightToggle() {
 /* ===== 上面的 🔍：打页面名 → 跳页面；打人名 → 列出这个人在每一页的全部资料 ===== */
 const PJ_SRC = [   /* [云端 key, 页面] —— form_drafts 看 file 决定页面 */
   ["bank_stmt_people", "bankstmt"], ["bank_stmt_people_rencai", "bankstmt2"], ["lending_fee", "lendingfee"], ["od_payments", "odpayment"],
-  ["submissions", "submission"], ["form_drafts", null], ["bs_return_salary", "bsreturn"], ["return_salary", "returnsalary"], ["receipts", "receipt"], ["od_credit_card", "creditcard"],
+  ["submissions", "submission"], ["form_drafts", null], ["bs_return_salary", "bsreturn"], ["return_salary", "returnsalary"], ["receipts", "receipt"], ["od_credit_card", "creditcard"], ["od_collection", "collection"], ["od_funder_collection", "fundercol"],
   ["acc_salary", "acc_salary"], ["doc_tracking", "doctrack"], ["phone_sims", "phone"], ["salary_status", "salarylist"]];
 const PJ_NAME_KEY = /^(name|customerName|clientName|client|customer|custName|title|payto|payTo)$/i;
 const PJ_INFO = ["agent", "company", "companyName", "bank", "position", "status", "stage", "month", "ym", "date", "amount", "total"];
