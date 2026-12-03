@@ -9542,8 +9542,8 @@ function ClosingRanking({ items, staffOf }) {
         });
       })()));
 }
-/* ---------- Closing 盲盒：每笔 closing → staff 得 1 个盲盒 → 开到现金 → Lucas 批准 ---------- */
-const BB_DEFAULT = { start: "2026-10-08", none: 30, prizes: [{ amt: 5, w: 40 }, { amt: 10, w: 25 }, { amt: 50, w: 5 }] };
+/* ---------- Closing 盲盒：每笔 closing 按 Done → staff 得 1 个盲盒（自动跳出来开）→ 每个都中 RM min~max → Lucas 批准 ---------- */
+const BB_DEFAULT = { start: "2026-10-08", min: 10, max: 50 };
 function BlindBox({ items, staffOf, currentUser }) {
   const h = React.createElement;
   const me = canonUser(currentUser || "");
@@ -9551,24 +9551,20 @@ function BlindBox({ items, staffOf, currentUser }) {
   const [list, save] = useCloudList("blindbox");
   const [cfgList, saveCfg] = useCloudList("blindbox_cfg");
   const cfg = { ...BB_DEFAULT, ...((cfgList && cfgList[0]) || {}) };
-  const prizes = (cfg.prizes || []).filter(p => Number(p.amt) > 0 && Number(p.w) > 0);
+  const bbMin = Math.max(1, Math.round(Number(cfg.min) || 10)), bbMax = Math.max(bbMin, Math.round(Number(cfg.max) || 50));
   const draws = list || [];
   const [phase, setPhase] = React.useState(null); // null | "shake" | {amt}
   const [showSet, setShowSet] = React.useState(false);
   const notify = (to, title, task) => { if (!to || sameUser(to, currentUser)) return; try { window.__crmAddNotice && window.__crmAddNotice({ id: uid(), kind: "ref", to: canonUser(to), from: currentUser, title, task, at: Date.now() }); } catch (e) {} };
   const used = new Set(draws.map(d => d.closingId));
-  const myBoxes = items.filter(x => x.date && x.date >= (cfg.start || "") && x.cat !== "cancel" && String(x.client || "").trim() && sameUser(staffOf(x), currentUser) && !used.has(x.id))
+  const myBoxes = items.filter(x => x.date && x.date >= (cfg.start || "") && x.done && x.cat !== "cancel" && String(x.client || "").trim() && sameUser(staffOf(x), currentUser) && !used.has(x.id))
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const pick = () => {
-    const none = Math.max(0, Number(cfg.none) || 0);
-    const W = none + prizes.reduce((t, p) => t + Number(p.w), 0);
-    if (W <= 0) return 0;
-    let r = Math.random() * W;
-    for (const p of prizes) { r -= Number(p.w); if (r < 0) return Number(p.amt); }
-    return 0;
-  };
-  const open = () => {
-    const c = myBoxes[0]; if (!c || phase) return;
+  const pick = () => bbMin + Math.floor(Math.random() * (bbMax - bbMin + 1));
+  const [want, setWant] = React.useState(null);
+  React.useEffect(() => { const f = e => setWant(e.detail); window.addEventListener("crm-bb-open", f); return () => window.removeEventListener("crm-bb-open", f); }, []);
+  React.useEffect(() => { if (!want || phase || list === null) return; const c = myBoxes.find(x => x.id === want); if (c) { setWant(null); open(c); } }, [want, myBoxes.length, phase, list]);
+  const open = (target) => {
+    const c = (target && target.id ? target : null) || myBoxes[0]; if (!c || phase) return;
     setPhase("shake");
     setTimeout(() => {
       const amt = pick();
@@ -9587,8 +9583,6 @@ function BlindBox({ items, staffOf, currentUser }) {
   const myMonth = mine.filter(d => d.status === "approved" && String(d.date).startsWith(ym)).reduce((t, d) => t + Number(d.amt || 0), 0);
   const myPending = mine.filter(d => d.status === "pending");
   const pending = draws.filter(d => d.status === "pending");
-  const W = (Number(cfg.none) || 0) + prizes.reduce((t, p) => t + Number(p.w), 0);
-  const pct = w => W ? Math.round(Number(w) / W * 100) + "%" : "0%";
   const setCfg = patch => saveCfg([{ ...cfg, ...patch }]);
   const pill = (bg, fg) => ({ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: 999, background: bg, color: fg, fontSize: 12, fontWeight: 800 });
   const btn = { border: "none", borderRadius: 8, padding: "5px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer" };
@@ -9596,10 +9590,10 @@ function BlindBox({ items, staffOf, currentUser }) {
   return h("div", { style: { background: "linear-gradient(135deg,#fdf4ff,#eef2ff 55%,#ecfeff)", border: "1.5px solid #e9d5ff", borderRadius: 18, padding: "16px 18px", marginBottom: 14 } },
     h("style", null, "@keyframes bbShake{0%,100%{transform:rotate(0) scale(1)}15%{transform:rotate(-12deg) scale(1.05)}30%{transform:rotate(12deg) scale(1.1)}45%{transform:rotate(-10deg) scale(1.1)}60%{transform:rotate(10deg) scale(1.15)}80%{transform:rotate(-6deg) scale(1.2)}}@keyframes bbPop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}@keyframes bbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}"),
     h("div", { style: { display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" } },
-      h("button", { onClick: open, disabled: !myBoxes.length || !!phase, title: myBoxes.length ? "点我开盲盒" : "add closing 就有盲盒", style: { border: "none", background: "none", padding: 0, fontSize: 58, lineHeight: 1, cursor: myBoxes.length ? "pointer" : "default", filter: myBoxes.length ? "none" : "grayscale(1) opacity(.45)", animation: phase === "shake" ? "bbShake 1.3s ease-in-out" : myBoxes.length ? "bbFloat 2s ease-in-out infinite" : "none" } }, "🎁"),
+      h("button", { onClick: open, disabled: !myBoxes.length || !!phase, title: myBoxes.length ? "点我开盲盒" : "Closing 按 Done 就有盲盒", style: { border: "none", background: "none", padding: 0, fontSize: 58, lineHeight: 1, cursor: myBoxes.length ? "pointer" : "default", filter: myBoxes.length ? "none" : "grayscale(1) opacity(.45)", animation: phase === "shake" ? "bbShake 1.3s ease-in-out" : myBoxes.length ? "bbFloat 2s ease-in-out infinite" : "none" } }, "🎁"),
       h("div", { style: { flex: 1, minWidth: 220 } },
         h("div", { style: { fontSize: 18, fontWeight: 900, color: "#6b21a8" } }, "CLOSING 盲盒"),
-        h("div", { style: { fontSize: 13, color: "#475569", marginTop: 3, lineHeight: 1.6 } }, "每 add 一笔 closing（Cancel 不算）就得 1 个盲盒 → 开到现金 → Lucas 批准后才算"),
+        h("div", { style: { fontSize: 13, color: "#475569", marginTop: 3, lineHeight: 1.6 } }, "每一笔 closing 按 Done（Cancel 不算）就自动跳出 1 个盲盒 → 每个都中 RM " + bbMin + "–" + bbMax + " → Lucas 批准后才算"),
         h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 } },
           h("span", { style: pill(myBoxes.length ? "#7c3aed" : "#e2e8f0", myBoxes.length ? "#fff" : "#64748b") }, "🎁 我有 " + myBoxes.length + " 个盲盒"),
           h("span", { style: pill("#dcfce7", "#15803d") }, "本月已批准 RM " + myMonth),
@@ -9613,21 +9607,12 @@ function BlindBox({ items, staffOf, currentUser }) {
         h("div", { style: { fontSize: 13, color: "#64748b" } }, phase.amt ? (boss ? "已经算进去了" : "等 Lucas 批准后才算哦") : "下一笔 closing 再来！"),
         h("button", { onClick: () => setPhase(null), style: { ...btn, marginTop: 16, padding: "9px 26px", fontSize: 14, background: "linear-gradient(135deg,#a855f7,#6366f1)", color: "#fff" } }, "好"))),
     boss && showSet && h("div", { style: { marginTop: 14, background: "#fff", borderRadius: 14, padding: "12px 14px", border: "1px solid #e9d5ff" } },
-      h("div", { style: { fontSize: 13, fontWeight: 900, color: "#6b21a8", marginBottom: 8 } }, "⚙ 奖品设定（数字越大越容易中）"),
-      h("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
-        prizes.length === 0 && h("div", { style: { fontSize: 12, color: "#94a3b8" } }, "还没有奖品"),
-        (cfg.prizes || []).map((p, i) => h("div", { key: i, style: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700 } },
-          "RM", h("input", { type: "number", value: p.amt, onChange: e => setCfg({ prizes: cfg.prizes.map((x, j) => j === i ? { ...x, amt: e.target.value } : x) }), style: { width: 70, ...S.bankerInput } }),
-          "机会", h("input", { type: "number", value: p.w, onChange: e => setCfg({ prizes: cfg.prizes.map((x, j) => j === i ? { ...x, w: e.target.value } : x) }), style: { width: 60, ...S.bankerInput } }),
-          h("span", { style: { color: "#7c3aed", minWidth: 40 } }, pct(p.w)),
-          h("button", { onClick: () => setCfg({ prizes: cfg.prizes.filter((x, j) => j !== i) }), style: { ...btn, background: "#fee2e2", color: "#b91c1c" } }, "✕"))),
-        h("div", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700 } },
-          "谢谢参与 机会", h("input", { type: "number", value: cfg.none, onChange: e => setCfg({ none: e.target.value }), style: { width: 60, ...S.bankerInput } }),
-          h("span", { style: { color: "#64748b" } }, pct(cfg.none))),
-        h("div", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, flexWrap: "wrap" } },
-          h("button", { onClick: () => setCfg({ prizes: [...(cfg.prizes || []), { amt: 20, w: 10 }] }), style: { ...btn, background: "#f3e8ff", color: "#7c3aed" } }, "＋ 加奖品"),
-          h("span", { style: { marginLeft: 12 } }, "从这天之后的 closing 才有盲盒："),
-          h("input", { type: "date", value: cfg.start || "", onChange: e => setCfg({ start: e.target.value }), style: { ...S.bankerInput, width: "auto" } })))),
+      h("div", { style: { fontSize: 13, fontWeight: 900, color: "#6b21a8", marginBottom: 8 } }, "⚙ 奖品设定（每个盲盒都中，金额在最少～最多之间随机）"),
+      h("div", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, flexWrap: "wrap" } },
+        "最少 RM", h("input", { type: "number", value: cfg.min, onChange: e => setCfg({ min: e.target.value }), style: { width: 70, ...S.bankerInput } }),
+        "最多 RM", h("input", { type: "number", value: cfg.max, onChange: e => setCfg({ max: e.target.value }), style: { width: 70, ...S.bankerInput } }),
+        h("span", { style: { marginLeft: 12 } }, "从这天之后的 closing 才有盲盒："),
+        h("input", { type: "date", value: cfg.start || "", onChange: e => setCfg({ start: e.target.value }), style: { ...S.bankerInput, width: "auto" } }))),
     boss && pending.length > 0 && h("div", { style: { marginTop: 14, background: "#fff", borderRadius: 14, padding: "12px 14px", border: "1px solid #fde68a" } },
       h("div", { style: { fontSize: 13, fontWeight: 900, color: "#b45309", marginBottom: 8 } }, "⏳ 等你批准（" + pending.length + "）"),
       pending.map(d => h("div", { key: d.id, style: { display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "1px solid #f1f5f9", flexWrap: "wrap" } },
@@ -9769,7 +9754,7 @@ function SubmissionPage({ currentUser }) {
             h("td", { style: { ...S.td, minWidth: 130 } }, h("select", { disabled: !ed, title: lockT, style: ag ? pillSel(agentHue(ag)) : { ...S.bankerInput, minWidth: 100 }, value: ag || "", onChange: e => pickAgent(x, e.target.value) }, h("option", { value: "" }, "—"), (ag && !CLOSING_AGENTS.includes(String(ag).toLowerCase()) ? [String(ag).toLowerCase()] : []).concat(CLOSING_AGENTS).map(p => h("option", { key: p, value: p }, p.toUpperCase())), ed && h("option", { value: "__add__", style: { color: "#4f46e5", fontWeight: 800 } }, "＋ 新增 Agent…"))),
             h("td", { style: { ...S.td, minWidth: 180, maxWidth: 300, width: 240, verticalAlign: "top" } }, h(AutoTextarea, { readOnly: !ed, value: x.remark, placeholder: ed ? "Remark" : "", onCommit: v => upd(x.id, "remark", v) })),
             h("td", { style: S.td }, h("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, sf ? czAvatar(sf, 22) : null, h("select", { disabled: !ed, title: lockT, style: sf ? pillSel(czHue(sf)) : S.bankerInput, value: sf || "", onChange: e => upd(x.id, "staff", e.target.value) }, h("option", { value: "" }, "—"), MISSION_PEOPLE.map(p => h("option", { key: p, value: p }, p.toUpperCase()))))),
-            h("td", { style: S.td }, h("button", { disabled: !ed, onClick: () => ed && save(items.map(y => y.id === x.id ? { ...y, staff: staffOf(y), agent: agentOf(y), done: !y.done, doneDate: !y.done ? (y.doneDate || today()) : "" } : y)), title: x.done ? "DONE（按一下取消）" : "按一下 = Done", style: { border: "none", borderRadius: 999, padding: "5px 14px", fontWeight: 900, fontSize: 12, cursor: ed ? "pointer" : "default", whiteSpace: "nowrap", background: x.done ? "#16a34a" : "#f1f5f9", color: x.done ? "#fff" : "#94a3b8" } }, x.done ? "✓ DONE" : "DONE")),
+            h("td", { style: S.td }, h("button", { disabled: !ed, onClick: () => { if (!ed) return; save(items.map(y => y.id === x.id ? { ...y, staff: staffOf(y), agent: agentOf(y), done: !y.done, doneDate: !y.done ? (y.doneDate || today()) : "" } : y)); if (!x.done) setTimeout(() => { try { window.dispatchEvent(new CustomEvent("crm-bb-open", { detail: x.id })); } catch (e) {} }, 250); }, title: x.done ? "DONE（按一下取消）" : "按一下 = Done", style: { border: "none", borderRadius: 999, padding: "5px 14px", fontWeight: 900, fontSize: 12, cursor: ed ? "pointer" : "default", whiteSpace: "nowrap", background: x.done ? "#16a34a" : "#f1f5f9", color: x.done ? "#fff" : "#94a3b8" } }, x.done ? "✓ DONE" : "DONE")),
             h("td", { style: { ...S.td, width: 110, padding: "6px 4px" } }, x.done ? h("input", { type: "date", disabled: !ed, style: { ...S.bankerInput, width: 112, minWidth: 0, padding: "3px 4px", fontSize: 11.5, fontWeight: 800, color: "#15803d" }, value: x.doneDate || "", onChange: e => upd(x.id, "doneDate", e.target.value) }) : h("span", { style: { color: "#cbd5e1" } }, "—")),
             h("td", { style: S.td }, h("button", { style: { ...S.fuDel, ...(ed ? {} : { opacity: .3, cursor: "default", pointerEvents: "none" }) }, title: ed ? "Delete" : "", disabled: !ed, onClick: () => ed && del(x) }, h(Trash2, { size: 15, color: "#cbd5e1" }))));
         })))));
