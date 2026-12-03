@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203155000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203155500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8073,7 +8073,7 @@ const PROP_COLS = [
   { k: "detail", t: "DETAIL", w: 80, c: 1 }, { k: "tenure", t: "FREE/LEASE", w: 100, c: 1 }, { k: "sqf", t: "SQF", w: 70, c: 1 },
   { k: "bank", t: "BANK", w: 190, c: 1 }, { k: "black", t: "BLACKLIST", w: 110, c: 1 }, { k: "done", t: "DONE", w: 70, c: 1 }];
 /* ===== Account → GPS Tracker：TrackerKing Pro（trackerkingpro.com）直接放在 CRM 里面看；对方网站不给放的话 → 按「在新视窗打开」 ===== */
-const GPS_URL = "https://trackerkingpro.com/#/index/home";
+const GPS_URL = "https://www.trackerkingpro.com/#/index/home";
 function GpsTrackerPage() {
   const h = React.createElement, [k, setK] = React.useState(0);
   const btn = (t, fn, c) => h("button", { onClick: fn, style: { border: "1px solid " + c, background: "#fff", color: c, borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, t);
