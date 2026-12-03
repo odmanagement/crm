@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203125500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203150500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1861,10 +1861,6 @@ const NAV = [{
     label: "Return Salary · Alice",
     icon: Wallet
   }, {
-    id: "receipt",
-    label: "Boss Take",
-    icon: Receipt
-  }, {
     id: "creditcard",
     label: "Credit Card",
     icon: Wallet
@@ -1894,6 +1890,10 @@ const NAV = [{
     id: "acc_comm",   /* Commission：House Loan Approved / PL Costing 付清（青色）/ Car Costing 打勾 */
     label: "Commission",
     icon: Wallet
+  }, {
+    id: "receipt",   /* Boss Take：从 OD Management 搬来 Account */
+    label: "Boss Take",
+    icon: Receipt
   }, {
     id: "acc_carrental",   /* Car Rental：名字 / 每月供期 / 平台 / Model / 老板租出去多少 */
     label: "Car Rental",
@@ -8059,7 +8059,8 @@ function PropertyPage({ currentUser }) {
     if (!out.length) { alert("没有读到资料 — 从 Google Sheet 选 A 到 O 那几栏，复制（Ctrl+C）再贴进来"); return; }
     save([...items, ...out]); setPaste(null); alert("加了 " + out.length + " 个"); };
   const ql = q.trim().toLowerCase();
-  const vis = items.filter(x => !ql || PROP_COLS.map(c => x[c.k] || "").join(" ").toLowerCase().includes(ql));
+  const cbOf = x => { const spa = lsNum(x.spa || 0), net = lsNum(x.net || 0); return spa > 0 && net > 0 ? spa - net : (x.p100 ? lsNum(x.p100) : -Infinity); };   /* Cashback = 100%（SPA − NET PRICE） */
+  const vis = items.filter(x => !ql || PROP_COLS.map(c => x[c.k] || "").join(" ").toLowerCase().includes(ql)).map((x, i) => [x, i]).sort((a, b) => (cbOf(b[0]) - cbOf(a[0])) || a[1] - b[1]).map(a => a[0]);   /* Cashback 高 → 低 */
   const th = { background: "#b91c1c", color: "#fff", padding: "9px 8px", fontSize: 11, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1 };
   const td = { padding: "3px 4px", borderBottom: "1px solid #eef0f4", borderRight: "1px solid #f1f5f9", fontSize: 12.5 };
   /* 自动计算：100% = SPA − NET PRICE；90% = SPA × 90% − NET PRICE；% = 100% ÷ SPA */
