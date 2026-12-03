@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261202181000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203110000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2124,9 +2124,9 @@ function CollectionPage({ currentUser, clients }) {
   const addPay = x => { const d = findCost(x.name); if (!d) { alert("找不到「" + U(x.name) + "」的 PL Costing — 没有加去 PAYMENT（打勾还是有效）"); return null; }
     const pay = { date: dmy(x.date), remark: U(x.co) || "COLLECTION", amt: lsFmt(lsNum(x.amount)) };
     const files = (x.photos || []).map(id => ({ id, t: /^data:application\/pdf/.test(String(_photoCache[id] || "")) ? "application/pdf" : "image/jpeg", n: "" }));
-    putDraft(d.id, data => ({ ...data, balance: [...(data.balance || []), { ...pay, files }] }));
-    return { draft: d.id, ...pay }; };
-  const delPay = cp => { if (!cp || !cp.draft) return; putDraft(cp.draft, data => { const bal = data.balance || []; const i = bal.findIndex(r => r && String(r.remark || "").toUpperCase() === cp.remark && lsNum(r.amt) === lsNum(cp.amt) && String(r.date || "") === cp.date);
+    putDraft(d.id, data => ({ ...data, balance: [...(data.balance || []), { ...pay, files, src: "col:" + x.id }] }));   /* src：Collection 删掉 → PAYMENT 跟着删 */
+    return { draft: d.id, ...pay, src: "col:" + x.id }; };
+  const delPay = cp => { if (!cp || !cp.draft) return; putDraft(cp.draft, data => { const bal = data.balance || []; const i = bal.findIndex(r => r && ((cp.src && r.src === cp.src) || (String(r.remark || "").toUpperCase() === cp.remark && lsNum(r.amt) === lsNum(cp.amt) && String(r.date || "") === cp.date)));
     if (i < 0) return null; return { ...data, balance: bal.filter((_, j) => j !== i) }; }); };
   const names = Array.from(new Set([
     ...(clients || []).map(c => U(c && c.name)),
@@ -2139,7 +2139,8 @@ function CollectionPage({ currentUser, clients }) {
   const add = () => { if (ro) return; if (!U(nf.name)) { alert("请填 Name"); return; }
     save([{ id: uid(), at: Date.now(), by: me, name: U(nf.name), date: nf.date || today(), co: U(nf.co), amount: nf.amount ? lsFmt(lsNum(nf.amount)) : "", photos: nf.photos || [] }, ...items]); setNf(blank()); };
   const upd = (id, p) => save(items.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x));
-  const del = id => { if (window.confirm("删除这一笔？")) save(items.filter(x => x.id !== id)); };
+  const del = id => { if (!window.confirm("删除这一笔？")) return; const x = items.find(y => y.id === id); if (x && x.chk) delPay(x.colPay);   /* 删掉 → PL Costing PAYMENT 那一行也拿掉 */
+    save(items.filter(x => x.id !== id)); };
   const toggleChk = x => { if (x.chk) { delPay(x.colPay); upd(x.id, { chk: null, colPay: null }); } else { const cp = addPay(x); upd(x.id, { chk: { by: me, at: Date.now() }, colPay: cp }); } };
   const ql = q.trim().toLowerCase();
   const rows = items.filter(x => !ql || [x.name, x.date, x.co, x.amount, x.by].join(" ").toLowerCase().includes(ql)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
@@ -2212,9 +2213,9 @@ function CreditCardPage({ currentUser }) {
   const ccAddPay = x => { const d = ccFindCost(x.name); if (!d) { alert("找不到「" + String(x.name || "").toUpperCase() + "」的 PL Costing — 没有加去 PAYMENT（打勾还是有效）"); return null; }
     const pay = { date: ccDmy(x.date), remark: CC_RMK(x.co), amt: lsFmt(ccNet(x)) };
     const files = (x.photos || []).map(id => ({ id, t: /^data:application\/pdf/.test(String(_photoCache[id] || "")) ? "application/pdf" : "image/jpeg", n: "" }));
-    ccPutDraft(d.id, data => ({ ...data, balance: [...(data.balance || []), { ...pay, files }] }));
-    return { draft: d.id, ...pay }; };
-  const ccDelPay = cp => { if (!cp || !cp.draft) return; ccPutDraft(cp.draft, data => { const bal = data.balance || []; const i = bal.findIndex(r => r && String(r.remark || "").toUpperCase() === cp.remark && lsNum(r.amt) === lsNum(cp.amt) && String(r.date || "") === cp.date);
+    ccPutDraft(d.id, data => ({ ...data, balance: [...(data.balance || []), { ...pay, files, src: "cc:" + x.id }] }));   /* src：Credit Card 删掉 → PAYMENT 跟着删 */
+    return { draft: d.id, ...pay, src: "cc:" + x.id }; };
+  const ccDelPay = cp => { if (!cp || !cp.draft) return; ccPutDraft(cp.draft, data => { const bal = data.balance || []; const i = bal.findIndex(r => r && ((cp.src && r.src === cp.src) || (String(r.remark || "").toUpperCase() === cp.remark && lsNum(r.amt) === lsNum(cp.amt) && String(r.date || "") === cp.date)));
     if (i < 0) return null; return { ...data, balance: bal.filter((_, j) => j !== i) }; }); };
   const toggleChk = x => { if (x.chk) { ccDelPay(x.ccPay); upd(x.id, { chk: null, ccPay: null }); }
     else { const cp = ccAddPay(x); upd(x.id, { chk: { by: me, at: Date.now() }, ccPay: cp }); } };
@@ -2230,7 +2231,8 @@ function CreditCardPage({ currentUser }) {
     setNf(blank()); try { monetSfx("create"); } catch (e) {}
   };
   const upd = (id, patch) => { if (ro) return; save(items.map(x => x.id === id ? { ...x, ...patch } : x)); };
-  const del = id => { if (ro) return; if (window.confirm("删除这一行？")) save(items.filter(x => x.id !== id)); };
+  const del = id => { if (ro) return; if (!window.confirm("删除这一行？")) return; const x = items.find(y => y.id === id); if (x && x.chk) ccDelPay(x.ccPay);   /* 删掉 → PL Costing PAYMENT 那一行也拿掉 */
+    save(items.filter(x => x.id !== id)); };
   const rows = items.filter(x => !ql || [x.name, x.date, x.amount, x.by].join(" ").toLowerCase().includes(ql))
     .slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
   const total = rows.reduce((t, x) => t + lsNum(x.amount), 0);
@@ -4201,7 +4203,7 @@ function CRM({ onLogout, currentUser }) {
   return /*#__PURE__*/React.createElement("div", {
     className: "app-shell" + (USER_THEMES[canonUser(currentUser)] ? " theme-" + USER_THEMES[canonUser(currentUser)] : ""),
     style: S.shell
-  }, /*#__PURE__*/React.createElement("style", null, CSS), OD_PAY_NOTIFY.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(OdPayWatch, { me: currentUser }) : null, PL_APPROVE_NOTIFY.some(u => sameUser(u, currentUser)) ? React.createElement(PlApproveWatch, { me: currentUser, clients }) : null, currentUser && !READONLY_USERS.includes(canonUser(currentUser)) ? React.createElement(CarApptAutoAdd, { me: currentUser }) : null, currentUser && !READONLY_USERS.includes(canonUser(currentUser)) ? React.createElement(CarFlowAuto, { clients }) : null, SL_REMIND_USERS.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(SalStatusRemind, { me: currentUser }) : null, /* 收回 Salary 提醒：取消了（BsCollectRemind 不用） */ /*#__PURE__*/React.createElement(SideNav, {
+  }, /*#__PURE__*/React.createElement("style", null, CSS), OD_PAY_NOTIFY.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(OdPayWatch, { me: currentUser }) : null, PL_APPROVE_NOTIFY.some(u => sameUser(u, currentUser)) ? React.createElement(PlApproveWatch, { me: currentUser, clients }) : null, currentUser && !READONLY_USERS.includes(canonUser(currentUser)) ? React.createElement(CarApptAutoAdd, { me: currentUser }) : null, currentUser && !READONLY_USERS.includes(canonUser(currentUser)) ? React.createElement(CarFlowAuto, { clients }) : null, currentUser && (canonUser(currentUser) === "chialing" || isMissionBoss(currentUser)) ? React.createElement(PayLinkSync) : null, SL_REMIND_USERS.some(u => sameUser(u, currentUser)) ? /*#__PURE__*/React.createElement(SalStatusRemind, { me: currentUser }) : null, /* 收回 Salary 提醒：取消了（BsCollectRemind 不用） */ /*#__PURE__*/React.createElement(SideNav, {
     page: page,
     setPage: setPage,
     openGroups: openGroups,
@@ -10156,6 +10158,28 @@ function CarFlowAuto({ clients }) {
       if (Math.max(...ds) < t0) ops.push({ name: x.name, flag: "inv", from: ["", "pendsign"], to: "pendinv" }); });   /* 约好的日子过了（隔天）→ Pending Invoice */
     if (ops.length && window.__crmCarFlowApply) window.__crmCarFlowApply(ops);
   } catch (e) { console.error(e); } }, 2000); return () => clearTimeout(t); }, [drafts, extL, appts, nC]);
+  return null;
+}
+/* PL Costing PAYMENT ⇄ Credit Card / Collection：记录删掉或取消打勾（在别的电脑）→ PAYMENT 那一行也拿掉 */
+function PayLinkSync() {
+  const [cc] = useCloudList("od_credit_card"), [col] = useCloudList("od_collection"), [drafts, saveDrafts, dFresh] = useCloudList("form_drafts");
+  React.useEffect(() => { const t = setTimeout(() => { try {
+    if (!Array.isArray(cc) || !Array.isArray(col) || !Array.isArray(drafts) || !dFresh || isReadOnlyUser()) return;
+    const want = new Map();   /* src → pay */
+    cc.forEach(x => { if (x && x.chk && x.ccPay && x.ccPay.draft) want.set("cc:" + x.id, x.ccPay); });
+    col.forEach(x => { if (x && x.chk && x.colPay && x.colPay.draft) want.set("col:" + x.id, x.colPay); });
+    let ch = false;
+    const nx = drafts.map(d => { if (!d || !/COSTING_PART\.html$/i.test(d.file || "") || !d.native || !d.native.data || !Array.isArray(d.native.data.balance)) return d;
+      let bal = d.native.data.balance, mod = false;
+      /* 以前加的（没有 src）→ 对上了就补 src */
+      want.forEach((cp, src) => { if (cp.draft !== d.id || bal.some(r => r && r.src === src)) return;
+        const i = bal.findIndex(r => r && !r.src && String(r.remark || "").toUpperCase() === String(cp.remark || "").toUpperCase() && lsNum(r.amt) === lsNum(cp.amt) && String(r.date || "") === String(cp.date || ""));
+        if (i >= 0) { bal = bal.map((r, j) => j === i ? { ...r, src } : r); mod = true; } });
+      const keep = bal.filter(r => !(r && r.src && /^(cc|col):/.test(r.src) && !want.has(r.src)));
+      if (keep.length !== bal.length) { bal = keep; mod = true; }
+      if (!mod) return d; ch = true; return { ...d, native: { ...d.native, data: { ...d.native.data, balance: bal }, saved: new Date().toISOString() }, at: Date.now() }; });
+    if (ch) { window.__crmSysWrite = true; try { saveDrafts(nx); } finally { window.__crmSysWrite = false; } }
+  } catch (e) { console.error(e); } }, 2500); return () => clearTimeout(t); }, [cc, col, drafts, dFresh]);
   return null;
 }
 function CarApptAutoAdd({ me }) {
