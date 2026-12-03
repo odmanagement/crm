@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en" spellcheck="false">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TBY DESIGN Confirmation Letter</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eceef1;color:#000;font-family:"Segoe UI",Arial,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:18px 16px 10px}
+h1{margin:0;font-size:24px}
+.sub{font-size:12px;color:#666;margin:2px 0 14px}
+.card{background:#fff;border-radius:14px;padding:16px 20px 20px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.card h3{margin:0 0 12px;font-size:15px;padding-bottom:10px;border-bottom:1px solid #eee}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.fld label{display:block;font-size:12px;color:#555;margin-bottom:5px}
+.fld input,.fld select{width:100%;height:36px;border:1px solid #d6d9de;border-radius:6px;background:#f7f8fa;padding:0 10px;font-size:14px;font-family:inherit}
+.fld input:focus,.fld select:focus{outline:none;border-color:#7a8cff;background:#fff}
+.row{display:flex;gap:8px}
+.btn{height:36px;border:1px solid #d6d9de;background:#fff;border-radius:6px;padding:0 12px;font-size:13px;cursor:pointer;white-space:nowrap;font-family:inherit}
+.btn:hover{background:#f2f3f5}
+.btn.dark{background:#111;color:#fff;border-color:#111}
+.btn.dark:hover{background:#333}
+.btn.del{color:#c0392b;padding:0 10px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center}
+.actions label.btn{display:inline-flex;align-items:center}
+.actions input[type=file]{display:none}
+
+
+.fld textarea{width:100%;border:1px solid #d6d9de;border-radius:6px;background:#f7f8fa;padding:8px 10px;font-size:14px;font-family:inherit;resize:vertical}
+.page{width:210mm;height:297mm;margin:16px auto 30px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15);overflow:hidden;position:relative;
+  font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:13px;color:#000}
+.page>*{position:absolute;left:118px}
+.lg{left:132px!important;top:146px;width:66px}
+.lt{left:130px!important;top:205px;font-family:Arial,sans-serif;font-size:6.5px;letter-spacing:1.6px;font-weight:bold}
+.cn{left:258px!important;top:134px;font-size:27px;white-space:nowrap}
+.cn small{font-size:11px}
+.ad{left:258px!important;width:330px;top:174px;text-align:center;line-height:21px;font-size:12.5px}
+.dt{top:298px}
+.tw{top:320px}
+.re{left:126px!important;top:366px;font-weight:bold;text-decoration:underline}
+.bd{top:407px;width:575px}
+.bd .p1{line-height:16.5px;text-align:justify;margin-bottom:22px}
+.bd .p2{line-height:21px;text-align:justify;margin-bottom:16px}
+.bd .p3{line-height:21px}
+.yf{top:640px}
+.sg{left:150px!important;top:648px;width:105px}
+.ch{left:276px!important;top:640px;width:112px}
+.sl{top:749px;width:232px;border-top:1px solid #000}
+.sn{top:755px;line-height:22px}
+.empty{color:#bbb}
+@page{size:A4;margin:0}
+@media print{
+ body{background:#fff}.wrap{display:none}
+ .page{margin:0;box-shadow:none}
+ .empty{color:transparent}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Confirmation Letter 生成器 · TBY DESIGN</h1>
+  <div class="sub">填写员工资料 → 下面信件自动更新 → 保存 PDF</div>
+  <div class="card">
+    <h3>员工资料</h3>
+    <div class="grid">
+      <div class="fld" style="grid-column:span 2">
+        <label>快速载入员工资料</label>
+        <div class="row">
+          <select id="empSel" onchange="loadEmp()"><option value="">— 手动填写 / 选择员工 —</option></select>
+          <button class="btn" onclick="saveEmp()">💾 存这个员工</button>
+          <button class="btn del" onclick="delEmp()" title="删除所选员工">🗑</button>
+        </div>
+      </div>
+      <div class="fld"><label>Letter Date</label><input type="date" id="fDate"></div>
+<div class="fld"><label>Name</label><input id="fName" autocomplete="off"></div>
+<div class="fld"><label>NRIC No.</label><input id="fIC" autocomplete="off"></div>
+<div class="fld"><label>男 / 女</label><select id="fGen"><option value="f">女 (Her)</option><option value="m">男 (His)</option></select></div>
+<div class="fld"><label>Employment Type</label><select id="fType"><option>full time</option><option>part time</option><option>contract</option></select></div>
+<div class="fld"><label>Position</label><input id="fPos" autocomplete="off"></div>
+<div class="fld"><label>Since（入职日期）</label><input type="date" id="fJoin"></div>
+<div class="fld"><label>Basic Salary (RM)</label><input id="fSal" autocomplete="off"></div>
+<div class="fld" style="grid-column:span 3"><label>工作内容（Area of activities）</label><textarea id="fScope" rows="3">mainly responsible for delivering exceptional customer experience throughout the renovation process by managing client communications, coordinating with internal departments, resolving issues promptly, and ensuring projects are completed to clients' satisfaction.</textarea></div>
+
+    </div>
+    <div class="actions">
+      <button class="btn dark" onclick="printPDF()">🖨 打印 / 保存 PDF</button>
+      <button class="btn" onclick="clearForm()">↺ 清空</button>
+      <span style="flex:1"></span>
+      <label class="btn">🖼 换 Logo<input type="file" accept="image/*" data-t="logo"></label>
+    </div>
+  </div>
+</div>
+<div class="page">
+  <img class="lg" id="logo" src="data:image/png;base64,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">
+  <div class="lt">TBY DESIGN</div>
+  <div class="cn">TBY DESIGN SDN BHD<small>(1542932-V)</small></div>
+  <div class="ad">A213, KelanaSquare, JALAN SS7/26, Ss7,<br>47301 Petaling Jaya, Selangor<br>03 2779 2682</div>
+  <div class="dt">Date : <span id="oDate"></span></div>
+  <div class="tw">TO WHOM IT MAY CONCERN</div>
+  <div class="re">RE : CONFIRMATION LETTER</div>
+  <div class="bd"><div class="p1">We TBY Design Sdn Bhd hereby confirm that <span id="oName"></span> (NRIC No. <span id="oIC"></span>) is employed as a <span id="oType"></span> <span id="oPos"></span> Since <span id="oJoin"></span></div>
+  <div class="p2"><span id="oHer"></span> area of activities <span id="oScope"></span></div>
+  <div class="p3"><span id="oHer2"></span> current basic salary is RM<span id="oSal"></span> (Ringgit Malaysia <span id="oSalW"></span>)<br>Should you have any further question, please feel free to contact the undersigned</div></div>
+  <div class="yf">Your faithfully,</div>
+  <img class="sg" id="sig" src="" style="display:none">
+  <img class="ch" id="chop" src="" style="display:none">
+  <div class="sl"></div>
+  <div class="sn">TBY DESIGN SDN BHD<br>TEY BOON YEW<br>DIRECTOR</div>
+</div>
+
+<script>
+const KEY='tby_conf_v1', EMP='tby_conf_employees';
+const $=id=>document.getElementById(id);
+const IMGS=['logo'];   /* 签名 / 印章不放（3rd party 公司自己签名盖章） */
+const defImg={};IMGS.forEach(id=>defImg[id]=$(id).src);
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function todayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function fmtDate(iso){if(!iso)return '';const [y,m,d]=iso.split('-');return d+'/'+m+'/'+y;}
+function fmtMonth(v){if(!v)return '';const [y,m]=v.split('-').map(Number);return MON[m-1]+' '+y;}
+function fmtSal(v){const n=parseFloat(String(v).replace(/[^0-9.]/g,''));if(isNaN(n))return '';
+  return n.toLocaleString('en-US',Number.isInteger(n)?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});}
+function put(id,val,ph){const el=$(id);if(val){el.textContent=val;el.classList.remove('empty');}else{el.textContent=ph;el.classList.add('empty');}}
+
+const ONES=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+const TENS=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+function w99(n){return n<20?ONES[n]:TENS[Math.floor(n/10)]+(n%10?' '+ONES[n%10]:'');}
+function w999(n){const h=Math.floor(n/100),r=n%100;return [h?ONES[h]+' Hundred':'',r?w99(r):''].filter(Boolean).join(' ');}
+function words(v){let n=Math.floor(v),c=Math.round((v-n)*100),p=[];[[1e6,'Million'],[1e3,'Thousand']].forEach(([d,l])=>{const q=Math.floor(n/d);if(q){p.push(w999(q)+' '+l);n%=d;}});if(n)p.push(w999(n));let s=p.join(' ')||'Zero';if(c)s+=' and Cents '+w99(c);return s+' Only';}
+function ordP(n){return n+((n>3&&n<21)?'th':({1:'st',2:'nd',3:'rd'}[n%10]||'th'));}
+function render(){
+  const dv=$('fDate').value;
+  if(dv){const [y,m,d]=dv.split('-');$('oDate').textContent=d+' '+MON[+m-1].toUpperCase()+' '+y;}else $('oDate').textContent='';
+  put('oName',$('fName').value.trim().toUpperCase(),'________________');
+  put('oIC',$('fIC').value.trim(),'______________');
+  $('oType').textContent=$('fType').value;
+  put('oPos',$('fPos').value.trim(),'____________');
+  const jv=$('fJoin').value;
+  if(jv){const [y,m,d]=jv.split('-').map(Number);put('oJoin',String(d).padStart(2,'0')+ordP(d).replace(/^\d+/,'')+' of '+MON[m-1].toUpperCase()+' '+y,'');}else put('oJoin','','____________');
+  const f=$('fGen').value==='f'; $('oHer').textContent=f?'Her':'His'; $('oHer2').textContent=f?'Her':'His';
+  put('oScope',$('fScope').value.trim(),'______________________');
+  const s=parseFloat(String($('fSal').value).replace(/[^0-9.]/g,''));
+  put('oSal',isNaN(s)?'':s.toLocaleString('en-US',Number.isInteger(s)?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2}),'______');
+  put('oSalW',isNaN(s)?'':words(s),'__________________');
+}
+['fDate', 'fName', 'fIC', 'fGen', 'fType', 'fPos', 'fJoin', 'fSal', 'fScope'].forEach(id=>{$(id).addEventListener('input',render);$(id).addEventListener('change',render);});
+
+['fName'].forEach(id=>$(id).addEventListener('blur',()=>{$(id).value=$(id).value.toUpperCase();render();}));
+
+function getEmps(){try{return JSON.parse(localStorage.getItem(EMP)||'{}');}catch(e){return {};}}
+function fillSel(sel){
+  const e=getEmps(),s=$('empSel');
+  s.innerHTML='<option value="">— 手动填写 / 选择员工 —</option>'+Object.keys(e).sort().map(n=>'<option>'+n.replace(/</g,'&lt;')+'</option>').join('');
+  if(sel)s.value=sel;
+}
+function saveEmp(){
+  const n=$('fName').value.trim().toUpperCase();
+  if(!n){alert('请先填 Name');return;}
+  const e=getEmps();e[n]={fIC:$('fIC').value,fGen:$('fGen').value,fType:$('fType').value,fPos:$('fPos').value,fJoin:$('fJoin').value,fSal:$('fSal').value,fScope:$('fScope').value};
+  try{localStorage.setItem(EMP,JSON.stringify(e));}catch(x){}
+  fillSel(n);alert('已存：'+n);
+}
+function loadEmp(){
+  const n=$('empSel').value;if(!n)return;const p=getEmps()[n];if(!p)return;
+  $('fName').value=n;$('fIC').value=p.fIC||'';$('fGen').value=p.fGen||'f';$('fType').value=p.fType||'full time';$('fPos').value=p.fPos||'';$('fJoin').value=p.fJoin||'';$('fSal').value=p.fSal||'';$('fScope').value=p.fScope||'mainly responsible for delivering exceptional customer experience throughout the renovation process by managing client communications, coordinating with internal departments, resolving issues promptly, and ensuring projects are completed to clients\' satisfaction.';
+  render();
+}
+function delEmp(){
+  const n=$('empSel').value;if(!n){alert('先选一个员工');return;}
+  if(!confirm('删除 '+n+'？'))return;
+  const e=getEmps();delete e[n];try{localStorage.setItem(EMP,JSON.stringify(e));}catch(x){}fillSel();
+}
+function clearForm(){
+  $('empSel').value='';$('fName').value='';$('fIC').value='';$('fGen').value='f';$('fType').value='full time';$('fPos').value='';$('fJoin').value='';$('fSal').value='';$('fScope').value='mainly responsible for delivering exceptional customer experience throughout the renovation process by managing client communications, coordinating with internal departments, resolving issues promptly, and ensuring projects are completed to clients\' satisfaction.';$('fDate').value=todayISO();render();
+}
+document.querySelectorAll('.actions input[type=file]').forEach(inp=>{
+  inp.addEventListener('change',()=>{const f=inp.files[0];if(!f)return;const r=new FileReader();
+    r.onload=e=>{$(inp.dataset.t).src=e.target.result;saveImgs();};r.readAsDataURL(f);inp.value='';});
+});
+function saveImgs(){const d={};IMGS.forEach(id=>{if($(id).src!==defImg[id])d[id]=$(id).src;});try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+function loadImgs(){let d=null;try{d=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}if(d)Object.keys(d).forEach(id=>{if($(id))$(id).src=d[id];});}
+function printPDF(){
+  const n=$('fName').value.trim(),old=document.title;
+  document.title='Confirmation Letter - '+(n||'Employee');
+  window.print();setTimeout(()=>document.title=old,500);
+}
+loadImgs();fillSel();$('fDate').value=todayISO();render();
+</script>
+</body>
+</html>
