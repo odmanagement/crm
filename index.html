@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203124000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203124500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2469,7 +2469,7 @@ function ODPaymentPage({ currentUser }) {
               r.manual && h("div", { style: { position: "absolute", top: 6, right: 6, display: "flex", gap: 2 } },
                 !ro && lfCanEdit(r.m.by, me) && !(r.m.photos && r.m.photos.length) && !r.m.paid && h("button", { onClick: () => setMForm({ ...r.m, amount: lsFmt(r.m.amount) }), title: "编辑", style: { ...S.fuDel, padding: 0 } }, h(Edit3, { size: 13, color: "#6366f1" })),
                 !ro && lfCanEdit(r.m.by, me) && !(r.m.photos && r.m.photos.length) && !r.m.paid && h("button", { onClick: () => { if (window.confirm("删除「" + r.m.name + "」这笔？")) saveM(mItems.filter(m => m.id !== r.m.id)); }, title: "删除", style: { ...S.fuDel, padding: 0 } }, h(Trash2, { size: 13, color: "#cbd5e1" }))),
-              h("div", { style: { fontSize: 11.5, fontWeight: 800, marginTop: 4, color: gp >= gt ? "#15803d" : "#b45309" } }, (gp >= gt ? "✅ 全部付了 · " : "未付 RM " + lsFmt(gt - gp) + " · ") + "总 RM " + lsFmt(gt))),
+              null),   /* 名字下面「未付 RM … · 总 RM …」那行拿掉 */
             i === 0 && h("td", { rowSpan: shownRows.length, style: { ...td, verticalAlign: "top", whiteSpace: "nowrap" } }, r.date ? tpDate(dtDMY(r.date)) : "—"),
             h("td", { className: x.paid ? "od-pd" : undefined, style: { ...td, fontWeight: x.client ? 900 : 700, color: x.client ? "#c00" : x.bal ? "#b45309" : undefined, whiteSpace: "pre-wrap", wordBreak: "break-word", overflowWrap: "anywhere", maxWidth: 320, overflow: "visible", textOverflow: "clip" } }, String(x.desc || "").toUpperCase() || "—"),
             h("td", { className: (x.paid ? "od-pd " : "") + "od-acc", style: { ...td, fontFamily: "ui-monospace,monospace", fontSize: 12.5, fontWeight: 800, color: x.client ? "#2c6fbb" : "#1e293b" } }, (lfAccLines(String(x.acc || "").toUpperCase()).length ? lfAccLines(String(x.acc || "").toUpperCase()).map((ln, k) => h("div", { key: k }, lfAcc(ln))) : null) || "—"),
