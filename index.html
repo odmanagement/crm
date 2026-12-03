@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203112000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203113000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9138,7 +9138,7 @@ function SimTable({ currentUser }) {
   const warnN = items.reduce((n, x) => n + ["s1", "s2"].filter(k => !x[k].strike && left(x[k]) != null && left(x[k]) <= SIM_WARN_DAYS).length, 0);
   const B = "1px solid #94a3b8", FONT = "'Comic Sans MS','Comic Neue',cursive,sans-serif";
   const td = { border: B, padding: "3px 6px", fontSize: 13.5, fontFamily: FONT, background: "#fff", whiteSpace: "nowrap" };
-  const th = { border: B, padding: "4px 6px", fontWeight: 900, fontSize: 13, textAlign: "center", fontFamily: FONT };
+  const th = { border: B, padding: "4px 6px", fontWeight: 900, fontSize: 13, textAlign: "center", fontFamily: FONT, background: "#f1f5f9" };
   const inpS = { border: "none", outline: "none", background: "transparent", font: "inherit", color: "inherit", fontWeight: "inherit", textDecoration: "inherit", width: "100%", padding: 0 };
   const cellSt = (x, f) => { const st = (x.sty || {})[f] || {}; return { ...(st.c && SIM_TXT_C[st.c] ? { color: SIM_TXT_C[st.c] } : {}), ...(st.b ? { fontWeight: 900 } : {}), ...(st.s ? { textDecoration: "line-through" } : {}), ...(st.bg && SIM_BG_C[st.bg] ? { background: SIM_BG_C[st.bg] } : {}) }; };
   const paintEv = (x, f) => ({ onContextMenu: e => { e.preventDefault(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); },
@@ -9167,9 +9167,9 @@ function SimTable({ currentUser }) {
       warnN > 0 && h("span", { style: { background: "#fecaca", color: "#b91c1c", borderRadius: 999, padding: "6px 14px", fontWeight: 900, fontSize: 13 } }, "⚠ " + warnN + " 支快到期"),
       h("button", { onClick: e => { e.stopPropagation(); setPaint(v => !v); setPop(null); }, title: "打开后点任何格子就可以换颜色 / 粗体 / 划线", style: { border: paint ? "2px solid #7c3aed" : "1px solid #e2e8f0", background: paint ? "#f3e8ff" : "#fff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, paint ? "🎨 颜色模式（开）" : "🎨 颜色"),
       h("button", { style: S.addBtn, onClick: add }, h(Plus, { size: 16 }), " 加一行")),
-    h("div", { style: { overflowX: "auto", background: "#fff", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.08)" } },
+    h("div", { className: "sim-wrap", style: { overflow: "auto", maxHeight: "calc(100vh - 210px)", minHeight: 260, overscrollBehavior: "contain", background: "#fff", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.08)" } },   /* 表格自己有上下 + 左右滚动条，不会卡在画面外 */
       h("table", { className: "sim-tbl", style: { borderCollapse: "collapse", width: "100%" } },
-        h("thead", null,
+        h("thead", { style: { position: "sticky", top: 0, zIndex: 3 } },
           h("tr", null, h("th", { rowSpan: 2, style: { ...th, width: 74 } }, "移动"), h("th", { rowSpan: 2, style: { ...th, width: 56, lineHeight: 1.15 } }, "Smart", h("br"), "Phone", h("br"), "No"),
             h("th", { colSpan: 6, className: "sim-h1", style: th }, "SIM 1"), h("th", { colSpan: 8, className: "sim-h2", style: th }, "SIM 2")),
           h("tr", null, ["Name", "Tel", "Exp", "Day(s) Left", "Status", "Company", "Name", "Tel", "Exp", "Day(s) Left", "Status", "Company", "Remarks", ""].map((t, i) => h("th", { key: i, style: { ...th, ...(/Day/.test(t) ? { lineHeight: 1.1 } : {}), ...(i === 13 ? { width: 30 } : {}) } }, t)))),
