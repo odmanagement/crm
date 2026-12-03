@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203151500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203153000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7165,6 +7165,10 @@ function BsToSalSync({ currentUser }) {
         const numOf = v => BS_NUM_RE.test(String(v || "").trim()) && lsNum(v) > 0 ? lsFmt(lsNum(v)) : "";
         const alwStr = numOf((bs.cells || {})["1_d"]), commStr = numOf((bs.cells || {})["2_d"]);   /* Bank Statement SALARY 下面的 ALLOWANCE / COMMISSION */
         /* 不再自动加人：要等 Salary Status 按「确认更改」才放进 Salary Listing；这里只帮已经在名单里的人填 SALARY / ALLOWANCE / COMMISSION */
+        /* Bank Statement 的 BANK A/C NO.（银行名字 + 号码）→ Salary Listing 的 ACC NUMBER（空的、或之前自动放的才更新；全部月份） */
+        const acc0 = String(bs.bankAcc || "").trim().replace(/\s+/g, " "), accStr = !acc0 ? "" : /^[\d\s\-]+$/.test(acc0) ? "CIMB " + acc0 : acc0.toUpperCase();   /* 只写号码 → 前面加 CIMB；有写银行名字 → 照抄 */
+        if (accStr) list.forEach((x0, i) => { if (!x0 || !(x0.bsId === p.id || slNameKey(x0.name) === k)) return; const c0 = String(x0.acc || "").trim();
+          if (c0 === accStr || (c0 && c0 !== (x0.bsAcc || ""))) return; list[i] = { ...x0, acc: accStr, bsAcc: accStr }; ch = true; });
         list.forEach((x0, i) => { if (!x0 || String(x0.ym || "") < ym || !(x0.bsId === p.id || slNameKey(x0.name) === k)) return; const x = x0, cur = String(x.salary || ""), upd = { ...x };
           if (!x.bsId) upd.bsId = p.id;
           if (!String(x.company || "").trim() && bs.company) upd.company = String(bs.company).toUpperCase();
