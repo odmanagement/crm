@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203153000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261203154500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7760,6 +7760,23 @@ function AccSalaryPage({ currentUser }) {
     if (!window.confirm("把 " + ymLabel(pv) + " 的 " + src.length + " 个人复制到 " + ymLabel(ym) + "？（数目也一起复制，之后可以改）")) return;
     save([...items, ...src.map(x => ({ ...x, id: uid(), ym, by: currentUser, at: Date.now(), updBy: null, updAt: null }))]); };
   const del = x => { if (window.confirm("删除 " + (x.name || "(空)") + "？")) save(items.filter(y => y.id !== x.id)); };
+  /* 📤 一次上传很多照片 / PDF：file name 里面有 Bank Acc 号码 → 自动放进那个人的 RECEIPT（这个月份） */
+  const bulkRef = React.useRef(null), [bulkBusy, setBulkBusy] = React.useState(false);
+  const accDig = v => String(v || "").replace(/\D/g, "");
+  const bulkUp = async files => {
+    const fs = Array.from(files || []).filter(f => f && f.type && (f.type.startsWith("image/") || f.type === "application/pdf")); if (!fs.length) return;
+    const meU = canonUser(currentUser || ""), pool = allRows.filter(x => accDig(x.acc).length >= 6);
+    const findRow = name => { const d = accDig(String(name || "").replace(/\.[^.]+$/, "")); if (d.length < 6) return null;
+      return pool.find(x => accDig(x.acc) === d) || pool.find(x => d.includes(accDig(x.acc))) || pool.find(x => accDig(x.acc).includes(d)) || null; };
+    setBulkBusy(true); const add2 = {}, miss = [], ok = [];
+    for (const f of fs) { const r = findRow(f.name); if (!r) { miss.push(f.name); continue; }
+      try { if (f.type === "application/pdf" && f.size > 8 * 1024 * 1024) { miss.push(f.name + "（PDF 太大，最多 8MB）"); continue; }
+        const data = f.type === "application/pdf" ? await lfReadFile(f) : await compressImage(f); const id = uid() + "~" + meU; _photoCache[id] = data; await DB.set("mphoto_" + id, data);
+        (add2[r.id] = add2[r.id] || []).push(id); ok.push(f.name + " → " + (r.name || "?")); } catch (e) { miss.push(f.name + "（上传失败）"); } }
+    const cur = Array.isArray(_clMem["acc_salary"]) ? _clMem["acc_salary"] : items;
+    if (Object.keys(add2).length) save(cur.map(x => add2[x.id] ? { ...x, receipt: [...(x.receipt || []), ...add2[x.id]], updBy: currentUser, updAt: Date.now() } : x));
+    setBulkBusy(false);
+    window.alert("✅ 放好了 " + ok.length + " 个" + (ok.length ? "：\n" + ok.join("\n") : "") + (miss.length ? "\n\n❌ 找不到对应的 Bank Acc（" + miss.length + " 个）：\n" + miss.join("\n") : "")); };
   const N = v => lsNum(v || 0);
   const total = x => x.noTotal ? 0 : N(x.net) + N(x.comm2);   /* TOTAL = NET + 后面的 COMM（Excel 里 TOTAL 空白的那几行不算） */
   const sum = k => rows.reduce((t, x) => t + (k === "total" ? total(x) : N(x[k])), 0);
@@ -7816,6 +7833,9 @@ function AccSalaryPage({ currentUser }) {
       canEdit && h("button", { onClick: e => { e.stopPropagation(); setPaint(v => !v); setPop(null); }, title: "打开后点格子 = 换字颜色 / Highlight（也可以直接右键点格子）", style: { border: paint ? "2px solid #7c3aed" : "1px solid #e2e8f0", background: paint ? "#f3e8ff" : "#fff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, paint ? "🎨 颜色模式（开）" : "🎨 颜色"),
       endedRows.length > 0 && h("span", { title: "Bank Statement 已经 END / Salary Status STOP SALARY：" + endedRows.map(x => x.name + (isStopped(x) ? "（STOP）" : "（END）")).join("、") + "（取消就会回来）", style: { border: "1px solid #c4b5fd", background: "#f5f3ff", color: "#6d28d9", borderRadius: 999, padding: "7px 12px", fontWeight: 900, fontSize: 12.5, cursor: "help" } }, "🟣 已 END / ⛔ STOP 不显示 " + endedRows.length + " 人"),
       canEdit && hid.length > 0 && h("button", { onClick: () => saveHid([]), title: "隐藏了：" + hid.map(k => ACC_COLT[k] || k).join("、"), style: { border: "1px solid #94a3b8", background: "#f8fafc", color: "#334155", borderRadius: 999, padding: "7px 14px", cursor: "pointer", fontWeight: 900, fontSize: 13 } }, "👁 显示隐藏的 " + hid.length + " 栏"),
+      canEdit && h("button", { onClick: () => !bulkBusy && bulkRef.current && bulkRef.current.click(), title: "一次选很多照片 / PDF — file name 要有 Bank Acc 号码，会自动放进那个人的 RECEIPT（" + ymLabel(ym) + "）",
+        style: { border: "1px solid #99f6e4", background: "#f0fdfa", color: "#0f766e", borderRadius: 999, padding: "7px 14px", cursor: bulkBusy ? "wait" : "pointer", fontWeight: 900, fontSize: 13 } }, bulkBusy ? "⏳ 上传中…" : "📤 上传 Receipt（按 Bank Acc）",
+        h("input", { ref: bulkRef, type: "file", accept: "image/*,application/pdf", multiple: true, style: { display: "none" }, onClick: e => e.stopPropagation(), onChange: e => { bulkUp(e.target.files); e.target.value = ""; } })),
       canEdit && h("button", { onClick: copyPrev, style: { border: "1px solid #c4b5fd", background: "#f5f3ff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", cursor: "pointer", fontWeight: 900, fontSize: 13 } }, "⧉ 复制上个月名单"),
       canEdit && h("button", { style: S.addBtn, onClick: add }, h(Plus, { size: 16 }), " 加一个人")),
     h("div", { style: { overflowX: "auto", background: "#fff", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.08)" } },
