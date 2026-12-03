@@ -7814,6 +7814,7 @@ function AccSalaryPage({ currentUser }) {
       let hc = 0; for (let j = col; j < col + sp; j++) if (hid.includes(ACC_COLK[j])) hc++;
       if (sp === 1) c.style.display = hc ? "none" : ""; else { const v = sp - hc; c.style.display = v > 0 ? "" : "none"; if (v > 0) c.colSpan = v; }
       col += sp; }); }); });
+  useSheetSize("sheet_size_acc_salary", tblRef, currentUser);   /* 拉格子间距：只有 Chialing */
   const cs = (x, f) => { const t = (x.sty || {})[f]; if (!t) return {}; return { ...(t.c ? { color: t.c } : {}), ...(t.bg ? { background: t.bg } : {}), ...(t.b ? { fontWeight: 900 } : {}), ...(t.s ? { textDecoration: "line-through" } : {}) }; };
   const pe = (x, f) => !canEdit ? {} : { onContextMenu: e => { e.preventDefault(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); },
     onClickCapture: paint ? e => { e.preventDefault(); e.stopPropagation(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); } : undefined };
@@ -7863,7 +7864,7 @@ function AccSalaryPage({ currentUser }) {
             style: { ...th, position: "relative", ...(i === 0 ? { width: 34 } : {}) } }, t, before.length > 0 && arrow(before, "left"), after.length > 0 && arrow(after, "right")); }))),
         h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 30, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, "载入中…")) :
           rows.length === 0 ? h("tr", null, h("td", { colSpan: 30, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, ymLabel(ym) + " 还没有资料 — 按「加一个人」或「复制上个月名单」")) :
-          rows.map((x, i) => h("tr", { key: x.id, style: x.color ? { color: x.color } : x.blue ? { color: "#1d4ed8" } : undefined },
+          rows.map((x, i) => h("tr", { key: x.id, "data-rk": x.id, style: x.color ? { color: x.color } : x.blue ? { color: "#1d4ed8" } : undefined },
             (() => { const canChk = SAL_CHECK_USERS.some(u => sameUser(u, currentUser)) || isMissionBoss(currentUser);
               return h("td", { title: x.slChk ? "✓ 已 check（" + String(x.slChkBy || "").toUpperCase() + "）· NET 会自动跳去 Bank Statement / Rencai" + (canChk ? " · 再按一下取消" : "") : canChk ? "按一下打勾 = check 好了，NET 自动跳去 Bank Statement / Rencai" : "等 Chialing check 打勾",
                 onClick: canChk ? () => { if (x.slChk && !window.confirm("取消打勾？（已经跳过去 Bank Statement / Rencai 的不会自动删）")) return; saveRaw(items.map(y => y.id === x.id ? { ...y, slChk: !x.slChk, slChkBy: !x.slChk ? canonUser(currentUser) : null, slChkAt: !x.slChk ? Date.now() : null } : y)); } : undefined,
@@ -9216,9 +9217,66 @@ function SimExpiryWatcher({ currentUser }) {
   }, [on, list, tick]);
   return null;
 }
+/* ---------- 像 Google Sheet 拉格子间距：拉标题右边的线 = 改栏宽；拉第一格（号码那格）下面的线 = 改行高；点两下那条线 = 还原
+   只有 Chialing 可以拉；拉好存云端，大家看到的都一样（Phone / Salary Listing 用） ---------- */
+const SHEET_SIZE_USERS = ["chialing"];
+function useSheetSize(key, tblRef, currentUser) {
+  const [cfgL, saveCfg] = useCloudList(key);
+  const can = SHEET_SIZE_USERS.some(u => sameUser(u, currentUser));
+  const cfg = (Array.isArray(cfgL) && cfgL.find(x => x && x.id === "size")) || {};
+  const cols = cfg.c || {}, rows = cfg.r || {};
+  const live = React.useRef(null), blockR = React.useRef(0);   /* 拉完那一下的 click 不要算（不然会打勾 / 打开东西） */
+  const grid = tb => { const occ = [], out = [];
+    [...tb.rows].forEach((tr, ri) => { occ[ri] = occ[ri] || []; let col = 0;
+      [...tr.cells].forEach(c => { while (occ[ri][col]) col++; const cs = parseInt(c.dataset.cs || c.colSpan) || 1, rs = c.rowSpan || 1;
+        for (let a = 0; a < rs; a++) { occ[ri + a] = occ[ri + a] || []; for (let b = 0; b < cs; b++) occ[ri + a][col + b] = 1; }
+        out.push([c, col, cs]); col += cs; }); });
+    return out; };
+  const KS = ["width", "minWidth", "maxWidth", "overflow", "textOverflow"];
+  const apply = (C, R) => { const tb = tblRef.current; if (!tb) return;
+    grid(tb).forEach(([c, col, cs]) => { const w = cs === 1 ? C[col] : null;
+      if (w) { if (c.dataset.sw === undefined) c.dataset.sw = JSON.stringify(KS.map(k => c.style[k] || ""));
+        Object.assign(c.style, { width: w + "px", minWidth: w + "px", maxWidth: w + "px", overflow: "hidden", textOverflow: "ellipsis" }); }
+      else if (c.dataset.sw !== undefined) { try { const o = JSON.parse(c.dataset.sw); KS.forEach((k, i) => { c.style[k] = o[i] || ""; }); } catch (e) {} delete c.dataset.sw; } });
+    tb.querySelectorAll("tbody tr[data-rk]").forEach(tr => { const hh = R[tr.dataset.rk]; tr.style.height = hh ? hh + "px" : ""; }); };
+  React.useLayoutEffect(() => { const L = live.current; apply(L ? L.c : cols, L ? L.r : rows); });
+  React.useEffect(() => { const tb = tblRef.current; if (!tb || !can) return;
+    if (!document.getElementById("ss-css")) { const st = document.createElement("style"); st.id = "ss-css"; st.textContent = ".ss-col,.ss-col *{cursor:col-resize!important}.ss-row,.ss-row *{cursor:row-resize!important}.ss-drag,.ss-drag *{user-select:none!important}"; document.head.appendChild(st); }
+    let drag = null;
+    const hit = e => { const t = e.target; if (!t || !t.closest) return null;
+      if (t.closest("thead")) { for (const [c, col, cs] of grid(tb)) { if (cs !== 1 || c.tagName !== "TH" || c.style.display === "none") continue; const r = c.getBoundingClientRect();
+          if (e.clientY >= r.top && e.clientY <= r.bottom && Math.abs(e.clientX - r.right) <= 5) return { t: "c", col, c }; } return null; }
+      const tr = t.closest("tbody tr[data-rk]"); if (!tr || !tr.cells[0]) return null; const r = tr.getBoundingClientRect(), f = tr.cells[0].getBoundingClientRect();
+      if (e.clientX > f.right) return null;
+      if (Math.abs(e.clientY - r.bottom) <= 4) return { t: "r", tr };
+      const pv = tr.previousElementSibling; if (pv && pv.dataset && pv.dataset.rk && Math.abs(e.clientY - r.top) <= 4) return { t: "r", tr: pv };
+      return null; };
+    const cur = x => { tb.classList.toggle("ss-col", !!x && x.t === "c"); tb.classList.toggle("ss-row", !!x && x.t === "r"); };
+    const save = L => saveCfg([...(Array.isArray(cfgL) ? cfgL : []).filter(x => x && x.id !== "size"), { id: "size", c: L.c, r: L.r, by: canonUser(currentUser || ""), at: Date.now() }]);
+    const onMove = e => { if (!drag) { cur(hit(e)); return; } const L = live.current;
+      if (drag.t === "c") L.c = { ...L.c, [drag.col]: Math.max(24, Math.round(drag.w + e.clientX - drag.x)) };
+      else L.r = { ...L.r, [drag.rk]: Math.max(18, Math.round(drag.h + e.clientY - drag.y)) };
+      apply(L.c, L.r); };
+    const onUp = () => { if (!drag) return; drag = null; document.body.classList.remove("ss-drag"); const L = live.current; live.current = null; save(L);
+      blockR.current = Date.now() + 400; window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); cur(null); };
+    const onDown = e => { if (e.button !== 0) return; const x = hit(e); if (!x) return; e.preventDefault(); e.stopPropagation();
+      live.current = { c: { ...cols }, r: { ...rows } };
+      drag = x.t === "c" ? { t: "c", col: x.col, x: e.clientX, w: x.c.getBoundingClientRect().width } : { t: "r", rk: x.tr.dataset.rk, y: e.clientY, h: x.tr.getBoundingClientRect().height };
+      document.body.classList.add("ss-drag"); window.addEventListener("mousemove", onMove); window.addEventListener("mouseup", onUp); };
+    const onClick = e => { if (blockR.current && Date.now() < blockR.current) { blockR.current = 0; e.preventDefault(); e.stopPropagation(); } };
+    const onDbl = e => { const x = hit(e); if (!x) return; e.preventDefault(); e.stopPropagation();
+      const C = { ...cols }, R = { ...rows }; if (x.t === "c") delete C[x.col]; else delete R[x.tr.dataset.rk]; save({ c: C, r: R }); };
+    const onLeave = () => { if (!drag) cur(null); };
+    tb.addEventListener("mousemove", onMove); tb.addEventListener("mousedown", onDown, true); tb.addEventListener("click", onClick, true); tb.addEventListener("dblclick", onDbl, true); tb.addEventListener("mouseleave", onLeave);
+    return () => { tb.removeEventListener("mousemove", onMove); tb.removeEventListener("mousedown", onDown, true); tb.removeEventListener("click", onClick, true); tb.removeEventListener("dblclick", onDbl, true); tb.removeEventListener("mouseleave", onLeave);
+      window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); cur(null); }; }, [can, cfgL]);
+  return can;
+}
 function SimTable({ currentUser }) {
   const h = React.createElement;
   const [list, save, simFresh] = useCloudList("phone_sims");
+  const simTbl = React.useRef(null);
+  useSheetSize("sheet_size_phone_sim", simTbl, currentUser);
   const [q, setQ] = React.useState("");
   const [paint, setPaint] = React.useState(false);
   const [pop, setPop] = React.useState(null);   /* { id, f, x, y } 颜色小视窗 */
@@ -9276,13 +9334,13 @@ function SimTable({ currentUser }) {
       h("button", { onClick: e => { e.stopPropagation(); setPaint(v => !v); setPop(null); }, title: "打开后点任何格子就可以换颜色 / 粗体 / 划线", style: { border: paint ? "2px solid #7c3aed" : "1px solid #e2e8f0", background: paint ? "#f3e8ff" : "#fff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, paint ? "🎨 颜色模式（开）" : "🎨 颜色"),
       h("button", { style: S.addBtn, onClick: add }, h(Plus, { size: 16 }), " 加一行")),
     h("div", { className: "sim-wrap", style: { overflow: "auto", maxHeight: "calc(100vh - 210px)", minHeight: 260, overscrollBehavior: "contain", background: "#fff", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.08)" } },   /* 表格自己有上下 + 左右滚动条，不会卡在画面外 */
-      h("table", { className: "sim-tbl", style: { borderCollapse: "collapse", width: "100%" } },
+      h("table", { ref: simTbl, className: "sim-tbl", style: { borderCollapse: "collapse", width: "100%" } },
         h("thead", { style: { position: "sticky", top: 0, zIndex: 3 } },
           h("tr", null, h("th", { rowSpan: 2, style: { ...th, width: 74 } }, "移动"), h("th", { rowSpan: 2, style: { ...th, width: 56, lineHeight: 1.15 } }, "Smart", h("br"), "Phone", h("br"), "No"),
             h("th", { colSpan: 6, className: "sim-h1", style: th }, "SIM 1"), h("th", { colSpan: 8, className: "sim-h2", style: th }, "SIM 2")),
           h("tr", null, ["Name", "Tel", "Exp", "Day(s) Left", "Status", "Company", "Name", "Tel", "Exp", "Day(s) Left", "Status", "Company", "Remarks", ""].map((t, i) => h("th", { key: i, style: { ...th, ...(/Day/.test(t) ? { lineHeight: 1.1 } : {}), ...(i === 13 ? { width: 30 } : {}) } }, t)))),
         h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 30, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, "载入中…")) :
-          shown.map(x => h("tr", { key: x.id, className: x.rowBg ? "sim-rowbg" : undefined,
+          shown.map(x => h("tr", { key: x.id, "data-rk": x.id, className: x.rowBg ? "sim-rowbg" : undefined,
             onDragOver: drag ? e => e.preventDefault() : undefined, onDrop: drag ? e => { e.preventDefault(); if (drag !== x.id) moveTo(drag, items.findIndex(y => y.id === x.id)); setDrag(null); } : undefined,
             style: drag === x.id ? { opacity: .4 } : drag ? { outline: "1px dashed #a78bfa" } : undefined },
             h("td", { style: { ...td, textAlign: "center", padding: "2px 4px", whiteSpace: "nowrap" } },   /* 上下移动：放最前面 */
@@ -9317,6 +9375,8 @@ function PhonePage({ currentUser }) {
 function PhoneLendPage({ currentUser }) {
   const h = React.createElement;
   const [list, save] = useCloudList("phones");
+  const lendTbl = React.useRef(null);
+  useSheetSize("sheet_size_phone_lend", lendTbl, currentUser);
   const [q, setQ] = React.useState("");
   const items = list || [];
   const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, [k]: v, updBy: currentUser, updAt: Date.now() } : x));
@@ -9333,13 +9393,13 @@ function PhoneLendPage({ currentUser }) {
     h("div", { style: { display: "flex", gap: 10, marginBottom: 14, alignItems: "center", flexWrap: "wrap" } },
       h("div", { style: { ...S.searchWrap, flex: 1, marginBottom: 0 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search number / remark / handle / take", value: q, onChange: e => setQ(e.target.value) })),
       h("button", { style: S.addBtn, onClick: add }, h(Plus, { size: 16 }), " 新增电话")),
-    h("div", { style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
+    h("div", { style: S.tableWrap }, h("table", { ref: lendTbl, className: "cz-table", style: S.dataTable },
       h("thead", null, h("tr", null, COLS.map((x, i) => h("th", { key: i, style: S.th }, x)))),
       h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: COLS.length, style: { ...S.td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
         shown.length === 0 ? h("tr", null, h("td", { colSpan: COLS.length, style: { ...S.td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有电话 — 按「新增电话」")) :
         shown.map((x, i) => {
           const outNow = x.out && !x.back;
-          return h("tr", { key: x.id, style: outNow ? { background: "#fffbeb" } : null },
+          return h("tr", { key: x.id, "data-rk": x.id, style: outNow ? { background: "#fffbeb" } : null },
             h("td", { style: { ...S.td, color: "#94a3b8", width: 36 } }, i + 1),
             h("td", { style: { ...S.td, minWidth: 150 } }, h(DebouncedInput, { style: { ...inp, letterSpacing: .3 }, type: "tel", placeholder: "HP", value: x.number, onCommit: v => upd(x.id, "number", v.trim()) })),
             h("td", { style: { ...S.td, minWidth: 180 } }, h(DebouncedInput, { style: { ...inp, fontWeight: 600 }, placeholder: "Remark", value: x.remark || "", onCommit: v => upd(x.id, "remark", v.trim()) })),
