@@ -8102,7 +8102,10 @@ function PropertyPage({ currentUser }) {
   const items = Array.isArray(list) ? list : [];
   const [q, setQ] = React.useState(""), [paste, setPaste] = React.useState(null);
   const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, [k]: v, updBy: me, updAt: Date.now() } : x));
-  const add = () => { if (ro) return; save([...items, { id: uid(), by: me, at: Date.now() }]); };
+  /* 新加的那行钉在最上面（这次打开页面期间），名字还没填的也排最上 */
+  const [newIds, setNewIds] = React.useState([]);
+  const add = () => { if (ro) return; const id = uid(); save([{ id, by: me, at: Date.now() }, ...items]); setNewIds(n => [id, ...n]); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {} };
+  const pinOf = x => { const k = newIds.indexOf(x.id); return k >= 0 ? newIds.length - k + 1 : !String(x.name || "").trim() ? 1 : 0; };
   const del = x => { if (window.confirm("删除「" + (x.name || "没有名字") + "」？")) save(items.filter(y => y.id !== x.id)); };
   const isNum = t => /^-?[\d,]+(\.\d+)?$/.test(String(t || "").trim());
   const doImport = () => { const rows = String(paste || "").split(/\r?\n/).map(l => l.split("\t")).filter(r => r.some(c => String(c).trim()));
@@ -8113,7 +8116,7 @@ function PropertyPage({ currentUser }) {
     save([...items, ...out]); setPaste(null); alert("加了 " + out.length + " 个"); };
   const ql = q.trim().toLowerCase();
   const cbOf = x => { const spa = lsNum(x.spa || 0), net = lsNum(x.net || 0); return spa > 0 && net > 0 ? spa - net : (x.p100 ? lsNum(x.p100) : -Infinity); };   /* Cashback = 100%（SPA − NET PRICE） */
-  const vis = items.filter(x => !ql || PROP_COLS.map(c => x[c.k] || "").join(" ").toLowerCase().includes(ql)).map((x, i) => [x, i]).sort((a, b) => (cbOf(b[0]) - cbOf(a[0])) || a[1] - b[1]).map(a => a[0]);   /* Cashback 高 → 低 */
+  const vis = items.filter(x => !ql || PROP_COLS.map(c => x[c.k] || "").join(" ").toLowerCase().includes(ql)).map((x, i) => [x, i]).sort((a, b) => (pinOf(b[0]) - pinOf(a[0])) || (cbOf(b[0]) - cbOf(a[0])) || a[1] - b[1]).map(a => a[0]);   /* 新加的在最上，其余 Cashback 高 → 低 */
   const th = { background: "#b91c1c", color: "#fff", padding: "9px 8px", fontSize: 11, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1 };
   const td = { padding: "3px 4px", borderBottom: "1px solid #eef0f4", borderRight: "1px solid #f1f5f9", fontSize: 12.5 };
   /* 自动计算：100% = SPA − NET PRICE；90% = SPA × 90% − NET PRICE；% = 100% ÷ SPA */
