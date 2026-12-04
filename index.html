@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204171800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1913,6 +1913,10 @@ const NAV = [{
   }, {
     id: "acc_bestway",   /* 新开：Best Way Avenue */
     label: "Best Way Avenue",
+    icon: Folder
+  }, {
+    id: "acc_mysources",   /* 新开：MySources Solution Sdn. Bhd. */
+    label: "MySources Solution",
     icon: Folder
   }, {
     id: "acc_final",
@@ -4424,7 +4428,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
-  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_gps" ? React.createElement(GpsTrackerPage, null) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
+  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_gps" ? React.createElement(GpsTrackerPage, null) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_mysources" ? React.createElement(AccountBlankPage, { title: "MYSOURCES SOLUTION SDN. BHD." }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
     clients: clients,
     currentUser: currentUser,
     onSetStatus: (cid, st, mo) => persist(clients.map(c => c.id === cid ? { ...c, salaryStatusM: { ...(c.salaryStatusM || {}), [mo]: st }, salaryStatusBy: canonUser(currentUser || ""), salaryStatusAt: Date.now() } : c)),
