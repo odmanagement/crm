@@ -11023,7 +11023,7 @@ function CompanyFilesPage({ third } = {}) {
         h("div", { className: "cp-search" }, h(Search, { size: 16, color: "#64748b" }), h("input", { placeholder: "Search company...", value: q, onChange: e => setQ(e.target.value) })),
         h("button", { className: "cp-add", onClick: () => openEdit(null) }, h(Plus, { size: 16 }), "Add Company"))),
     h("div", { className: "cp-tabs" },
-      [["all", "All"], ["n", "New Company"], ["p", "Payslip"], ["c", "CL"], ["o", "OF"], ["a", "Bank Acc Opening"], ["pb", "Pending Bank Acc"]].map(([k, tt]) => h("button", { key: k, className: "cp-tab" + (filter === k ? " on" : ""), onClick: () => setFilter(k) }, CP_ICO[k](), tt, h("b", null, cnt[k])))),
+      [["all", "All"]].map(([k, tt]) => h("button", { key: k, className: "cp-tab" + (filter === k ? " on" : ""), onClick: () => setFilter(k) }, CP_ICO[k](), tt, h("b", null, cnt[k])))),
     h("div", { className: "cp-grid" },
       rows.map(c => { const col = colorOf(c, all.findIndex(x => x.name === c.name)), docs = [["PAYSLIP", c.pUrl], ["CL", c.cUrl], ["OF", c.oUrl], ["BANK ACC", c.aUrl]], n = docs.filter(d => d[1]).length;
         return h("div", { key: c.name, className: "cp-card" },
@@ -11031,7 +11031,7 @@ function CompanyFilesPage({ third } = {}) {
             c.logo ? h("div", { className: "cp-logo" }, h("img", { src: c.logo, alt: "" })) : h("div", { className: "cp-mono", style: { background: col } }, initials(c.name)),
             h("div", { style: { flex: 1, minWidth: 0 } },
               h("div", { className: "cp-name", title: c.full || c.name }, c.full || c.name),
-              h("div", { className: "cp-sub" }, docs.filter(d => d[1]).map(d => d[0]).join(" · ") || "还没有文件", c.isNew ? " · NEW" : "")),
+              null),
             h("button", { className: "cp-more", title: "改链接 / Logo", onClick: () => openEdit(c) }, "⋯"),
             c.customId && !c.builtin && h("button", { className: "cp-more", title: "删除", onClick: () => setDelItem(c), style: { color: "#ef4444" } }, "×")),
           h("div", { className: "cp-prog" }, h("span", null), h("span", { className: "cp-pn" }, n + " / 4 (" + (n * 25) + "%)")),
@@ -11678,6 +11678,26 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     } catch (e) {}
     if (open && /_Payslip_Generator\.html$/i.test(open.tool.file || "")) setTimeout(() => { try { payslipArchiveOptions(frameRef.current.contentWindow, (drafts || []).filter(x => x && x.file === open.tool.file && !x.deleted)); } catch (e) { console.error(e); } }, 400);
     if (open && /AGREEMENT/i.test(open.tool.file || "")) try { formICAutoDash(d); } catch (e) {}   /* Agreement：IC 自动变 xxxxxx-xx-xxxx */
+    if (open && (simple || /(_Payslip_Generator|_Confirmation_Letter|_BL|_OL)\.html$/i.test(open.tool.file || ""))) try { formICAutoDash(d); setTimeout(() => { try { formICAutoDash(d); } catch (e) {} }, 800); } catch (e) {}   /* Companies（Payslip / CL / OF / BL）：IC 自动变 xxxxxx-xx-xxxx */
+    if (open && /_Payslip_Generator\.html$/i.test(open.tool.file || "")) try {   /* Companies Payslip：PRINT / PDF 文件名 = PAYSLIP 2026-11 - NAME */
+      const w = frameRef.current.contentWindow, op = w.print.bind(w);
+      w.print = function () {
+        let t = "";
+        try {
+          const wd = w.document, f2 = (y, m) => y + "-" + String(m + 1).padStart(2, "0");
+          if (wd.getElementById("fMonth")) {
+            let M = []; try { if (typeof w.months === "function") M = (w.months() || []).map(([y, m]) => f2(y, m)); } catch (e) {}
+            if (!M.length) { const v = String(wd.getElementById("fMonth").value || ""); if (v) M = [v]; }
+            M.sort(); const nm = String((wd.getElementById("fName") || {}).value || "").trim().toUpperCase();
+            t = "PAYSLIP " + (M.length ? M[0] + (M.length > 1 ? " to " + M[M.length - 1] : "") : "") + (nm ? " - " + nm : "");
+          }
+        } catch (e) {}
+        if (!t) return op();   /* 其他 Payslip 自己已经会写 PAYSLIP 2026-11 - NAME */
+        const o1 = w.document.title, o2 = document.title;
+        try { w.document.title = t; document.title = t; } catch (e) {}
+        op(); setTimeout(() => { try { w.document.title = o1; document.title = o2; } catch (e) {} }, 1500);
+      };
+    } catch (e) {}   /* Agreement：IC 自动变 xxxxxx-xx-xxxx */
     if (open && /AGREEMENT/i.test(open.tool.file || "")) try {   /* Agreement 打印 / PDF 文件名：Finpro Agreement 客户名字 / Future Agreement 客户名字 */
       const w = frameRef.current.contentWindow, op = w.print.bind(w), co = /FUTURE/i.test(open.tool.file) ? "Future" : "Finpro";
       w.print = function () {
