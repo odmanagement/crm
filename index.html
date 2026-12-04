@@ -9553,6 +9553,12 @@ function BlindBox({ items, staffOf, currentUser }) {
   const cfg = { ...BB_DEFAULT, ...((cfgList && cfgList[0]) || {}) };
   const bbMin = Math.max(1, Math.round(Number(cfg.min) || 10)), bbMax = Math.max(bbMin, Math.round(Number(cfg.max) || 50));
   const draws = list || [];
+  /* 一次性重新摇：以前开过的盲盒全部清掉（旧纪录备份在 blindbox_old_v1），现在 Done 的 closing 每笔重新得 1 个盲盒 */
+  React.useEffect(() => { if (list === null || isReadOnlyUser() || !useCloud) return; (async () => { try { if (await DB._rawGet("bb_reroll_v1")) return;
+    await DB.set("bb_reroll_v1", JSON.stringify({ at: new Date().toISOString(), by: me }));
+    const raw = await DB.get("blindbox"); await DB.set("blindbox_old_v1", raw || "[]"); await DB.set("blindbox", "[]");
+    try { _clMem["blindbox"] = []; window.dispatchEvent(new CustomEvent("crm-cloudlist", { detail: { key: "blindbox", next: [] } })); } catch (e) {}
+  } catch (e) {} })(); }, [list === null]);
   const [phase, setPhase] = React.useState(null); // null | "shake" | {amt}
   const [showSet, setShowSet] = React.useState(false);
   const notify = (to, title, task) => { if (!to || sameUser(to, currentUser)) return; try { window.__crmAddNotice && window.__crmAddNotice({ id: uid(), kind: "ref", to: canonUser(to), from: currentUser, title, task, at: Date.now() }); } catch (e) {} };
