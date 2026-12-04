@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204181000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204181500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4432,7 +4432,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
-  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_gps" ? React.createElement(GpsTrackerPage, null) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_mysources" ? React.createElement(AccLedgerPage, { currentUser, store: "acc_mysources", title: "MYSOURCES SOLUTION SDN. BHD.", defInfo: { accName: "Mysources Solution Sdn Bhd", bank: "Alliance Bank", accNo: "142250013007869", branch: "Desa Park City", loginId: "1149665d", phone: "014-7157028", director: "CHUA GEK CHING", ic: "740622105514", gmail: "gekching74@gmail.com", device: "Iphone 15 Pro max" } }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
+  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_gps" ? React.createElement(GpsTrackerPage, null) : page === "acc_megacap" ? React.createElement(AccLedgerPage, { key: "acc_megacap", currentUser, store: "acc_megacap", title: "MEGA CAP", defInfo: {} }) : page === "acc_bestway" ? React.createElement(AccLedgerPage, { key: "acc_bestway", currentUser, store: "acc_bestway", title: "BEST WAY AVENUE", defInfo: {} }) : page === "acc_mysources" ? React.createElement(AccLedgerPage, { key: "acc_mysources", currentUser, store: "acc_mysources", title: "MYSOURCES SOLUTION SDN. BHD.", defInfo: { accName: "Mysources Solution Sdn Bhd", bank: "Alliance Bank", accNo: "142250013007869", branch: "Desa Park City", loginId: "1149665d", phone: "014-7157028", director: "CHUA GEK CHING", ic: "740622105514", gmail: "gekching74@gmail.com", device: "Iphone 15 Pro max" } }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
     clients: clients,
     currentUser: currentUser,
     onSetStatus: (cid, st, mo) => persist(clients.map(c => c.id === cid ? { ...c, salaryStatusM: { ...(c.salaryStatusM || {}), [mo]: st }, salaryStatusBy: canonUser(currentUser || ""), salaryStatusAt: Date.now() } : c)),
@@ -8252,11 +8252,15 @@ function CompanyListPage({ currentUser }) {
   const th = { background: "#1e3a8a", color: "#fff", padding: "9px 8px", fontSize: 11, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1, textAlign: "left" };
   const td = { padding: "3px 4px", borderBottom: "1px solid #eef0f4", borderRight: "1px solid #f1f5f9", fontSize: 12.5, verticalAlign: "top" };
   const wOf = c => /ADDRESS|地址/i.test(c) ? 280 : /NAME|名/i.test(c) ? 220 : /REMARK|备注|EMAIL/i.test(c) ? 200 : 130;
-  const cell = (x, c) => h("textarea", { key: x.id + c + (x[c] || ""), defaultValue: x[c] || "", readOnly: ro, rows: 1,
-    ref: el => { if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; } },
-    onInput: e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; },
-    onBlur: e => { const v = e.target.value.trim(); if (v !== (x[c] || "")) upd(x.id, c, v); },
-    style: { width: "100%", boxSizing: "border-box", border: "1px solid transparent", borderRadius: 6, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: c === cols[0] ? 900 : 600, background: "transparent", resize: "none", overflow: "hidden", lineHeight: 1.35 } });
+  /* 格子：平时只是字（很快）；点一下才变成可以打字的框（不会卡） */
+  const [edC, setEdC] = React.useState(null), [lim, setLim] = React.useState(150);
+  const cell = (x, c) => edC && edC.id === x.id && edC.c === c && !ro
+    ? h("textarea", { autoFocus: true, defaultValue: x[c] || "", rows: Math.max(2, Math.ceil(String(x[c] || "").length / 34)),
+        onBlur: e => { const v = e.target.value.trim(); setEdC(null); if (v !== (x[c] || "")) upd(x.id, c, v); },
+        onKeyDown: e => { if (e.key === "Escape") setEdC(null); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.blur(); } },
+        style: { width: "100%", boxSizing: "border-box", border: "1px solid #818cf8", borderRadius: 6, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: 600, resize: "vertical", lineHeight: 1.35, outline: "none" } })
+    : h("div", { onClick: () => !ro && setEdC({ id: x.id, c }), title: ro ? undefined : "点一下改",
+        style: { minHeight: 22, padding: "5px 6px", borderRadius: 6, fontSize: 12.5, fontWeight: c === cols[0] ? 900 : 600, whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.35, cursor: ro ? "default" : "text" } }, x[c] || "");
   const [hdr, setHdr] = React.useState(true);
   return h("div", { className: "cz-page" },
     h("div", { style: { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 } },
@@ -8283,10 +8287,11 @@ function CompanyListPage({ currentUser }) {
           cols.map(c => h("th", { key: c, onDoubleClick: () => renCol(c), title: ro ? undefined : "点两下 = 改名字 / 删除这一栏", style: { ...th, width: wOf(c), cursor: ro ? "default" : "pointer" } }, c)), h("th", { style: { ...th, width: 40 } }, ""))),
         h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: cols.length + 2, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
           !vis.length ? h("tr", null, h("td", { colSpan: cols.length + 2, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 按「📋 从 Google Sheet 贴上」把整片贴进来")) :
-          vis.map((x, i) => h("tr", { key: x.id },
+          vis.slice(0, lim).map((x, i) => h("tr", { key: x.id },
             h("td", { style: { ...td, color: "#94a3b8", fontWeight: 800, textAlign: "center", paddingTop: 8 } }, i + 1),
             cols.map(c => h("td", { key: c, style: td }, cell(x, c))),
-            h("td", { style: { ...td, textAlign: "center", paddingTop: 6 } }, !ro && h("button", { onClick: () => del(x), title: "删除", style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 6, cursor: "pointer", fontWeight: 900, padding: "2px 6px" } }, "×"))))))));
+            h("td", { style: { ...td, textAlign: "center", paddingTop: 6 } }, !ro && h("button", { onClick: () => del(x), title: "删除", style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 6, cursor: "pointer", fontWeight: 900, padding: "2px 6px" } }, "×")))))),
+      vis.length > lim && h("div", { style: { textAlign: "center", padding: 12 } }, h("button", { onClick: () => setLim(n => n + 300), style: { border: "1px solid #c7d2fe", background: "#eef2ff", color: "#4338ca", borderRadius: 999, padding: "8px 18px", fontWeight: 900, cursor: "pointer" } }, "显示更多（还有 " + (vis.length - lim) + " 间）"))));
 }
 function PropertyPage({ currentUser }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
