@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204173500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4428,7 +4428,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
-  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_gps" ? React.createElement(GpsTrackerPage, null) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_mysources" ? React.createElement(AccountBlankPage, { title: "MYSOURCES SOLUTION SDN. BHD." }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
+  }) : page === "acc_salary" ? React.createElement(AccSalaryPage, { currentUser }) : page === "acc_comm" ? (commCanSee(currentUser) ? React.createElement(CommissionPage, { currentUser, clients }) : React.createElement(AccountBlankPage, { title: "Commission（只有 Sam / 老板 可以看）" })) : page === "acc_carrental" ? React.createElement(CarRentalPage, { currentUser }) : page === "acc_gps" ? React.createElement(GpsTrackerPage, null) : page === "acc_megacap" ? React.createElement(AccountBlankPage, { title: "Mega Cap" }) : page === "acc_bestway" ? React.createElement(AccountBlankPage, { title: "Best Way Avenue" }) : page === "acc_mysources" ? React.createElement(AccLedgerPage, { currentUser, store: "acc_mysources", title: "MYSOURCES SOLUTION SDN. BHD.", defInfo: { accName: "Mysources Solution Sdn Bhd", bank: "Alliance Bank", accNo: "142250013007869", branch: "Desa Park City", loginId: "1149665d", phone: "014-7157028", director: "CHUA GEK CHING", ic: "740622105514", gmail: "gekching74@gmail.com", device: "Iphone 15 Pro max" } }) : page === "acc_final" ? React.createElement(AccountBlankPage, { title: "Final Record" }) : page === "salessum" ? React.createElement(SalesSummaryPage, { currentUser }) : page === "salarylist" ? /*#__PURE__*/React.createElement(SalaryListPage, {
     clients: clients,
     currentUser: currentUser,
     onSetStatus: (cid, st, mo) => persist(clients.map(c => c.id === cid ? { ...c, salaryStatusM: { ...(c.salaryStatusM || {}), [mo]: st }, salaryStatusBy: canonUser(currentUser || ""), salaryStatusAt: Date.now() } : c)),
@@ -8338,6 +8338,122 @@ function CarRentalPage({ currentUser }) {
           vis.map((x, i) => h("tr", { key: x.id }, COLS.map((c, j) => h("td", { key: j, style: { ...td, textAlign: c.al || "left" } }, c.r(x, i))))),
           vis.length > 0 && h("tr", { style: { background: "#f8fafc" } }, COLS.map((c, j) => h("td", { key: j, style: { ...td, fontWeight: 900, textAlign: c.al || "left", paddingRight: c.al === "right" ? 18 : undefined } },
             c.k === "name" ? "TOTAL（" + vis.length + " 辆）" : c.k === "inst" ? lsFmt(tI) : c.k === "rent" ? lsFmt(tR) : c.k === "pf" ? pfCell(tR - tI) : null)))))));
+}
+/* ===== ACCOUNT → 公司银行流水（Bank Statement / 银行流水）：账号资料 + 收 / 出 + 余额 + 收据 ===== */
+const LEDGER_INFO_FIELDS = [["accName", "Account Name"], ["bank", "Bank Name"], ["accNo", "Account Number"]];
+const LEDGER_LOGIN_FIELDS = [["branch", "Branch / 分行"], ["loginId", "Account ID / 登入账号"], ["pw", "Password / 密码"], ["phone", "Phone Number / 电话号码"], ["director", "Director Name / 董事名字"], ["ic", "IC Number / 身份证号"], ["gmail", "Gmail Account / Gmail 账号"], ["device", "Device / 设备"]];
+function AccLedgerPage({ currentUser, store, title, defInfo }) {
+  const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
+  const [txL, saveTx] = useCloudList(store + "_tx");
+  const [infoL, saveInfoL] = useCloudList(store + "_info");
+  const tx = Array.isArray(txL) ? txL.filter(x => x && x.id) : [];
+  const info = { ...(defInfo || {}), ...((Array.isArray(infoL) && infoL.find(x => x && x.id === "info")) || {}) };
+  const [edInfo, setEdInfo] = React.useState(null), [showPw, setShowPw] = React.useState(false), [loginOpen, setLoginOpen] = React.useState(true);
+  const [cp, setCp] = React.useState("");
+  const copy = (k, v) => { const s = String(v || ""); try { navigator.clipboard.writeText(s).catch(() => lfFallbackCopy(s)); } catch (e) { lfFallbackCopy(s); } setCp(k); setTimeout(() => setCp(x => x === k ? "" : x), 900); };
+  const nowY = String(new Date().getFullYear()), nowYm = today().slice(0, 7);
+  const [yr, setYr] = React.useState(nowY), [mo, setMo] = React.useState(""), [q, setQ] = React.useState("");
+  const [ed, setEd] = React.useState(null);   /* 新增 / 改一笔 */
+  const N = v => lsNum(v || 0), RM = n => (n < 0 ? "-RM " : "RM ") + lsFmt(Math.abs(n));
+  /* 余额：照日期由旧到新算 */
+  const asc = tx.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (a.at || 0) - (b.at || 0));
+  const bal = {}; let run = N(info.opening); asc.forEach(x => { run = Math.round((run + N(x.in) - N(x.out)) * 100) / 100; bal[x.id] = run; });
+  const curBal = run;
+  const years = Array.from(new Set([nowY, ...tx.map(x => String(x.date || "").slice(0, 4)).filter(Boolean)])).sort().reverse();
+  const ql = q.trim().toLowerCase();
+  const rows = asc.slice().reverse().filter(x => (!yr || String(x.date || "").startsWith(yr)) && (!mo || String(x.date || "").slice(5, 7) === mo) && (!ql || [x.remark, x.from].join(" ").toLowerCase().includes(ql)));
+  const totIn = rows.reduce((t, x) => t + N(x.in), 0), totOut = rows.reduce((t, x) => t + N(x.out), 0);
+  const saveInfo = v => { if (ro) return; const cur = Array.isArray(infoL) ? infoL : []; saveInfoL([...cur.filter(x => x && x.id !== "info"), { ...v, id: "info", by: me, at: Date.now() }]); };
+  const upd = (id, p) => { if (ro) return; saveTx(tx.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x)); };
+  const del = x => { if (ro) return; if (window.confirm("删除「" + (x.remark || "这一笔") + "」？")) saveTx(tx.filter(y => y.id !== x.id)); };
+  const submit = () => { const e = ed; if (!e.date) { alert("请填日期"); return; } if (!N(e.in) && !N(e.out)) { alert("请填 Money In 或 Money Out"); return; }
+    const rec = { id: e.id || uid(), date: e.date, remark: String(e.remark || "").trim(), in: N(e.in) ? lsFmt(N(e.in)) : "", out: N(e.out) ? lsFmt(N(e.out)) : "", from: String(e.from || "").trim(), receipt: e.receipt || [], by: e.by || me, at: e.at || Date.now() };
+    saveTx(e.id ? tx.map(x => x.id === e.id ? { ...x, ...rec, updBy: me, updAt: Date.now() } : x) : [...tx, rec]); setEd(null); };
+  /* Excel：导入 / 导出（Date · Remark · Money In · Money Out · From Who） */
+  const fileRef = React.useRef(null);
+  const toIso = v => { if (v == null || v === "") return ""; if (typeof v === "number") { const d = new Date(Math.round((v - 25569) * 86400000)); return d.toISOString().slice(0, 10); }
+    const s = String(v).trim(); let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+    m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(s); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0"); } return ""; };
+  const importX = async f => { try { const X = await rcLoadXLSX(); const wb = X.read(await f.arrayBuffer(), { type: "array" }); const ws = wb.Sheets[wb.SheetNames[0]]; const arr = X.utils.sheet_to_json(ws, { header: 1, raw: true });
+      const hi = arr.findIndex(r => (r || []).some(c => /date|日期/i.test(String(c || "")))); if (hi < 0) { alert("找不到 Date 那一栏"); return; }
+      const hd = arr[hi].map(c => String(c || "").toLowerCase()), col = re => hd.findIndex(c => re.test(c));
+      const cD = col(/date|日期/), cR = col(/remark|备注|desc/), cI = col(/in|收/), cO = col(/out|出/), cF = col(/from|来自|who/);
+      const add = []; arr.slice(hi + 1).forEach(r => { if (!r) return; const d = toIso(r[cD]); const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
+        add.push({ id: uid(), date: d, remark: cR >= 0 ? String(r[cR] || "").trim() : "", in: i ? lsFmt(i) : "", out: o ? lsFmt(o) : "", from: cF >= 0 ? String(r[cF] || "").trim() : "", receipt: [], by: me, at: Date.now() }); });
+      if (!add.length) { alert("没有可以导入的资料"); return; }
+      if (!window.confirm("导入 " + add.length + " 笔？")) return; saveTx([...tx, ...add]); } catch (e) { alert("导入失败：" + e.message); } };
+  const exportX = async () => { const aoa = [["#", "Date", "Remark", "Money In", "Money Out", "Balance", "From Who"]];
+    rows.forEach((x, i) => aoa.push([i + 1, String(x.date || "").split("-").reverse().join("/"), x.remark || "", N(x.in) || "", N(x.out) || "", bal[x.id], x.from || ""]));
+    try { const X = await rcLoadXLSX(); const ws = X.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 40 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 }];
+      const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Bank Statement"); X.writeFile(wb, title.replace(/[^\w]+/g, "_") + "_Bank_Statement.xlsx"); } catch (e) { alert("导出失败"); } };
+  const card = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: "14px 16px" };
+  const lbl = { fontSize: 12.5, color: "#64748b", width: 150, flexShrink: 0 };
+  const cpBtn = (k, v) => h("button", { title: "复制", onClick: () => copy(k, v), style: { border: "none", background: cp === k ? "#16a34a" : "none", color: cp === k ? "#fff" : "#94a3b8", borderRadius: 5, cursor: "pointer", fontSize: 12, padding: "1px 5px", marginLeft: "auto" } }, cp === k ? "✓" : "⧉");
+  const inRow = (k, l) => { const v = info[k] || "", isPw = k === "pw";
+    return h("div", { key: k, style: { display: "flex", alignItems: "center", gap: 8, padding: "4px 0", fontSize: 13 } }, h("span", { style: lbl }, l),
+      edInfo ? h("input", { value: edInfo[k] || "", onChange: e => setEdInfo({ ...edInfo, [k]: e.target.value }), style: { flex: 1, border: "1px solid #cbd5e1", borderRadius: 6, padding: "4px 8px", fontSize: 13, fontFamily: "inherit" } })
+        : h("span", { style: { fontWeight: 600, color: "#0f172a", wordBreak: "break-all" } }, isPw && !showPw ? (v ? "••••••••" : "") : v),
+      !edInfo && isPw && v && h("button", { onClick: () => setShowPw(s => !s), title: showPw ? "隐藏" : "显示", style: { border: "none", background: "none", cursor: "pointer", color: "#94a3b8", marginLeft: "auto" } }, showPw ? "🙈" : "👁"),
+      !edInfo && cpBtn(k, v)); };
+  const sel = { border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 10px", fontSize: 13, fontFamily: "inherit", background: "#fff" };
+  const btn = (bg, c) => ({ border: "1px solid " + (bg === "#fff" ? "#cbd5e1" : bg), background: bg, color: c, borderRadius: 8, padding: "7px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
+  const th = { padding: "8px 10px", fontSize: 12, fontWeight: 700, color: "#334155", background: "#eef2f7", borderBottom: "1px solid #e2e8f0", whiteSpace: "nowrap" };
+  const td = { padding: "9px 10px", fontSize: 13.5, borderBottom: "1px solid #eef2f7", whiteSpace: "nowrap" };
+  const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return h("div", { className: "cz-page" },
+    h("style", null, "@media (max-width:900px){.lg-top{grid-template-columns:1fr!important}}"),
+    h("div", { style: { fontSize: 18, fontWeight: 800, color: "#0f172a", marginBottom: 12 } }, title, " · Bank Statement / 银行流水"),
+    h("div", { className: "lg-top", style: { display: "grid", gridTemplateColumns: "minmax(320px,1fr) 1fr 1fr", gap: 12, marginBottom: 12 } },
+      h("div", { style: card },
+        h("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 8 } },
+          h("div", { style: { fontWeight: 800, color: "#1e3a8a", fontSize: 13.5 } }, "Account Info / 账号信息"),
+          h("span", { style: { flex: 1 } }),
+          !edInfo && h("button", { onClick: () => copy("all", [...LEDGER_INFO_FIELDS, ...LEDGER_LOGIN_FIELDS].map(([k, l]) => l + ": " + (info[k] || "")).join("\n")), style: { ...btn("#fff", "#334155"), padding: "4px 10px", fontSize: 12 } }, cp === "all" ? "✓ 复制好了" : "⧉ Copy All / 全复制"),
+          !ro && (edInfo ? [h("button", { key: "s", onClick: () => { saveInfo(edInfo); setEdInfo(null); }, style: { ...btn("#4f46e5", "#fff"), padding: "4px 10px", fontSize: 12 } }, "保存"), h("button", { key: "c", onClick: () => setEdInfo(null), style: { ...btn("#fff", "#334155"), padding: "4px 10px", fontSize: 12 } }, "取消")]
+            : h("button", { onClick: () => setEdInfo({ ...info }), title: "改账号资料", style: { border: "none", background: "none", cursor: "pointer", fontSize: 15 } }, "✏️"))),
+        LEDGER_INFO_FIELDS.map(([k, l]) => inRow(k, l)),
+        edInfo && inRow("opening", "Opening Balance / 开户余额"),
+        h("div", { style: { borderTop: "1px solid #eef2f7", margin: "8px 0 4px" } }),
+        h("div", { onClick: () => setLoginOpen(o => !o), style: { fontWeight: 700, color: "#1e3a8a", fontSize: 12.5, cursor: "pointer", padding: "4px 0" } }, (loginOpen ? "▾ " : "▸ ") + "Login Info / 登入资料"),
+        loginOpen && LEDGER_LOGIN_FIELDS.map(([k, l]) => inRow(k, l))),
+      h("div", { style: { ...card, background: "#ecfdf5", borderColor: "#6ee7b7" } }, h("div", { style: { fontSize: 11.5, fontWeight: 700, color: "#047857" } }, "TOTAL IN / 总收款"), h("div", { style: { fontSize: 22, fontWeight: 800, color: "#065f46", marginTop: 4 } }, RM(totIn))),
+      h("div", { style: { ...card, background: "#fef2f2", borderColor: "#fca5a5" } }, h("div", { style: { fontSize: 11.5, fontWeight: 700, color: "#b91c1c" } }, "TOTAL OUT / 总转出"), h("div", { style: { fontSize: 22, fontWeight: 800, color: "#991b1b", marginTop: 4 } }, RM(totOut)))),
+    h("div", { style: { ...card, background: "#f1f5f9", borderColor: "#94a3b8", marginBottom: 12 } }, h("div", { style: { fontSize: 11.5, fontWeight: 700, color: "#1e3a8a" } }, "BALANCE / 余额 (CURRENT)"), h("div", { style: { fontSize: 22, fontWeight: 800, color: curBal < 0 ? "#b91c1c" : "#1e3a8a", marginTop: 2 } }, RM(curBal))),
+    h("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 10 } },
+      h("span", { style: { fontSize: 12.5, color: "#64748b" } }, "Year / 年份:"), h("select", { value: yr, onChange: e => setYr(e.target.value), style: sel }, h("option", { value: "" }, "All / 全部"), years.map(y => h("option", { key: y, value: y }, y))),
+      h("span", { style: { fontSize: 12.5, color: "#64748b" } }, "Month / 月份:"), h("select", { value: mo, onChange: e => setMo(e.target.value), style: sel }, h("option", { value: "" }, "All / 全年"), MO.map((m, i) => h("option", { key: m, value: String(i + 1).padStart(2, "0") }, m))),
+      h("button", { onClick: () => { setYr(nowYm.slice(0, 4)); setMo(nowYm.slice(5, 7)); }, style: btn("#fff", "#334155") }, "This Month / 本月"),
+      h("button", { onClick: () => { setYr(""); setMo(""); }, style: btn("#fff", "#334155") }, "All / 全部"),
+      h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "🔍 Search remark / from who / 搜索备注", style: { ...sel, flex: "1 1 200px", minWidth: 160 } }),
+      !ro && h("button", { onClick: () => fileRef.current && fileRef.current.click(), style: btn("#fff", "#334155") }, "⤒ Import Excel / 导入"),
+      h("input", { ref: fileRef, type: "file", accept: ".xlsx,.xls,.csv", style: { display: "none" }, onChange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) importX(f); } }),
+      h("button", { onClick: exportX, style: btn("#fff", "#334155") }, "⤓ Export Excel / 导出"),
+      !ro && h("button", { onClick: () => setEd({ date: today(), remark: "", in: "", out: "", from: "", receipt: [] }), style: btn("#1d4ed8", "#fff") }, "＋ Add Transaction / 记一笔")),
+    h("div", { style: { overflowX: "auto", border: "1px solid #e2e8f0", borderRadius: 10, background: "#fff" } }, h("table", { style: { width: "100%", borderCollapse: "collapse" } },
+      h("thead", null, h("tr", null, [["#", "", "center"], ["Date", "日期", "center"], ["Remark", "备注", "left"], ["Money In", "收款数额", "right"], ["Money Out", "转账数额", "right"], ["Balance", "余额", "right"], ["From Who", "来自谁", "left"], ["Receipt", "收据", "center"], ["Actions", "操作", "center"]].map(([a, b, al], i) => h("th", { key: i, style: { ...th, textAlign: al } }, a, b && h("div", { style: { fontWeight: 500, color: "#64748b" } }, b))))),
+      h("tbody", null, txL === null ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, "载入中…")) :
+        rows.length === 0 ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, tx.length ? "找不到" : "还没有资料 — 按「Add Transaction / 记一笔」或「Import Excel」")) :
+        rows.map((x, i) => h("tr", { key: x.id },
+          h("td", { style: { ...td, textAlign: "center", color: "#64748b" } }, i + 1),
+          h("td", { style: { ...td, textAlign: "center" } }, String(x.date || "").split("-").reverse().join("/")),
+          h("td", { style: { ...td, fontWeight: 700, whiteSpace: "normal", minWidth: 220 } }, x.remark || ""),
+          h("td", { style: { ...td, textAlign: "right", fontWeight: 700, color: "#047857" } }, N(x.in) ? RM(N(x.in)) : "—"),
+          h("td", { style: { ...td, textAlign: "right", fontWeight: 700, color: "#dc2626" } }, N(x.out) ? RM(N(x.out)) : "—"),
+          h("td", { style: { ...td, textAlign: "right", fontWeight: 800, color: bal[x.id] < 0 ? "#b91c1c" : "#1e3a8a" } }, RM(bal[x.id])),
+          h("td", { style: { ...td, fontWeight: 700 } }, x.from || ""),
+          h("td", { style: { ...td, textAlign: "center" } }, h(LfPhotos, { ids: x.receipt || [], compact: true, ro, onChange: v => upd(x.id, { receipt: v }) })),
+          h("td", { style: { ...td, textAlign: "center" } }, !ro && [h("button", { key: "e", title: "改", onClick: () => setEd({ ...x }), style: { border: "none", background: "none", cursor: "pointer", fontSize: 14 } }, "✏️"),
+            h("button", { key: "d", title: "删除", onClick: () => del(x), style: { border: "none", background: "none", cursor: "pointer", fontSize: 14 } }, "🗑")])))))),
+    ed && h("div", { onClick: () => setEd(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+      h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 14, width: "100%", maxWidth: 440, padding: 20, boxShadow: "0 20px 50px rgba(0,0,0,.3)" } },
+        h("div", { style: { fontWeight: 800, fontSize: 16, marginBottom: 14 } }, ed.id ? "改一笔" : "Add Transaction / 记一笔"),
+        [["date", "Date / 日期", "date"], ["remark", "Remark / 备注", "text"], ["in", "Money In / 收款 (RM)", "text"], ["out", "Money Out / 转出 (RM)", "text"], ["from", "From Who / 来自谁", "text"]].map(([k, l, ty]) => h("label", { key: k, style: { display: "block", marginBottom: 10 } },
+          h("div", { style: { fontSize: 12, fontWeight: 700, color: "#475569", marginBottom: 4 } }, l),
+          h("input", { type: ty, value: ed[k] || "", inputMode: k === "in" || k === "out" ? "decimal" : undefined, onChange: e => setEd({ ...ed, [k]: k === "in" || k === "out" ? e.target.value.replace(/[^\d.,]/g, "") : e.target.value }),
+            style: { width: "100%", boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 10px", fontSize: 14, fontFamily: "inherit" } }))),
+        h("div", { style: { fontSize: 12, fontWeight: 700, color: "#475569", marginBottom: 4 } }, "Receipt / 收据"),
+        h(LfPhotos, { ids: ed.receipt || [], compact: true, onChange: v => setEd(p => ({ ...p, receipt: v })) }),
+        h("div", { style: { display: "flex", gap: 8, marginTop: 16 } }, h("button", { onClick: submit, style: { ...btn("#1d4ed8", "#fff"), flex: 1, padding: 10 } }, "保存"), h("button", { onClick: () => setEd(null), style: { ...btn("#fff", "#334155"), padding: 10 } }, "取消")))));
 }
 function AccountBlankPage({ title }) {
   const h = React.createElement;
