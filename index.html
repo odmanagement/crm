@@ -8102,10 +8102,10 @@ function PropertyPage({ currentUser }) {
   const items = Array.isArray(list) ? list : [];
   const [q, setQ] = React.useState(""), [paste, setPaste] = React.useState(null);
   const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, [k]: v, updBy: me, updAt: Date.now() } : x));
-  /* 新加的那行钉在最上面（这次打开页面期间），名字还没填的也排最上 */
+  /* 新加的那行钉在最上面，一直到出了 amount（SPA + NET PRICE 算出 100%）才按 Cashback 排下去 */
   const [newIds, setNewIds] = React.useState([]);
-  const add = () => { if (ro) return; const id = uid(); save([{ id, by: me, at: Date.now() }, ...items]); setNewIds(n => [id, ...n]); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {} };
-  const pinOf = x => { const k = newIds.indexOf(x.id); return k >= 0 ? newIds.length - k + 1 : !String(x.name || "").trim() ? 1 : 0; };
+  const add = () => { if (ro) return; const id = uid(); save([{ id, by: me, at: Date.now(), fresh: 1 }, ...items]); setNewIds(n => [id, ...n]); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {} };
+  const pinOf = x => (x.fresh || newIds.includes(x.id)) && !isFinite(cbOf(x)) ? 1e13 + (Number(x.at) || 0) : !String(x.name || "").trim() ? 1 : 0;
   const del = x => { if (window.confirm("删除「" + (x.name || "没有名字") + "」？")) save(items.filter(y => y.id !== x.id)); };
   const isNum = t => /^-?[\d,]+(\.\d+)?$/.test(String(t || "").trim());
   const doImport = () => { const rows = String(paste || "").split(/\r?\n/).map(l => l.split("\t")).filter(r => r.some(c => String(c).trim()));
