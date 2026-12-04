@@ -7145,7 +7145,7 @@ function SalToBsSync({ currentUser }) {
     const t = setTimeout(() => {
       const byName = {}, unchk = {};   /* unchk：还没打勾的（名字 → 月份）→ 之前自动加过去、还没人动过的那一行先拿掉，等打勾再出现 */
       sal.forEach(x => { if (!x || !x.name || String(x.ym || "") < SAL_BS_FROM) return; const k = slNameKey(x.name); if (!k) return;
-        if (!x.slChk) { (unchk[k] = unchk[k] || {})[x.ym] = 1; return; }   /* 要等 Chialing 打勾才跳去 Bank Statement / Rencai */
+        if (!(x.receipt || []).length) { (unchk[k] = unchk[k] || {})[x.ym] = 1; return; }   /* Chialing 上传了 RECEIPT（PDF / 照片）→ NET 才跳去 Bank Statement / Rencai（不用打勾） */
         if (x.noTotal) return; const n = lsNum(x.net); if (!(n > 0)) return; (byName[k] = byName[k] || {})[x.ym] = lsFmt(n); });
       if (!Object.keys(byName).length && !Object.keys(unchk).length) return;
       [[p1, save1, "bank_stmt_people"], [p2, save2, "bank_stmt_people_rencai"]].forEach(([ppl, save, store]) => {
@@ -7631,7 +7631,10 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
             h("td", { style: { padding: "6px 8px", borderBottom: "1px solid #f1f5f9", fontSize: 13, textAlign: "right", fontWeight: 800 } }, lsFmt(lsNum(x.amount))))),
             h("tr", null, h("td", { colSpan: 2, style: { padding: "8px", fontWeight: 900, textAlign: "right" } }, "TOTAL"), h("td", { style: { padding: "8px", fontWeight: 900, textAlign: "right", color: "#0369a1" } }, lsFmt(rcT))))))); })(),
     calcAt >= 0 && h(BsSalaryCalc, { name: r.c.name, init: (() => { const cc = (d.credits[calcAt] || {}).calc; const sal = d.salary && /^[\d,]+(\.\d+)?$/.test(String(d.salary).trim()) ? lsFmt(lsNum(d.salary)) : ""; const nv = k => { const t = String((d.cells || {})[k] || "").trim(); return BS_NUM_RE.test(t) && lsNum(t) > 0 ? lsFmt(lsNum(t)) : ""; }, alw = nv("1_d"), cms = nv("2_d");   /* SALARY 下面的 ALLOWANCE / COMMISSION → 自动填进来 */
-      return cc ? { ...cc, salary: cc.salary || sal, bonus: cc.bonus || alw, commission: cc.commission || cms } : { salary: sal || (d.credits[calcAt] || {}).amount || "", bonus: alw, commission: cms }; })(), onClose: () => setCalcAt(-1),
+      /* SALARY 那格不是数目（例如写了字）→ 用上一个月 Salary 计算的 SALARY，不会变 0 */
+      const prevC = d.credits.slice(0, calcAt).reverse().find(x => x && x.calc && lsNum(x.calc.salary) > 0), prevSal = prevC ? prevC.calc.salary : "";
+      const sal2 = sal || prevSal;
+      return cc ? { ...cc, salary: (lsNum(cc.salary) > 0 ? cc.salary : "") || sal2, bonus: cc.bonus || alw, commission: cc.commission || cms } : { salary: sal2 || (d.credits[calcAt] || {}).amount || "", bonus: alw, commission: cms }; })(), onClose: () => setCalcAt(-1),
       onDelete: calcAt < d.credits.length ? () => { const nx = { ...d, credits: d.credits.filter((_, j) => j !== calcAt) }; setD(nx); commit(nx); } : null,
       onSave: (calc, net) => { const arr = d.credits.slice(); while (arr.length <= calcAt) arr.push({ id: uid() }); arr[calcAt] = { ...arr[calcAt], calc, amount: lsFmt(net) }; const nx = { ...d, credits: arr }; setD(nx); commit(nx); } }));
 }
@@ -7954,7 +7957,7 @@ function AccSalaryPage({ currentUser }) {
               h("button", { key: "u", title: "往上", disabled: !!sql, onClick: () => moveBy(x.id, -1), style: { border: "none", background: "none", cursor: "pointer", padding: "0 2px", color: "#64748b", fontSize: 12 } }, "▲"),
               h("button", { key: "n", title: "往下", disabled: !!sql, onClick: () => moveBy(x.id, 1), style: { border: "none", background: "none", cursor: "pointer", padding: "0 2px", color: "#64748b", fontSize: 12 } }, "▼")]),
             (() => { const canChk = SAL_CHECK_USERS.some(u => sameUser(u, currentUser)) || isMissionBoss(currentUser);
-              return h("td", { title: x.slChk ? "✓ 已 check（" + String(x.slChkBy || "").toUpperCase() + "）· NET 会自动跳去 Bank Statement / Rencai" + (canChk ? " · 再按一下取消" : "") : canChk ? "按一下打勾 = check 好了，NET 自动跳去 Bank Statement / Rencai" : "等 Chialing check 打勾",
+              return h("td", { title: (x.slChk ? "✓ 已 check（" + String(x.slChkBy || "").toUpperCase() + "）" + (canChk ? " · 再按一下取消" : "") : canChk ? "按一下打勾 = check 好了" : "") + " · RECEIPT 上传了 PDF / 照片 → NET 自动跳去 Bank Statement / Rencai",
                 onClick: canChk ? () => { if (x.slChk && !window.confirm("取消打勾？（已经跳过去 Bank Statement / Rencai 的不会自动删）")) return; saveRaw(items.map(y => y.id === x.id ? { ...y, slChk: !x.slChk, slChkBy: !x.slChk ? canonUser(currentUser) : null, slChkAt: !x.slChk ? Date.now() : null } : y)); } : undefined,
                 style: { ...td, textAlign: "center", fontWeight: 800, whiteSpace: "nowrap", cursor: canChk ? "pointer" : "default", ...(x.slChk ? { background: "#dcfce7", color: "#15803d" } : {}) } }, x.slChk ? "✓ " : "", x.lbl || i + 1); })(),
             h("td", { ...pe(x, "company"), style: { ...td, minWidth: "calc(" + (Math.max(8, ...rows.map(y => String(y.company || "").length)) + 1) + "ch + 12px)", ...cs(x, "company") } }, text(x, "company", 90)),
