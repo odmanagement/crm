@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204175500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204175800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8413,7 +8413,7 @@ function CarRentalPage({ currentUser }) {
 }
 /* ===== ACCOUNT → 公司银行流水（Bank Statement / 银行流水）：账号资料 + 收 / 出 + 余额 + 收据 ===== */
 const LEDGER_INFO_FIELDS = [["accName", "Account Name"], ["bank", "Bank Name"], ["accNo", "Account Number"]];
-const LEDGER_LOGIN_FIELDS = [["branch", "Branch / 分行"], ["loginId", "Account ID / 登入账号"], ["pw", "Password / 密码"], ["phone", "Phone Number / 电话号码"], ["director", "Director Name / 董事名字"], ["ic", "IC Number / 身份证号"], ["gmail", "Gmail Account / Gmail 账号"], ["device", "Device / 设备"]];
+const LEDGER_LOGIN_FIELDS = [["branch", "Branch / 分行"], ["companyId", "Company ID / 公司 ID"], ["loginId", "User ID / 登入账号"], ["pw", "Password / 密码"], ["phone", "Phone Number / 电话号码"], ["director", "Director Name / 董事名字"], ["ic", "IC Number / 身份证号"], ["gmail", "Gmail Account / Gmail 账号"], ["device", "Device / 设备"]];
 function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
   const [txL, saveTx] = useCloudList(store + "_tx");
