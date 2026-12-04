@@ -7735,7 +7735,7 @@ const ACC_DED_K = ["epf", "socso", "eis", "pcb"];
 /* 名字比对（打错多一个字母也算同一个人：TAN FONG SOOON = TAN FONG SOON） */
 const slFuzzyKey = n => slNameKey(n).replace(/(.)\1+/g, "$1");
 /* Close Case → 这个月开始 Salary Listing 不再出现（以前的月份照样在） */
-const SAL_CLOSED = [[k => k === "PANGCHUNMAN", "2026-11"], [k => k.startsWith("SUZANNA"), "2026-11"]];
+const SAL_CLOSED = [[k => k === "PANGCHUNMAN", "2026-11"], [k => k.startsWith("SUZANNA"), "2026-11"], [k => k.startsWith("WONGWAIGIAT"), "2026-11"]];
 const slClosedFrom = n => { const k = slNameKey(n); if (!k) return ""; const c = SAL_CLOSED.find(([f]) => f(k)); return c ? c[1] : ""; };
 const slIsClosed = x => { const f = x && slClosedFrom(x.name); return !!f && String(x.ym || "") >= f; };
 /* 同一个月、同一个人（名字一样 / 打错一点点，户口一样或有一边空）→ 重复，合并成一行 */
