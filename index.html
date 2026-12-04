@@ -7805,16 +7805,21 @@ function AccSalaryPage({ currentUser }) {
     /* 公司 / Agent：跟 10 月同名字那一行一样（自己手动改过的就不动） */
     if (t) ["company", "agent"].forEach(k => { const v = String(t[k] || "").trim(); if (v && !x["man_" + k] && String(y[k] || "").trim() !== v) set(k, v); });
     const sal = lsNum(x.salary);
+    /* 10 月那一行是 NETT（Salary = NET、没有扣）→ 这个月也是 0（没扣）：之前被自动算上去的改回 0，NET = Salary */
+    const refNett = !!t && lsNum(t.salary) > 0 && !["epf", "socso", "eis", "pcb"].some(k => lsNum(t[k]) > 0.004) && Math.abs(lsNum(t.net) - (lsNum(t.salary) + lsNum(t.alw) + lsNum(t.comm))) < 0.01;
+    const zz = k => !String(x[k] || "").trim() || Math.abs(lsNum(x[k])) < 0.005;
+    if (refNett && !x.noDed && sal > 0 && (x.autoDed || ["epf", "socso", "eis"].every(zz)) && !(x.epf === "0" && x.socso === "0.00" && x.eis === "0.00" && !x.autoDed)) {
+      y = { ...y, epf: "0", socso: "0.00", eis: "0.00", autoDed: 0, ...(x.autoPcb || !String(x.pcb || "").trim() ? { pcb: "", autoPcb: 0 } : {}) }; c = true; }
     /* EPF / SOCSO / EIS 填 0 = 没有扣（不自动算）；空的才自动算 */
-    const zeroDed = !x.noDed && ["epf", "socso", "eis"].every(k => String(x[k] || "").trim() && Math.abs(lsNum(x[k])) < 0.005) && !(lsNum(x.pcb) > 0);
-    if (sal > 0 && !x.noDed && !["epf", "socso", "eis"].some(k => String(x[k] || "").trim())) { try { const o = bsCalcOut({ salary: sal, ov: {}, adds: [] }); set("epf", lsFmt(o.v("epfEr") + o.v("epfEe"))); set("socso", lsFmt(o.v("socEr") + o.v("socEe"))); set("eis", lsFmt(o.v("eisEr") + o.v("eisEe"))); set("autoDed", 1);
-      if (!String(x.pcb || "").trim() && o.v("taxEe") > 0) { set("pcb", lsFmt(o.v("taxEe"))); set("autoPcb", 1); } } catch (e) {} }   /* PCB 空的也一起算（员工 PCB） */
-    else if (sal > 0 && !x.noDed && x.autoPcb && String(x.pcb || "").trim()) { try { const pv = lsFmt(bsCalcOut({ salary: sal, ov: {}, adds: [] }).v("taxEe")); if (pv !== x.pcb) set("pcb", pv); } catch (e) {} }   /* 自动算的 PCB 跟着 Salary */
+    const zeroDed = !x.noDed && ["epf", "socso", "eis"].every(k => String(y[k] || "").trim() && Math.abs(lsNum(y[k])) < 0.005) && !(lsNum(y.pcb) > 0);
+    if (sal > 0 && !x.noDed && !["epf", "socso", "eis"].some(k => String(y[k] || "").trim())) { try { const o = bsCalcOut({ salary: sal, ov: {}, adds: [] }); set("epf", lsFmt(o.v("epfEr") + o.v("epfEe"))); set("socso", lsFmt(o.v("socEr") + o.v("socEe"))); set("eis", lsFmt(o.v("eisEr") + o.v("eisEe"))); set("autoDed", 1);
+      if (!String(y.pcb || "").trim() && o.v("taxEe") > 0) { set("pcb", lsFmt(o.v("taxEe"))); set("autoPcb", 1); } } catch (e) {} }   /* PCB 空的也一起算（员工 PCB） */
+    else if (sal > 0 && !x.noDed && y.autoPcb && String(y.pcb || "").trim()) { try { const pv = lsFmt(bsCalcOut({ salary: sal, ov: {}, adds: [] }).v("taxEe")); if (pv !== y.pcb) set("pcb", pv); } catch (e) {} }   /* 自动算的 PCB 跟着 Salary */
     if (t && sal > 0 && Math.abs(sal - lsNum(t.salary)) < 0.005) ["pcb", "hrdf"].forEach(k => { if (!String(x[k] || "").trim() && String(t[k] || "").trim()) set(k, t[k]); });
     /* NET 自动算：Salary + ALW + COMM − 员工 EPF / SOCSO / EIS / PCB（NETT SALARY 那种不扣）；自己打过的 NET 不动，之前自动算的跟着 Salary 改 */
     if (sal > 0) { try { const alw = lsNum(y.alw), cm = lsNum(y.comm), dedNet = lsFmt(bsCalcOut({ salary: sal, bonus: alw, commission: cm, ov: {}, adds: [] }).net), nv = (x.noDed || zeroDed) ? lsFmt(sal + alw + cm) : dedNet, cur = String(x.net || "").trim();
       /* 没扣（0）→ NET = Salary + ALW + COMM；之前自动算成有扣的那个数目也改回来 */
-      if ((!cur || (x.autoNet && cur === x.autoNetV) || (zeroDed && cur === dedNet)) && cur !== nv) { set("net", nv); set("autoNet", 1); set("autoNetV", nv); } } catch (e) {} }
+      if ((!cur || (x.autoNet && cur === x.autoNetV) || (zeroDed && (cur === dedNet || x.autoDed))) && cur !== nv) { set("net", nv); set("autoNet", 1); set("autoNetV", nv); } } catch (e) {} }
     return y; };
   const accFillView = x => { try { return accFill(x); } catch (e) { return x; } };
   React.useEffect(() => { if (!accFresh || isReadOnlyUser()) return; const f = accFixAutoSl(list); if (f) saveRaw(f); }, [list, accFresh]);
@@ -10832,21 +10837,36 @@ function CompanyFilesPage({ third } = {}) {
     });
     return base.sort((a, b) => a.name.localeCompare(b.name));
   })();
-  const openEdit = c => setEdit(c ? { name: c.name, full: c.full || "", payslip: c.isNew && c.pUrl && !/^https?:/i.test(c.pUrl) ? "" : (c.pUrl || ""), cl: c.cUrl || "", of: c.oUrl || "", bao: c.aUrl || "", logo: (custom.find(x => keyOf(x.name) === keyOf(c.name)) || {}).logo || "", logoShow: c.logo || "", locked: true } : { name: "", full: "", payslip: "", cl: "", of: "", bao: "", logo: "", locked: false });
-  const fixUrl = u => { u = String(u || "").trim(); if (!u) return ""; return /^https?:\/\//i.test(u) ? u : "https://" + u; };
+  /* ⋯ 里面只放 Logo + Company Chop（方便复制）；默认从那家公司的 CL / BL / OF HTML 里面拿 */
+  const openEdit = c => {
+    const cx = c ? (custom.find(x => keyOf(x.name) === keyOf(c.name)) || {}) : {};
+    setEdit(c ? { name: c.name, full: c.full || "", logo: cx.logo || "", chop: cx.chop || "", logoShow: c.logo || "", chopShow: "", locked: true } : { name: "", full: "", logo: "", chop: "", locked: false });
+    if (!c) return;
+    const loc = u => u && /\.html(\?|$)/i.test(String(u)) && !/^https?:/i.test(String(u)) ? String(u).replace(/^\.?\//, "").split("?")[0] : null;
+    const files = [c.cUrl, c.aUrl, c.oUrl].map(loc).filter(Boolean);
+    (async () => { let lg = "", ch = "";
+      for (const f of files) { if (lg && ch) break;
+        try { const txt = await (await fetch(f + "?v=" + FORM_FILE_VER)).text(), d = new DOMParser().parseFromString(txt, "text/html");
+          const g = id => { const im = d.getElementById(id); const s2 = im && im.getAttribute("src"); return s2 && /^data:image/i.test(s2) ? s2 : ""; };
+          lg = lg || g("logo"); ch = ch || g("chop"); } catch (e) {} }
+      setEdit(ed => ed && ed.name === c.name ? { ...ed, logoShow: ed.logoShow || lg, chopShow: ch } : ed); })();
+  };
   const submitEdit = async () => {
     const full = String(edit.full || "").trim();
     const hit = !edit.locked && all.find(c => keyOf(c.name) === keyOf(full) || keyOf(c.full || "") === keyOf(full));
     const name = edit.locked ? edit.name.trim() : hit ? hit.name : full;
-    const payslip = fixUrl(edit.payslip), cl = fixUrl(edit.cl), of = fixUrl(edit.of), bao = fixUrl(edit.bao);
     if (!name) { alert("请填公司全名"); return; }
-    if (!payslip && !cl && !of && !bao && !full && !edit.logo) { alert("至少要填一个链接"); return; }
     setSaving(true);
     const ex = custom.find(x => keyOf(x.name) === keyOf(name));
-    const item = { id: ex ? ex.id : uid(), name, full, payslip, cl, of, bao, logo: edit.logo || "", by: window.__crmUser || "", at: Date.now() };
+    const item = { ...(ex || {}), id: ex ? ex.id : uid(), name, full: edit.locked ? ((ex && ex.full) || "") : full, logo: edit.logo || "", chop: edit.chop || "", by: window.__crmUser || "", at: Date.now() };
     await saveCustom(ex ? custom.map(x => x.id === ex.id ? item : x) : [...custom, item]);
     setSaving(false); setEdit(null); setOpenName(name);
   };
+  /* 图片：复制（贴去 Word / WhatsApp）/ 下载 */
+  const imgCopy = async src => { try { const im = new Image(); im.src = src; await im.decode(); const cv = document.createElement("canvas"); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext("2d").drawImage(im, 0, 0);
+      const blob = await new Promise(r => cv.toBlob(r, "image/png")); await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); monetSfx("save"); alert("✓ 复制好了，可以直接贴上"); }
+    catch (e) { alert("这个浏览器不能直接复制图片，请按「下载」"); } };
+  const imgDl = (src, nm) => { const a = document.createElement("a"); a.href = src; a.download = nm + ".png"; document.body.appendChild(a); a.click(); a.remove(); };
   const rows = all.filter(c => (c.name + " " + (c.full || "")).toLowerCase().includes(q.trim().toLowerCase()))
     .filter(c => filter === "all" || (filter === "n" && c.isNew) || (filter === "p" && c.pUrl) || (filter === "c" && c.cUrl) || (filter === "o" && c.oUrl) || (filter === "a" && c.aUrl) || (filter === "pb" && !c.aUrl));   /* Pending Bank Acc = 还没有 Bank Acc Opening Letter 的公司 */
   const hues = [262, 199, 330, 152, 24, 222, 285, 174, 350, 45];
@@ -11093,7 +11113,7 @@ function CompanyFilesPage({ third } = {}) {
             h("div", { style: { flex: 1, minWidth: 0 } },
               h("div", { className: "cp-name", title: c.full || c.name }, c.full || c.name),
               null),
-            h("button", { className: "cp-more", title: "改链接 / Logo", onClick: () => openEdit(c) }, "⋯"),
+            h("button", { className: "cp-more", title: "Logo / Company Chop", onClick: () => openEdit(c) }, "⋯"),
             c.customId && !c.builtin && h("button", { className: "cp-more", title: "删除", onClick: () => setDelItem(c), style: { color: "#ef4444" } }, "×")),
           h("div", { className: "cp-prog" }, h("span", null), h("span", { className: "cp-pn" }, n + " / 4 (" + (n * 25) + "%)")),
           h("div", { className: "cp-bar" }, h("i", { style: { width: (n * 25) + "%" } })),
@@ -11106,23 +11126,29 @@ function CompanyFilesPage({ third } = {}) {
     edit && h("div", { onClick: () => setEdit(null), style: { position: "fixed", inset: 0, background: "rgba(15,15,40,.5)", backdropFilter: "blur(4px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 } },
       h("div", { onClick: e => e.stopPropagation(), style: { width: "100%", maxWidth: 440, background: "#fff", borderRadius: 18, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,.3)" } },
         h("div", { style: { padding: "16px 20px", background: "linear-gradient(120deg,#7c3aed,#4f46e5 55%,#0ea5e9)", color: "#fff", display: "flex", alignItems: "center" } },
-          h("div", { style: { flex: 1, fontSize: 16, fontWeight: 800 } }, edit.locked ? "改链接 · " + edit.name : "添加公司 / 文件"),
+          h("div", { style: { flex: 1, fontSize: 16, fontWeight: 800 } }, edit.locked ? (edit.full || edit.name) : "添加公司"),
           h("button", { onClick: () => setEdit(null), style: { background: "rgba(255,255,255,.2)", border: "none", borderRadius: "50%", width: 30, height: 30, display: "flex", alignItems: "center", justifyContent: "center" } }, h(X, { size: 15, color: "#fff" }))),
         h("div", { style: { padding: 20, display: "flex", flexDirection: "column", gap: 14 } },
-          [["full", "公司全名", "例如 ABC SDN BHD", false], ["payslip", "Payslip 链接", "贴上 Google Sheet / Drive 链接", false], ["cl", "CL 链接", "贴上 Google Sheet / Drive 链接", false], ["of", "OF 链接", "贴上 Google Sheet / Drive 链接", false], ["bao", "Bank Acc Opening Letter 链接", "贴上 Google Sheet / Drive 链接", false]].map(([k, label, ph, dis]) => h("label", { key: k, style: { display: "block" } },
-            h("div", { style: { fontSize: 12.5, fontWeight: 700, color: "#475569", marginBottom: 6 } }, label),
-            h("input", { value: edit[k], disabled: dis, placeholder: ph, list: k === "full" && !edit.locked ? "co-names" : undefined, onChange: e => setEdit({ ...edit, [k]: e.target.value }),
-              style: { width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10, border: "1px solid #e0e7ff", background: dis ? "#f8fafc" : "#fff", fontSize: 14, outline: "none", fontFamily: "inherit" } }))),
-          h("datalist", { id: "co-names" }, all.map(c => h("option", { key: c.name, value: c.full || c.name }))),
-          /* Logo：上传就压缩成小图，大家都看得到 */
-          h("div", null, h("div", { style: { fontSize: 12.5, fontWeight: 700, color: "#475569", marginBottom: 6 } }, "Logo（可空白）"),
-            h("div", { style: { display: "flex", alignItems: "center", gap: 10 } },
-              (edit.logo || edit.logoShow) ? h("img", { src: edit.logo || edit.logoShow, style: { width: 56, height: 56, objectFit: "contain", borderRadius: 10, border: "1px solid #e2e8f0", background: "#fff" } }) : h("div", { style: { width: 56, height: 56, borderRadius: 10, border: "1px dashed #cbd5e1", display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8", fontSize: 11 } }, "没有"),
-              h("label", { style: { padding: "8px 14px", borderRadius: 10, border: "1px solid #e0e7ff", cursor: "pointer", fontWeight: 700, fontSize: 13, color: "#4f46e5" } }, "📷 上传 logo",
-                h("input", { type: "file", accept: "image/*", style: { display: "none" }, onChange: e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const rd = new FileReader();
-                  rd.onload = () => { const im = new Image(); im.onload = () => { const s = Math.min(1, 200 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); setEdit(ed => ({ ...ed, logo: cv.toDataURL("image/png") })); }; im.src = rd.result; }; rd.readAsDataURL(f); } })),
-              edit.logo && h("button", { onClick: () => setEdit(ed => ({ ...ed, logo: "" })), style: { border: "none", background: "none", color: "#ef4444", fontWeight: 700, cursor: "pointer", fontSize: 12.5 } }, "拿掉"))),
-          h("div", { style: { fontSize: 12, color: "#94a3b8", lineHeight: 1.5 } }, "公司名字跟现有的一样，就会加进那家公司。只填一个链接也可以。"),
+          !edit.locked && h("label", { style: { display: "block" } },
+            h("div", { style: { fontSize: 12.5, fontWeight: 700, color: "#475569", marginBottom: 6 } }, "公司全名"),
+            h("input", { value: edit.full, list: "co-names", onChange: e => setEdit({ ...edit, full: e.target.value }), style: { width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10, border: "1px solid #e0e7ff", background: "#fff", fontSize: 14, outline: "none", fontFamily: "inherit" } }),
+            h("datalist", { id: "co-names" }, all.map(c => h("option", { key: c.name, value: c.full || c.name })))),
+          /* Logo / Company Chop：看得到、可以复制 / 下载 / 换 */
+          [["logo", "logoShow", "LOGO", 300], ["chop", "chopShow", "COMPANY CHOP", 700]].map(([k, sk, lb, mx]) => { const src = edit[k] || edit[sk] || "";
+            const btn = { padding: "7px 12px", borderRadius: 10, border: "1px solid #e0e7ff", background: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 12.5, color: "#4f46e5", fontFamily: "inherit" };
+            return h("div", { key: k },
+              h("div", { style: { fontSize: 12.5, fontWeight: 800, color: "#475569", marginBottom: 6 } }, lb),
+              h("div", { style: { display: "flex", alignItems: "center", gap: 12 } },
+                src ? h("img", { src, style: { width: 130, height: 110, objectFit: "contain", borderRadius: 10, border: "1px solid #e2e8f0", background: "#fff", padding: 4 } })
+                  : h("div", { style: { width: 130, height: 110, borderRadius: 10, border: "1px dashed #cbd5e1", display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8", fontSize: 12 } }, edit.locked && !edit[sk] && k === "chop" ? "找不到" : "没有"),
+                h("div", { style: { display: "flex", flexDirection: "column", gap: 6 } },
+                  src && h("button", { onClick: () => imgCopy(src), style: btn }, "📋 复制"),
+                  src && h("button", { onClick: () => imgDl(src, (edit.name || edit.full || "company") + " " + lb), style: btn }, "⬇ 下载"),
+                  h("label", { style: { ...btn, textAlign: "center" } }, "📷 换",
+                    h("input", { type: "file", accept: "image/*", style: { display: "none" }, onChange: e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const rd = new FileReader();
+                      rd.onload = () => { const im = new Image(); im.onload = () => { const s = Math.min(1, mx / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * s); cv.height = Math.round(im.height * s); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); setEdit(ed => ({ ...ed, [k]: cv.toDataURL("image/png") })); }; im.src = rd.result; }; rd.readAsDataURL(f); } })),
+                  edit[k] && h("button", { onClick: () => setEdit(ed => ({ ...ed, [k]: "" })), style: { ...btn, color: "#ef4444", borderColor: "#fecaca" } }, "拿掉换的"))));
+          }),
           h("button", { onClick: submitEdit, disabled: saving, style: { padding: 12, borderRadius: 12, border: "none", background: "linear-gradient(120deg,#7c3aed,#4f46e5)", color: "#fff", fontWeight: 800, fontSize: 14.5, boxShadow: "0 8px 20px rgba(79,70,229,.35)" } }, saving ? "保存中…" : "保存")))),
     delItem && h(PwDialog, { title: "删除公司", desc: "删除「" + delItem.name + "」和它的链接，不能复原。", confirmText: "删除", onCancel: () => setDelItem(null),
       onOk: async () => { const id = delItem.customId; setDelItem(null); setOpenName(null); await saveCustom(custom.filter(x => x.id !== id)); } }));
