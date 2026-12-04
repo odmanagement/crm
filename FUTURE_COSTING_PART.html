@@ -981,7 +981,8 @@ if(saved && saved.parts){
   window.__bsSync = function(fresh){
     var k=String(nm.value||'').trim().toUpperCase().replace(/\s+/g,' '); if(!k || typeof addRow!=='function') return;
     var p=list().filter(function(x){ return x.name.replace(/\s+/g,' ')===k; })[0] || null, L=lend(k);
-    if(!p && !L) return;
+    var AP=null; try{ AP=window.parent && window.parent.__crmPlAppr; }catch(e){}   /* Personal Loan APPROVED → Part B */
+    if(!p && !L && !(AP && AP[k.replace(/\s*\(\d+\)$/,'')])) return;
     var mon=(p && p.months) || [];
     if(fresh){
       /* 新的：自动加的行、每个月的 SALARY 全部清掉重来 */

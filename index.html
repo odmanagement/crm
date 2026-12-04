@@ -2093,6 +2093,21 @@ function PlApproveWatch({ me, clients }) {
   }, [clients]);
   return null;
 }
+/* Personal Loan 银行 APPROVED / DISBURSED → 名单（客户名字 → 每个银行一行「MUAMALAT PERSONAL LOAN / CREDIT CARD」+ 数目），给 PL Costing Part B 自动加 */
+const PLA_PFX = "pla:";
+function PlApprMap({ clients }) {
+  React.useEffect(() => {
+    if (!Array.isArray(clients)) return;
+    const K = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " "), m = {};
+    clients.forEach(c => { const k = K(c && c.name); if (!k) return; (c.loans || []).forEach(l => { if (!l || l.type !== "personal") return;
+      (l.banks || []).forEach((b, i) => { if (!b || !(b.status === "approved" || b.status === "disbursed") || !String(b.bank || "").trim()) return;
+        (m[k] = m[k] || []).push({ cid: PLA_PFX + l.id + ":" + (b.id || i), name: bankKey(b.bank) + (b.prod === "cc" ? " CREDIT CARD" : " PERSONAL LOAN"), amt: lsNum(b.amount) ? lsFmt(lsNum(b.amount)) : "" }); }); }); });
+    const js = JSON.stringify(m); if (js === window.__crmPlApprJs) return;
+    window.__crmPlApprJs = js; window.__crmPlAppr = m;
+    try { window.dispatchEvent(new Event("crm-pl-appr")); } catch (e) {}
+  }, [clients]);
+  return null;
+}
 /* OD Payment 有新的要付（Lending Sheet 新的 Settlement / Funder Fee）→ 提醒 chialing 去付款（在 chialing 自己那边看，新的就响 + 大横幅） */
 function OdPayWatch({ me }) {
   const [list, , fresh0] = useCloudList("lending_fee");
@@ -4480,7 +4495,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser,
     onOpen: cid => { setPage("personal"); setOpenId(cid); },
     onDone: (cid, lid, bi) => persist(clients.map(c => c.id === cid ? { ...c, loans: (c.loans || []).map(l => l.id === lid ? { ...l, banks: (l.banks || []).map((b, j) => j === bi ? { ...b, collected: true, collectedAt: today() } : b) } : l) } : c))
-  })), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, React.createElement(CelebrateWatcher, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SimExpiryWatcher, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SalToBsSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsToSalSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AgentsLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsPeopleLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(LendingLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(CostingAutoSync, { currentUser: currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AvatarsLoader, null)), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, /*#__PURE__*/React.createElement(MissionPopups, {
+  })), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, React.createElement(CelebrateWatcher, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(PlApprMap, { clients })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SimExpiryWatcher, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SalToBsSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsToSalSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AgentsLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsPeopleLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(LendingLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(CostingAutoSync, { currentUser: currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AvatarsLoader, null)), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, /*#__PURE__*/React.createElement(MissionPopups, {
     missions: missions,
     notices: notices,
     onClearNotice: clearNotice,
@@ -6980,6 +6995,15 @@ function costSyncData(data, p, L, opt) {
       else { let at = S2.findIndex(r => N(r) === "CUSTOMER USE"); if (at < 0) at = S2.findIndex(r => /^SALARY( BALANCE)?$/.test(N(r))); S2.splice(at + 1, 0, { name: "AGENT USE", amt: p.ause, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); } }
     else if (ai >= 0 && S2[ai].auto) S2.splice(ai, 1);
   }
+  /* Part B：Personal Loan 银行一 APPROVED → 自动加「银行 PERSONAL LOAN / CREDIT CARD」，Loan Amount = 那个银行的数目；
+     数目跟着 Loan 改（自己手动改过就留着）；Loan 那边不是 APPROVED 了 → 自动加的那行拿掉 */
+  if (window.__crmPlAppr) { const ap = window.__crmPlAppr[String(data.clientName || "").trim().toUpperCase().replace(/\s+/g, " ").replace(/\s*\(\d+\)$/, "")] || [];
+    const B = parts.partBBody = parts.partBBody || [], byC = new Map(ap.map(x => [x.cid, x]));
+    for (let i = B.length - 1; i >= 0; i--) { const r = B[i]; if (r.auto && String(r.cid || "").startsWith(PLA_PFX) && !byC.has(r.cid)) B.splice(i, 1); }
+    const have = new Set(B.map(r => r.cid).filter(Boolean));
+    B.forEach(r => { const x = r.cid && byC.get(r.cid); if (!x) return; if (r.name !== x.name) r.name = x.name;
+      const man = r.bsAmt !== undefined && r.bsAmt !== "" && Math.abs(lsNum(r.amt) - lsNum(r.bsAmt)) > 0.005; if (!man) { if (r.amt !== x.amt) r.amt = x.amt; r.bsAmt = x.amt; } });
+    ap.forEach(x => { if (!have.has(x.cid)) B.push({ name: x.name, amt: x.amt, bsAmt: x.amt, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true, cid: x.cid }); }); }
   const nd = { ...data, parts };
   return JSON.stringify(nd) === JSON.stringify(data) ? null : nd;
 }
@@ -7062,20 +7086,22 @@ function CostingAutoSync({ currentUser }) {
   const [tick, setTick] = React.useState(0);
   const memo = React.useRef(new Map());    /* 资料没变的那份就不再算（减少卡） */
   const guard = React.useRef(new Map());   /* 同一份 2 分钟内被自动改超过 3 次 → 先停，避免一直循环 */
-  React.useEffect(() => { const f = () => setTick(x => x + 1); window.addEventListener("crm-bs-people", f); window.addEventListener("crm-lending", f); return () => { window.removeEventListener("crm-bs-people", f); window.removeEventListener("crm-lending", f); }; }, []);
+  React.useEffect(() => { const f = () => setTick(x => x + 1); window.addEventListener("crm-bs-people", f); window.addEventListener("crm-lending", f); window.addEventListener("crm-pl-appr", f); return () => { window.removeEventListener("crm-bs-people", f); window.removeEventListener("crm-lending", f); window.removeEventListener("crm-pl-appr", f); }; }, []);
   React.useEffect(() => {
     if (!fresh || !Array.isArray(drafts) || READONLY_USERS.includes(canonUser(currentUser || ""))) return;
     const t = setTimeout(() => {
       const K = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
       const P = window.__crmBsPeople || [], LL = window.__crmLending || [];
-      if (!P.length && !LL.length) return;
+      const AP = window.__crmPlAppr;
+      if (!P.length && !LL.length && !AP) return;
       let changed = false; const marks = [];
       const next = drafts.map(d => {
         if (!d || !/COSTING_PART/i.test(d.file || "") || !d.native || !d.native.data) return d;
         const k = K(d.native.data.clientName || d.title); if (!k) return d;
         const p = P.find(x => K(x.name) === k) || null, L = LL.find(x => K(x.name) === k) || null;
-        if (!p && !L) return d;
-        const sig = d.at + "|" + JSON.stringify(p) + "|" + JSON.stringify(L);
+        const ap = AP ? (AP[k.replace(/\s*\(\d+\)$/, "")] || null) : null, hasPla = ((d.native.data.parts || {}).partBBody || []).some(r => r && r.auto && String(r.cid || "").startsWith(PLA_PFX));
+        if (!p && !L && !ap && !hasPla) return d;
+        const sig = d.at + "|" + JSON.stringify(p) + "|" + JSON.stringify(L) + "|" + JSON.stringify(ap);
         if (memo.current.get(d.id) === sig) return d;
         const g = guard.current.get(d.id) || [], now = Date.now(), recent = g.filter(x => now - x < 120000);
         if (recent.length >= 3) return d;
