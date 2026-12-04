@@ -7212,7 +7212,10 @@ function BsToSalSync({ currentUser }) {
           if (c0 === accStr || (c0 && c0 !== (x0.bsAcc || ""))) return; list[i] = { ...x0, acc: accStr, bsAcc: accStr }; ch = true; });
         list.forEach((x0, i) => { if (!x0 || String(x0.ym || "") < ym || !(x0.bsId === p.id || slNameKey(x0.name) === k)) return; const x = x0, cur = String(x.salary || ""), upd = { ...x };
           if (!x.bsId) upd.bsId = p.id;
-          if (!String(x.company || "").trim() && bs.company) upd.company = String(bs.company).toUpperCase();
+          /* Bank Statement 的公司名字改了 → Salary Listing 的 COMPANY 跟着变（Bank Statement 没改，Salary Listing 自己改的就不动） */
+          { const bsCo = String(bs.company || "").trim().toUpperCase();
+            if (bsCo && bsCo !== (x.bsCo || "")) { if (String(x.company || "").trim().toUpperCase() !== bsCo) upd.company = bsCo; upd.bsCo = bsCo; upd.man_company = 1; }
+            else if (!String(x.company || "").trim() && bsCo) upd.company = bsCo; }
           if (!String(x.agent || "").trim() && bs.agent) upd.agent = String(bs.agent).replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase();
           /* Bank Statement 改了 SALARY / ALLOWANCE / COMMISSION → Salary Listing 跟着变（EPF / SOCSO / EIS / NET 重新算）；Bank Statement 没改，Salary Listing 自己改的就不动 */
           let reCalc = false;
