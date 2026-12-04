@@ -6276,7 +6276,8 @@ const lfCanEdit = (owner, me) => !owner || sameUser(owner, me) || isMissionBoss(
 /* 存档可以改的人：Admin（建立的人）/ 老板 / Admin 开权限给的 staff（editors） */
 /* PL Costing 打勾 Closing → 锁死（谁都不能改，只有老板可以取消打勾） */
 /* Car Costing：DONE 三个（SALARY + COSTING + CUSTOMER）都选了 = 完成 → 一样锁死 */
-const carDoneFull = dn => !!dn && Array.isArray(dn.types) && ["salary", "costing", "customer"].every(k => dn.types.includes(k));
+/* Car Costing：DONE 一选（任何一个）就锁死 */
+const carDoneFull = dn => !!dn && (Array.isArray(dn.types) ? dn.types.length > 0 : true);
 const costClosedSync = ext => { try { window.__costClosed = new Set((Array.isArray(ext) ? ext : []).filter(x => x && (x.closing || carDoneFull(x.done))).map(x => x.id)); } catch (e) {} };
 const draftCanEdit = (d, me) => !!d && !(window.__costClosed && window.__costClosed.has(d.id)) && (lfCanEdit(d.by, me) || (Array.isArray(d.editors) && d.editors.some(u => sameUser(u, me))));
 
@@ -11555,13 +11556,15 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
   const CAR_DONE = [["salary", "SALARY"], ["costing", "COSTING"], ["customer", "CUSTOMER"]];
   const carDoneList = d => !d.done ? [] : Array.isArray(d.done.types) ? d.done.types : [d.done.type || "costing"];
   const carDoneType = d => carDoneList(d).map(t => (CAR_DONE.find(x => x[0] === t) || [t, t])[1]).join(" + ");
-  const toggleCarDone = (d, t) => { const cur = carDoneList(d), next = cur.includes(t) ? cur.filter(x => x !== t) : CAR_DONE.map(x => x[0]).filter(x => x === t || cur.includes(x));
-    const full = next.length === CAR_DONE.length, val = next.length ? { types: next, by: me, at: Date.now() } : null;
-    if (full && !window.confirm("DONE 全部完成？\n\n完成后整份锁死，不能再改任何东西（只有老板可以取消）。")) return;
-    if (carDoneFull(d.done)) { if (!isMissionBoss(me)) return;   /* 锁死了：只有老板可以取消 */
-      const cur2 = Array.isArray(extRef.current) ? extRef.current : [], old = cur2.find(x => x.id === d.id) || { id: d.id };
-      const next2 = [...cur2.filter(x => x.id !== d.id), { ...old, done: val, id: d.id, at: Date.now(), by: me }]; extRef.current = next2; costClosedSync(next2); saveExt(next2); monetSfx("save"); return; }
-    patchD(d, { done: val }); if (full) { try { costClosedSync(extRef.current); } catch (e) {} } monetSfx("save"); };
+  const toggleCarDone = (d, t) => { const cur = carDoneList(d), adding = !cur.includes(t), next = adding ? CAR_DONE.map(x => x[0]).filter(x => x === t || cur.includes(x)) : cur.filter(x => x !== t);
+    const val = next.length ? { types: next, by: me, at: Date.now() } : null, locked = carDoneFull(d.done);
+    /* 锁死后：Admin 还可以加其他 DONE（SALARY / COSTING / CUSTOMER），拿掉只有老板可以 */
+    if (!adding && locked && !isMissionBoss(me)) return;
+    if (adding && !(lfCanEdit(d.by, me) || isMissionBoss(me) || (Array.isArray(d.editors) && d.editors.some(u => sameUser(u, me))))) return;
+    if (!locked && adding && !window.confirm("DONE「" + ((CAR_DONE.find(x => x[0] === t) || [t, t])[1]) + "」？\n\n按了之后整份锁死，不能再改任何东西（之后还可以加其他 DONE；取消只有老板可以）。")) return;
+    const cur2 = Array.isArray(extRef.current) ? extRef.current : [], old = cur2.find(x => x.id === d.id) || { id: d.id };
+    const base = {}; EXT_KEYS.forEach(k => { if (d[k] !== undefined) base[k] = d[k]; });
+    const next2 = [...cur2.filter(x => x.id !== d.id), { ...base, ...old, done: val, id: d.id, at: Date.now(), by: me }]; extRef.current = next2; costClosedSync(next2); saveExt(next2); monetSfx("save"); };
   const toggleDone = d => { patchD(d, { done: d.done ? null : { by: me, at: Date.now() } }); monetSfx("save"); };
   const th = S.th, td = S.td;
   const hasCar = tools.some(t => t.file === "CAR_SALES_QUOTATION.html");
@@ -11647,10 +11650,10 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
             hasCar && h("td", { style: { ...td, ...bg, minWidth: 170 } }, h("div", { style: { display: "flex", flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "nowrap" } },
               h("div", { style: { display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" } },
                 /* 只显示选了的；按一下取消 */
-                CAR_DONE.filter(([k]) => carDoneList(d).includes(k)).map(([k, l]) => h("button", { key: k, disabled: !(can || (carDoneFull(d.done) && isMissionBoss(me))), onClick: () => toggleCarDone(d, k), title: carDoneFull(d.done) ? "DONE 全部完成 · 锁死" + (isMissionBoss(me) ? "（老板可以按一下取消）" : "") : can ? "按一下取消" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以改",
+                CAR_DONE.filter(([k]) => carDoneList(d).includes(k)).map(([k, l]) => h("button", { key: k, disabled: !(can || (carDoneFull(d.done) && isMissionBoss(me))), onClick: () => toggleCarDone(d, k), title: carDoneFull(d.done) ? "DONE · 锁死" + (isMissionBoss(me) ? "（老板可以按一下取消）" : "") : can ? "按一下取消" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以改",
                   style: { border: "1px solid #7c3aed", borderRadius: 999, padding: "3px 10px", fontWeight: 900, fontSize: 11, fontFamily: "inherit", cursor: can ? "pointer" : "default", whiteSpace: "nowrap", background: "#7c3aed", color: "#fff" } }, "✓ " + l)),
                 /* 还没选的 → 从小选单加 */
-                can && CAR_DONE.some(([k]) => !carDoneList(d).includes(k)) && h("select", { value: "", onChange: e => { if (e.target.value) toggleCarDone(d, e.target.value); }, title: "加 Done",
+                (can || (carDoneFull(d.done) && (lfCanEdit(d.by, me) || isMissionBoss(me)))) && CAR_DONE.some(([k]) => !carDoneList(d).includes(k)) && h("select", { value: "", onChange: e => { if (e.target.value) toggleCarDone(d, e.target.value); }, title: "加 Done",
                   style: { border: "1px solid #e2e8f0", borderRadius: 999, padding: "3px 8px", fontWeight: 900, fontSize: 11, fontFamily: "inherit", cursor: "pointer", background: "#f8fafc", color: "#94a3b8" } },
                   h("option", { value: "" }, carDoneList(d).length ? "＋" : "DONE —"), CAR_DONE.filter(([k]) => !carDoneList(d).includes(k)).map(([k, l]) => h("option", { key: k, value: k }, "✓ " + l))),
                 !can && !carDoneList(d).length && h("span", { style: { color: "#cbd5e1", fontWeight: 800, fontSize: 11 } }, "—")),
