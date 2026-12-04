@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261203172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204171800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7136,56 +7136,55 @@ function CostingAutoSync({ currentUser }) {
 const SAL_BS_FROM = "2026-11";
 const SAL_CHECK_USERS = ["chialing", "sam"];   /* Salary Listing 打勾（check 好了）→ NET 才自动跳去 Bank Statement / Rencai */
 function SalToBsSync({ currentUser }) {
+  /* Salary Listing（11 月开始）上传了 RECEIPT → NET 自动加一行去 Bank Statement / Rencai 同名字的人
+     · 只由 Chialing / Sam 的电脑来做（一个地方做，不会几个人一起改、互相盖掉 → 数字跳来跳去）
+     · 存之前先从云端拿最新的，只改那几个人（不会用旧的名单盖掉别人刚改的）
+     · 不会自动拿掉（RECEIPT 删了也不拿掉，自己删）；加过的月份记在 slDone，删掉了也不会再加回来 */
   const [sal, , sFresh] = useCloudList("acc_salary");
-  const [p1, save1, f1] = useCloudList("bank_stmt_people");
-  const [p2, save2, f2] = useCloudList("bank_stmt_people_rencai");
+  const [p1, , f1] = useCloudList("bank_stmt_people");
+  const [p2, , f2] = useCloudList("bank_stmt_people_rencai");
   React.useEffect(() => {
     const me = canonUser(currentUser || "");
-    if (!me || READONLY_USERS.includes(me) || !sFresh || !f1 || !f2 || !Array.isArray(sal)) return;
-    const t = setTimeout(() => {
-      const byName = {}, unchk = {};   /* unchk：还没打勾的（名字 → 月份）→ 之前自动加过去、还没人动过的那一行先拿掉，等打勾再出现 */
-      sal.forEach(x => { if (!x || !x.name || String(x.ym || "") < SAL_BS_FROM) return; const k = slNameKey(x.name); if (!k) return;
-        if (!(x.receipt || []).length) { (unchk[k] = unchk[k] || {})[x.ym] = 1; return; }   /* Chialing 上传了 RECEIPT（PDF / 照片）→ NET 才跳去 Bank Statement / Rencai（不用打勾） */
-        if (x.noTotal) return; const n = lsNum(x.net); if (!(n > 0)) return; (byName[k] = byName[k] || {})[x.ym] = lsFmt(n); });
-      /* 同一个人同一个月有两行（一行有 RECEIPT、一行没有）→ 以有 RECEIPT 的为准，不要一边加一边拿掉（会一直循环、卡死） */
-      Object.keys(byName).forEach(k => { if (unchk[k]) { Object.keys(byName[k]).forEach(m => { delete unchk[k][m]; }); if (!Object.keys(unchk[k]).length) delete unchk[k]; } });
-      if (!Object.keys(byName).length && !Object.keys(unchk).length) return;
-      /* 保险：一分钟内改太多次 → 这次开 CRM 先停（避免卡死） */
-      const now0 = Date.now(), G = (window.__salBsGuard = (window.__salBsGuard || []).filter(x => now0 - x < 60000)); if (G.length >= 6) { if (!window.__salBsStopped) { window.__salBsStopped = 1; console.warn("SalToBsSync stopped (too many updates)"); } return; }
-      [[p1, save1, "bank_stmt_people"], [p2, save2, "bank_stmt_people_rencai"]].forEach(([ppl, save, store]) => {
-        if (!Array.isArray(ppl)) return; let ch = false;
-        const next = ppl.map(p => {
-          if (!p || !p.name) return p; const mm = byName[slNameKey(p.name)] || {}, um = unchk[slNameKey(p.name)] || {}; if (!Object.keys(mm).length && !Object.keys(um).length) return p;
-          const ow = p.by || p.owner || p.createdBy || "";
-          const isOwn = sameUser(ow, me) || ownDelegate(store, ow, me);   /* 加：只由主人（或代填的人）；拿掉还没打勾的：谁登入都可以做 */
-          if (!isOwn && !Object.keys(um).length) return p;
-          const bs = p.bankStmt || {}; if (bs.ended) return p;
-          if (window.__crmSalStop && window.__crmSalStop.has(slNameKey(p.name))) return p;
-          let cr = (bs.credits || []).slice(); if (cr.some(c => c && c.stop)) return p;
-          let done = (bs.slDone || []).slice(); let pc = false;
-          /* 还没打勾：自动加的那一行（没填日期、数目没改过）拿掉，月份也从 slDone 拿掉 → 打勾后会再加回来 */
-          /* slAmt 后面加「·r」：旧版本的 CRM（还没刷新的电脑）就认不出、不会把它拿掉（之前数字出现几秒又不见，就是旧版本拿掉的） */
-          const slB = v => String(v || "").replace(/·r$/, "");
-          cr = cr.filter(c => { if (!c || !c.sl || !um[c.sl] || c.date || c.calc || (c.slAmt && lsFmt(lsNum(c.amount)) !== slB(c.slAmt))) return true; pc = true; done = done.filter(y => y !== c.sl); return false; });
-          /* 同一个月重复了 → 留第一个 */
-          const seen = new Set(); cr = cr.filter(c => { if (!c || !c.sl) return true; if (seen.has(c.sl)) { pc = true; return false; } seen.add(c.sl); return true; });
-          if (isOwn) Object.keys(mm).sort().forEach(ym => {
-            const amt = mm[ym], i = cr.findIndex(c => c && c.sl === ym);
-            if (i >= 0) { const c = cr[i]; const same = !c.calc && lsFmt(lsNum(c.amount)) === slB(c.slAmt);
-              if (same && (c.amount !== amt || c.slAmt !== amt + "·r")) { cr[i] = { ...c, amount: amt, slAmt: amt + "·r" }; pc = true; } return; }
-            if (done.includes(ym)) return;
-            /* 那个月的工资（下个月发）已经有人自己加了一行 → 不要再加一行：数目是 0 / 空的 → 填 NET；有数目的 → 不动 */
-            const ymOf = s => { s = String(s || "").trim(); let m = /^(\d{4})-(\d{2})/.exec(s); if (m) return m[1] + "-" + m[2]; m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s); return m ? m[3] + "-" + m[2].padStart(2, "0") : ""; };
-            const [yy, mo] = ym.split("-").map(Number), nxt = (mo === 12 ? yy + 1 : yy) + "-" + String(mo === 12 ? 1 : mo + 1).padStart(2, "0");
-            const mi = cr.findIndex(c => c && !c.sl && ymOf(c.date) === nxt);
-            if (mi >= 0) { const c = cr[mi]; if (!(lsNum(c.amount) > 0)) { const { calc, ...rest } = c; cr[mi] = { ...rest, amount: amt, sl: ym, slAmt: amt + "·r" }; } done.push(ym); pc = true; return; }
-            cr.push({ id: uid(), date: "", amount: amt, sl: ym, slAmt: amt + "·r" }); done.push(ym); pc = true;
-          });
-          if (!pc) return p; ch = true;
-          return { ...p, bankStmt: { ...bs, credits: cr, slDone: done, updatedAt: Date.now(), updatedBy: me } };
-        });
-        if (ch) { window.__salBsGuard.push(Date.now()); window.__crmSysWrite = true; try { save(next); } finally { window.__crmSysWrite = false; } }   /* 拿掉还没打勾的：系统做的，不挡也不跳「只有建立的人可以更改」 */
-      });
+    if (!ACC_SAL_EDITORS.includes(me) || !sFresh || !f1 || !f2 || !Array.isArray(sal)) return;
+    const t = setTimeout(async () => {
+      if (window.__salBsBusy) return;
+      const byName = {};
+      sal.forEach(x => { if (!x || !x.name || String(x.ym || "") < SAL_BS_FROM || !(x.receipt || []).length || x.noTotal) return; const k = slNameKey(x.name); if (!k) return;
+        const n = lsNum(x.net); if (!(n > 0)) return; (byName[k] = byName[k] || {})[x.ym] = lsFmt(n); });
+      if (!Object.keys(byName).length) return;
+      const now0 = Date.now(), G = (window.__salBsGuard = (window.__salBsGuard || []).filter(x => now0 - x < 60000)); if (G.length >= 6) return;   /* 保险：一分钟内改太多次就先停 */
+      const slB = v => String(v || "").replace(/·r$/, "");
+      const ymOf = s => { s = String(s || "").trim(); let m = /^(\d{4})-(\d{2})/.exec(s); if (m) return m[1] + "-" + m[2]; m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s); return m ? m[3] + "-" + m[2].padStart(2, "0") : ""; };
+      const fix = p => {
+        if (!p || !p.name) return p; const mm = byName[slNameKey(p.name)]; if (!mm) return p;
+        const bs = p.bankStmt || {}; if (bs.ended) return p;
+        if (window.__crmSalStop && window.__crmSalStop.has(slNameKey(p.name))) return p;
+        let cr = (bs.credits || []).slice(); if (cr.some(c => c && c.stop)) return p;
+        const done = (bs.slDone || []).slice(); let pc = false;
+        const seen = new Set(); cr = cr.filter(c => { if (!c || !c.sl) return true; if (seen.has(c.sl)) { pc = true; return false; } seen.add(c.sl); return true; });   /* 同一个月重复了 → 留第一个 */
+        Object.keys(mm).sort().forEach(ym => {
+          const amt = mm[ym], i = cr.findIndex(c => c && c.sl === ym);
+          if (i >= 0) { const c = cr[i]; if (!c.calc && lsFmt(lsNum(c.amount)) === slB(c.slAmt) && (c.amount !== amt || c.slAmt !== amt + "·r")) { cr[i] = { ...c, amount: amt, slAmt: amt + "·r" }; pc = true; } return; }   /* NET 改了：那一行没手动改过就跟着改 */
+          if (done.includes(ym)) return;
+          /* 那个月的工资（下个月发）已经有人自己加了一行 → 不再加：数目是 0 / 空的 → 填 NET；有数目的 → 不动 */
+          const [yy, mo] = ym.split("-").map(Number), nxt = (mo === 12 ? yy + 1 : yy) + "-" + String(mo === 12 ? 1 : mo + 1).padStart(2, "0");
+          const mi = cr.findIndex(c => c && !c.sl && ymOf(c.date) === nxt);
+          if (mi >= 0) { const c = cr[mi]; if (!(lsNum(c.amount) > 0)) { const { calc, ...rest } = c; cr[mi] = { ...rest, amount: amt, sl: ym, slAmt: amt + "·r" }; } done.push(ym); pc = true; return; }
+          cr.push({ id: uid(), date: "", amount: amt, sl: ym, slAmt: amt + "·r" }); done.push(ym); pc = true; });
+        if (!pc) return p;
+        return { ...p, bankStmt: { ...bs, credits: cr, slDone: done, updatedAt: Date.now(), updatedBy: me } }; };
+      window.__salBsBusy = true;
+      try {
+        for (const st of ["bank_stmt_people", "bank_stmt_people_rencai"]) {
+          const raw = await DB.get(st); let list = []; try { list = raw ? JSON.parse(raw) : []; } catch (e) { continue; }
+          if (!Array.isArray(list)) continue; let ch = false;
+          const next = list.map(p => { const q = fix(p); if (q !== p) ch = true; return q; });
+          if (!ch) continue;
+          window.__salBsGuard.push(Date.now());
+          await DB.set(st, JSON.stringify(next));
+          try { _clMem[st] = next; window.dispatchEvent(new CustomEvent("crm-cloudlist", { detail: { key: st, next } })); } catch (e) {}
+        }
+      } catch (e) { console.error(e); } finally { window.__salBsBusy = false; }
     }, 2500);
     return () => clearTimeout(t);
   }, [sal, p1, p2, sFresh, f1, f2]);
