@@ -8059,6 +8059,7 @@ function CommissionPage({ currentUser, clients }) {
     rows.push({ id: "pl:" + d.id, type: kind, name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: iso(cl.at) || date0, amt: (m && m.subtotal) || 0 }); });
   const cmOf = id => (Array.isArray(cm) ? cm : []).find(x => x && x.id === id) || {};
   const setCm = (id, p) => { const cur = Array.isArray(cm) ? cm : [], o = cur.find(x => x && x.id === id) || { id }; saveCm([...cur.filter(x => x && x.id !== id), { ...o, ...p, id, by: me, at: Date.now() }]); };
+  rows.forEach(r => { const o = cmOf(r.id).date; if (o) { r.date0 = r.date; r.date = o; } });   /* 日期自己改过 → 用改的（月份 / 排序都跟着） */
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
   const ql = q.trim().toLowerCase();
   const starAuto = (() => { const m = {}; (clients || []).forEach(c => { if (c && c.name) m[slNameKey(c.name)] = c; });
@@ -8144,7 +8145,10 @@ function CommissionPage({ currentUser, clients }) {
             return h("tr", { key: r.id },
               h("td", { style: { ...td, ...bg, color: "#94a3b8", fontWeight: 800 } }, i + 1),
               h("td", { style: { ...td, ...bg } }, h("span", { style: { background: ty[2], color: ty[1], borderRadius: 999, padding: "2px 9px", fontWeight: 900, fontSize: 11 } }, ty[0])),
-              h("td", { style: { ...td, ...bg, fontWeight: 800 } }, r.date ? r.date.split("-").reverse().join("/") : "—"),
+              h("td", { style: { ...td, ...bg, fontWeight: 800, whiteSpace: "nowrap" } }, ro ? (r.date ? r.date.split("-").reverse().join("/") : "—") :
+                h("input", { type: "date", value: r.date || "", title: r.date0 ? "改过（原本 " + String(r.date0).split("-").reverse().join("/") + "）· 清空 = 回原本的日期" : "点一下可以改日期",
+                  onChange: e => setCm(r.id, { date: e.target.value || "" }),
+                  style: { border: "1px solid " + (r.date0 ? "#f59e0b" : "transparent"), borderRadius: 6, background: r.date0 ? "#fffbeb" : "transparent", fontWeight: 800, fontFamily: "inherit", fontSize: 12.5, color: "inherit", cursor: "pointer", padding: "2px 4px" } })),
               h("td", { style: { ...td, ...bg, fontWeight: 900 }, title: r.bank || undefined }, String(r.name || "—").toUpperCase(), r.bank ? h("div", { style: { fontSize: 10.5, color: "#64748b", fontWeight: 700 } }, r.bank.toUpperCase()) : null),
               h("td", { style: { ...td, ...bg, fontWeight: 700 } }, String(r.agent || "—").toUpperCase()),
               h("td", { style: { ...td, ...bg } }, r.admin ? h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 12.5 } }, czAvatar(r.admin, 22), String(r.admin).toUpperCase()) : null),
