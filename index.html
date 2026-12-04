@@ -7218,7 +7218,7 @@ function BsToSalSync({ currentUser }) {
           let reCalc = false;
           if (salStr && salStr !== (x.bsSal || "")) { if (cur !== salStr) { upd.salary = salStr; reCalc = true; } upd.bsSal = salStr; }
           [["alw", "bsAlw", alwStr], ["comm", "bsComm", commStr]].forEach(([f, bf, v]) => { if (v === (x[bf] || "")) return; if (String(x[f] || "") !== v) { upd[f] = v; reCalc = true; } upd[bf] = v; });
-          if (reCalc) { if (upd.salary !== x.salary && !x.noDed) { upd.epf = ""; upd.socso = ""; upd.eis = ""; if (x.autoPcb) upd.pcb = ""; } upd.net = ""; upd.autoNet = 0; }
+          if (reCalc) { if (upd.salary !== x.salary && !x.noDed && x.autoDed) { upd.epf = ""; upd.socso = ""; upd.eis = ""; if (x.autoPcb) upd.pcb = ""; } upd.net = ""; upd.autoNet = 0; }   /* EPF 那些是自动算的才重算；填 0（没扣）的不动 */
           if (JSON.stringify(upd) !== JSON.stringify(x)) { list[i] = upd; ch = true; } });
       }));
       if (ch) saveSal(list);
@@ -7805,14 +7805,16 @@ function AccSalaryPage({ currentUser }) {
     /* 公司 / Agent：跟 10 月同名字那一行一样（自己手动改过的就不动） */
     if (t) ["company", "agent"].forEach(k => { const v = String(t[k] || "").trim(); if (v && !x["man_" + k] && String(y[k] || "").trim() !== v) set(k, v); });
     const sal = lsNum(x.salary);
-    const blank0 = v => !String(v || "").trim() || Math.abs(lsNum(v)) < 0.005;   /* 空的、或 0 / 0.00 → 当作还没算 */
-    if (sal > 0 && !x.noDed && ["epf", "socso", "eis"].every(k => blank0(x[k]))) { try { const o = bsCalcOut({ salary: sal, ov: {}, adds: [] }); set("epf", lsFmt(o.v("epfEr") + o.v("epfEe"))); set("socso", lsFmt(o.v("socEr") + o.v("socEe"))); set("eis", lsFmt(o.v("eisEr") + o.v("eisEe"))); set("autoDed", 1);
-      if (blank0(x.pcb) && o.v("taxEe") > 0) { set("pcb", lsFmt(o.v("taxEe"))); set("autoPcb", 1); } } catch (e) {} }   /* PCB 空的也一起算（员工 PCB） */
+    /* EPF / SOCSO / EIS 填 0 = 没有扣（不自动算）；空的才自动算 */
+    const zeroDed = !x.noDed && ["epf", "socso", "eis"].every(k => String(x[k] || "").trim() && Math.abs(lsNum(x[k])) < 0.005) && !(lsNum(x.pcb) > 0);
+    if (sal > 0 && !x.noDed && !["epf", "socso", "eis"].some(k => String(x[k] || "").trim())) { try { const o = bsCalcOut({ salary: sal, ov: {}, adds: [] }); set("epf", lsFmt(o.v("epfEr") + o.v("epfEe"))); set("socso", lsFmt(o.v("socEr") + o.v("socEe"))); set("eis", lsFmt(o.v("eisEr") + o.v("eisEe"))); set("autoDed", 1);
+      if (!String(x.pcb || "").trim() && o.v("taxEe") > 0) { set("pcb", lsFmt(o.v("taxEe"))); set("autoPcb", 1); } } catch (e) {} }   /* PCB 空的也一起算（员工 PCB） */
     else if (sal > 0 && !x.noDed && x.autoPcb && String(x.pcb || "").trim()) { try { const pv = lsFmt(bsCalcOut({ salary: sal, ov: {}, adds: [] }).v("taxEe")); if (pv !== x.pcb) set("pcb", pv); } catch (e) {} }   /* 自动算的 PCB 跟着 Salary */
     if (t && sal > 0 && Math.abs(sal - lsNum(t.salary)) < 0.005) ["pcb", "hrdf"].forEach(k => { if (!String(x[k] || "").trim() && String(t[k] || "").trim()) set(k, t[k]); });
     /* NET 自动算：Salary + ALW + COMM − 员工 EPF / SOCSO / EIS / PCB（NETT SALARY 那种不扣）；自己打过的 NET 不动，之前自动算的跟着 Salary 改 */
-    if (sal > 0) { try { const alw = lsNum(y.alw), cm = lsNum(y.comm), nv = lsFmt(x.noDed ? sal + alw + cm : bsCalcOut({ salary: sal, bonus: alw, commission: cm, ov: {}, adds: [] }).net), cur = String(x.net || "").trim();
-      if ((!cur || (x.autoNet && cur === x.autoNetV)) && cur !== nv) { set("net", nv); set("autoNet", 1); set("autoNetV", nv); } } catch (e) {} }
+    if (sal > 0) { try { const alw = lsNum(y.alw), cm = lsNum(y.comm), dedNet = lsFmt(bsCalcOut({ salary: sal, bonus: alw, commission: cm, ov: {}, adds: [] }).net), nv = (x.noDed || zeroDed) ? lsFmt(sal + alw + cm) : dedNet, cur = String(x.net || "").trim();
+      /* 没扣（0）→ NET = Salary + ALW + COMM；之前自动算成有扣的那个数目也改回来 */
+      if ((!cur || (x.autoNet && cur === x.autoNetV) || (zeroDed && cur === dedNet)) && cur !== nv) { set("net", nv); set("autoNet", 1); set("autoNetV", nv); } } catch (e) {} }
     return y; };
   const accFillView = x => { try { return accFill(x); } catch (e) { return x; } };
   React.useEffect(() => { if (!accFresh || isReadOnlyUser()) return; const f = accFixAutoSl(list); if (f) saveRaw(f); }, [list, accFresh]);
