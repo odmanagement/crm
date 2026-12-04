@@ -7208,8 +7208,11 @@ function BsToSalSync({ currentUser }) {
           if (!x.bsId) upd.bsId = p.id;
           if (!String(x.company || "").trim() && bs.company) upd.company = String(bs.company).toUpperCase();
           if (!String(x.agent || "").trim() && bs.agent) upd.agent = String(bs.agent).replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase();
-          if (salStr && cur !== salStr && (!cur.trim() || cur === (x.bsSal || ""))) { upd.salary = salStr; upd.bsSal = salStr; }
-          [["alw", "bsAlw", alwStr], ["comm", "bsComm", commStr]].forEach(([f, bf, v]) => { const c0 = String(x[f] || ""); if (c0 === v) return; if (!c0.trim() || c0 === (x[bf] || "")) { upd[f] = v; upd[bf] = v; } });
+          /* Bank Statement 改了 SALARY / ALLOWANCE / COMMISSION → Salary Listing 跟着变（EPF / SOCSO / EIS / NET 重新算）；Bank Statement 没改，Salary Listing 自己改的就不动 */
+          let reCalc = false;
+          if (salStr && salStr !== (x.bsSal || "")) { if (cur !== salStr) { upd.salary = salStr; reCalc = true; } upd.bsSal = salStr; }
+          [["alw", "bsAlw", alwStr], ["comm", "bsComm", commStr]].forEach(([f, bf, v]) => { if (v === (x[bf] || "")) return; if (String(x[f] || "") !== v) { upd[f] = v; reCalc = true; } upd[bf] = v; });
+          if (reCalc) { if (upd.salary !== x.salary && !x.noDed) { upd.epf = ""; upd.socso = ""; upd.eis = ""; } upd.net = ""; upd.autoNet = 0; }
           if (JSON.stringify(upd) !== JSON.stringify(x)) { list[i] = upd; ch = true; } });
       }));
       if (ch) saveSal(list);
@@ -7720,6 +7723,25 @@ const ACC_SAL_SEED4 = [{"id": "accsal51", "ym": "2026-10", "company": "CARTEL KI
 const ACC_SAL_EDITORS = ["chialing", "sam"];   /* Sam 权限跟 Chialing 一样 */
 const ACC_COLK_F = () => ["#", "company", "name", "acc", "agent", ...ACC_SAL_COLS.map(c => c[0]), "total", ...ACC_SAL_EXTRA.map(c => c[0]), "receipt", "del"];
 const ACC_DED_K = ["epf", "socso", "eis", "pcb"];
+/* 名字比对（打错多一个字母也算同一个人：TAN FONG SOOON = TAN FONG SOON） */
+const slFuzzyKey = n => slNameKey(n).replace(/(.)\1+/g, "$1");
+/* Close Case → 这个月开始 Salary Listing 不再出现（以前的月份照样在） */
+const SAL_CLOSED = [[k => k === "PANGCHUNMAN", "2026-11"], [k => k.startsWith("SUZANNA"), "2026-11"]];
+const slClosedFrom = n => { const k = slNameKey(n); if (!k) return ""; const c = SAL_CLOSED.find(([f]) => f(k)); return c ? c[1] : ""; };
+const slIsClosed = x => { const f = x && slClosedFrom(x.name); return !!f && String(x.ym || "") >= f; };
+/* 同一个月、同一个人（名字一样 / 打错一点点，户口一样或有一边空）→ 重复，合并成一行 */
+const accDedupe = list => { if (!Array.isArray(list)) return null; const dg = v => String(v || "").replace(/\D/g, ""), out = list.slice(); let ch = false;
+  const bsK = new Set((window.__crmBsPeople || []).map(p => p && slNameKey(p.name)).filter(Boolean));
+  for (let i = 0; i < out.length; i++) { const a = out[i]; if (!a || !a.ym || String(a.ym) < "2026-11" || !slFuzzyKey(a.name)) continue;
+    for (let j = i + 1; j < out.length; j++) { const b = out[j]; if (!b || b.ym !== a.ym || slFuzzyKey(b.name) !== slFuzzyKey(a.name)) continue;
+      const da = dg(a.acc), db = dg(b.acc); if (da && db && da !== db) continue;
+      const score = x => (x.slChk ? 4 : 0) + (x.updBy ? 2 : 0) + (x.autoSl ? 0 : 1);
+      let keep = score(b) > score(out[i]) ? b : out[i], drop = keep === b ? out[i] : b; keep = { ...keep };
+      Object.keys(drop).forEach(k => { if (k === "id" || k === "sty" || k === "autoSl" || k === "autoSlFix") return; const v = keep[k]; if ((v === undefined || v === null || String(v).trim() === "") && drop[k] !== undefined && String(drop[k]).trim() !== "") keep[k] = drop[k]; });
+      if ((drop.receipt || []).length) keep.receipt = Array.from(new Set([...(keep.receipt || []), ...drop.receipt]));
+      if (!bsK.has(slNameKey(keep.name)) && bsK.has(slNameKey(drop.name))) keep.name = drop.name;   /* 名字用 Bank Statement 那个（拼对的） */
+      out[i] = keep; out.splice(j, 1); j--; ch = true; } }
+  return ch ? out : null; };
 const ACC_SAL_EXTRA = [["pct", "%", "t"], ["one", "1%", "m"], ["fee", "CHARGE", "m"], ["inv", "INVOICE", "m"], ["prof", "PROFIT", "m"], ["payto", "PAY TO", "t"]];   /* TOTAL 后面的几栏（名字可以再改） */
 const ACC_COLK = ACC_COLK_F();
 const ACC_COLT = Object.fromEntries([["company", "COMPANY"], ["name", "NAME"], ["acc", "ACC NUMBER"], ["agent", "AGENT"], ...ACC_SAL_COLS, ["total", "TOTAL"], ...ACC_SAL_EXTRA.map(c => [c[0], c[1]]), ["receipt", "RECEIPT"]]);
@@ -7766,7 +7788,7 @@ function AccSalaryPage({ currentUser }) {
   /* Salary Status 按了 STOP SALARY → 那个月开始 Salary Listing 不显示（以前的月份照样在；改回别的就回来） */
   const stopYm = x => { const k = x && x.name && slNameKey(x.name), m = window.__crmSalStopYm || {}; return k && window.__crmSalStop && window.__crmSalStop.has(k) ? m[k] || "" : ""; };
   const isStopped = x => { const s0 = stopYm(x); return !!s0 && String(x.ym || "") >= s0; };
-  const isEnded = x => { const e = x && x.name && endYm[slNameKey(x.name)]; return (!!e && String(x.ym || "") >= e) || isStopped(x); };
+  const isEnded = x => { const e = x && x.name && endYm[slNameKey(x.name)]; return (!!e && String(x.ym || "") >= e) || isStopped(x) || slIsClosed(x); };
   const endedRows = items.filter(x => x.ym === ym && isEnded(x));
   /* 10 月之后的月份：顺序跟着 10 月（10 月没有的人放后面） */
   /* 10 月之后的月份：照 10 月同名字那一行 → 颜色（只跟一次）、公司 / 户口 / Agent（空的才填）、EPF / SOCSO / EIS（空的就照 Salary 算，跟 10 月一样是雇主 + 员工）、PCB / HRDF（Salary 跟 10 月一样才照抄） */
@@ -7788,7 +7810,8 @@ function AccSalaryPage({ currentUser }) {
   const refIdx = new Map(); items.filter(x => x.ym === ACC_REF_YM).forEach((x, i) => { const k = slNameKey(x.name); if (k && !refIdx.has(k)) refIdx.set(k, i); });
   const allRows = items.filter(x => x.ym === ym && !isEnded(x)).map(accFillView).map((x, i) => [x, ym > ACC_REF_YM && refIdx.has(slNameKey(x.name)) ? refIdx.get(slNameKey(x.name)) : 1e6 + i]).sort((a, b) => ((a[0].lbl === "RC") - (b[0].lbl === "RC")) || a[1] - b[1]).map(a => a[0]);   /* RENCAI（RC）全部放最下面 */
   React.useEffect(() => { if (!canEdit || !accFresh || !Array.isArray(list)) return; let ch = false;
-    const next = items.map(x => { const y = accFill(x); if (y !== x) ch = true; return y; });
+    let next = items.map(x => { const y = accFill(x); if (y !== x) ch = true; return y; });
+    const dd = accDedupe(next); if (dd) { next = dd; ch = true; }   /* 重复的人 → 合并 */
     if (ch) saveRaw(next); }, [list, accFresh]);
   const rows = allRows.filter(x => !sql || [x.name, x.company, x.agent, x.lbl, x.acc].join(" ").toLowerCase().includes(sql));
   const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, [k]: v, ...(k === "company" || k === "agent" ? { ["man_" + k]: 1 } : {}), updBy: currentUser, updAt: Date.now() } : x));
@@ -7822,7 +7845,8 @@ function AccSalaryPage({ currentUser }) {
   const td = { border: B, padding: "4px 6px", fontSize: 13.5, background: "#fff", whiteSpace: "nowrap" };
   const th = { border: B, padding: "6px 6px", fontWeight: 900, fontSize: 12.5, textAlign: "center", fontFamily: "'Times New Roman',serif" };
   const inp = { border: "none", outline: "none", background: "transparent", font: "inherit", color: "inherit", textDecoration: "inherit", width: "100%", padding: 0 };
-  const money = (x, k) => !canEdit ? h("div", { style: { textAlign: "right", fontVariantNumeric: "tabular-nums" } }, x[k] || "") : h(DebouncedInput, { style: { ...inp, textAlign: "right", fontVariantNumeric: "tabular-nums" }, value: x[k] || "",
+  const noCt = (k, v) => (k === "salary" || k === "epf") ? String(v || "").replace(/\.00$/, "") : (v || "");   /* SALARY / EPF 后面不要 .00 */
+  const money = (x, k) => !canEdit ? h("div", { style: { textAlign: "right", fontVariantNumeric: "tabular-nums" } }, noCt(k, x[k])) : h(DebouncedInput, { style: { ...inp, textAlign: "right", fontVariantNumeric: "tabular-nums" }, value: noCt(k, x[k]),
     onCommit: v => { const t = String(v || "").trim(); upd(x.id, k, t && /^-?[\d,]*\.?\d*$/.test(t) ? lsFmt(lsNum(t)) : t); } });
   const text = (x, k, w) => !canEdit ? h("div", { style: { minWidth: w, whiteSpace: "nowrap" } }, x[k] || "") : h(DebouncedInput, { style: { ...inp, minWidth: w }, value: x[k] || "", onCommit: v => upd(x.id, k, v.trim().toUpperCase()) });
   const FLDS = ["company", "name", "acc", "agent", ...ACC_SAL_COLS.map(c => c[0]), "total", ...ACC_SAL_EXTRA.map(c => c[0])];
@@ -7841,7 +7865,7 @@ function AccSalaryPage({ currentUser }) {
       if (sp === 1) c.style.display = hc ? "none" : ""; else { const v = sp - hc; c.style.display = v > 0 ? "" : "none"; if (v > 0) c.colSpan = v; }
       col += sp; }); }); });
   useSheetSize("sheet_size_acc_salary", tblRef, currentUser);   /* 拉格子间距：只有 Chialing */
-  const cs = (x, f) => { const t = (x.sty || {})[f]; if (!t) return {}; return { ...(t.c ? { color: t.c } : {}), ...(t.bg ? { background: t.bg } : {}), ...(t.b ? { fontWeight: 900 } : {}), ...(t.s ? { textDecoration: "line-through" } : {}) }; };
+  const cs = (x, f) => { const t = (x.sty || {})[f]; if (!t) return {}; return { ...(t.c ? { color: t.c } : {}), ...(t.bg ? { background: t.bg === "none" ? "#fff" : t.bg } : {}), ...(t.b ? { fontWeight: 900 } : {}), ...(t.s ? { textDecoration: "line-through" } : {}) }; };
   const pe = (x, f) => !canEdit ? {} : { onContextMenu: e => { e.preventDefault(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); },
     onClickCapture: paint ? e => { e.preventDefault(); e.stopPropagation(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); } : undefined };
   const setSty = (id, f, patch, whole) => save(items.map(x0 => { if (x0.id !== id) return x0; const x = accFillView(x0), st = { ...(x.sty || {}) };   /* 先照 10 月补好颜色（styInit），之后不会再被 10 月的颜色盖回去 */
@@ -7911,7 +7935,7 @@ function AccSalaryPage({ currentUser }) {
             h("td", { style: { ...td, textAlign: "center", padding: 2 } }, canEdit && h("button", { title: "删除", onClick: () => del(x), style: { border: "none", background: "none", cursor: "pointer", padding: 2 } }, h(Trash2, { size: 13, color: "#cbd5e1" })))))),
         rows.length > 0 && h("tfoot", null, h("tr", null,
           h("td", { colSpan: 5, style: { ...td, fontWeight: 900, textAlign: "right", background: "#f8fafc" } }, "TOTAL（" + rows.length + " 人" + (sql ? " · 搜索中" : "") + "）"),
-          ...ACC_SAL_COLS.map(([k]) => h("td", { key: k, style: { ...td, textAlign: "right", fontWeight: 900, background: "#f8fafc", fontVariantNumeric: "tabular-nums" } }, sum(k) ? lsFmt(sum(k)) : "")),
+          ...ACC_SAL_COLS.map(([k]) => h("td", { key: k, style: { ...td, textAlign: "right", fontWeight: 900, background: "#f8fafc", fontVariantNumeric: "tabular-nums" } }, sum(k) ? noCt(k, lsFmt(sum(k))) : "")),
           h("td", { style: { ...td, textAlign: "right", fontWeight: 900, background: "#fde047", fontVariantNumeric: "tabular-nums" } }, lsFmt(sum("total"))),
           ...ACC_SAL_EXTRA.map(([k, , t], ei) => h("td", { key: k, style: { ...td, textAlign: "right", fontWeight: 900, background: "#f8fafc", fontVariantNumeric: "tabular-nums", ...(ei === 0 ? { borderLeft: "2px solid #334155" } : {}) } }, t === "m" && sum(k) ? lsFmt(sum(k)) : "")),
           h("td", { style: { ...td, background: "#f8fafc" } }), h("td", { style: { ...td, background: "#f8fafc" } }))))),
@@ -7925,7 +7949,7 @@ function AccSalaryPage({ currentUser }) {
         h("label", { title: "其他颜色", style: { display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer" } }, "🎨", h("input", { type: "color", value: PS.c || "#000000", onChange: e => setSty(P.id, pop.f, { c: e.target.value }, whole), style: { width: 28, height: 24, border: "none", padding: 0, background: "none", cursor: "pointer" } }))),
       h("div", { style: { marginBottom: 6 } }, "Highlight（底色）"),
       h("div", { style: { display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 10 } },
-        h("button", { onClick: () => setSty(P.id, pop.f, { bg: "" }, whole), style: { height: 24, borderRadius: 6, border: !PS.bg ? "2px solid #111" : "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: 11, fontWeight: 900, padding: "0 6px" } }, "无"),
+        h("button", { onClick: () => setSty(P.id, pop.f, { bg: "none" }, whole), style: { height: 24, borderRadius: 6, border: !PS.bg || PS.bg === "none" ? "2px solid #111" : "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: 11, fontWeight: 900, padding: "0 6px" } }, "无"),
         HL.map(c => h("button", { key: c, onClick: () => setSty(P.id, pop.f, { bg: c }, whole), style: { width: 24, height: 24, borderRadius: 6, border: PS.bg === c ? "2px solid #111" : "1px solid #cbd5e1", background: c, cursor: "pointer", padding: 0 } })),
         h("label", { title: "其他颜色", style: { display: "inline-flex", alignItems: "center", gap: 3, cursor: "pointer" } }, "🎨", h("input", { type: "color", value: PS.bg || "#ffff00", onChange: e => setSty(P.id, pop.f, { bg: e.target.value }, whole), style: { width: 28, height: 24, border: "none", padding: 0, background: "none", cursor: "pointer" } }))),
       h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } },
@@ -8565,7 +8589,8 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
     if (!Array.isArray(accL)) return;
     const nx = stM, me = canonUser(window.__crmUser || ""); let list = accL.slice(), ch = false;
     rows.forEach(r => { const k = slNameKey(r.c.name); if (!k) return; const bp = bpOf(r.c.name); if (bp && bp.ended) return;
-      const st = r.stopped ? "stop" : r.st, i = list.findIndex(x => x && x.ym === nx && slNameKey(x.name) === k);
+      if (slClosedFrom(r.c.name) && nx >= slClosedFrom(r.c.name)) return;   /* Close Case 不放进 Salary Listing */
+      const fk = slFuzzyKey(r.c.name), st = r.stopped ? "stop" : r.st, i = list.findIndex(x => x && x.ym === nx && (slNameKey(x.name) === k || slFuzzyKey(x.name) === fk));
       /* NETT SALARY：NET 自动填上个月（之前最近一个月）的 NET */
       const prevNet = () => { const pv = list.filter(x => x && x.ym < nx && slNameKey(x.name) === k && String(x.net || "").trim()).sort((x, y) => x.ym < y.ym ? 1 : -1)[0]; return pv ? pv.net : ""; };
       /* ALLOWANCE → ALW 那格黄色；COMMISSION → COMM 那格黄色（提醒要填） */
