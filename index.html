@@ -6274,7 +6274,11 @@ const lfFunderDone = r => { const n = lfNorm(r) || {}, pays = n.toBankPays || []
 /* 谁先上传照片 / 按已付，就只有那个人（或老板）可以再改照片和已付 */
 const lfCanEdit = (owner, me) => !owner || sameUser(owner, me) || isMissionBoss(me);
 /* 存档可以改的人：Admin（建立的人）/ 老板 / Admin 开权限给的 staff（editors） */
-const draftCanEdit = (d, me) => !!d && (lfCanEdit(d.by, me) || (Array.isArray(d.editors) && d.editors.some(u => sameUser(u, me))));
+/* PL Costing 打勾 Closing → 锁死（谁都不能改，只有老板可以取消打勾） */
+/* Car Costing：DONE 三个（SALARY + COSTING + CUSTOMER）都选了 = 完成 → 一样锁死 */
+const carDoneFull = dn => !!dn && Array.isArray(dn.types) && ["salary", "costing", "customer"].every(k => dn.types.includes(k));
+const costClosedSync = ext => { try { window.__costClosed = new Set((Array.isArray(ext) ? ext : []).filter(x => x && (x.closing || carDoneFull(x.done))).map(x => x.id)); } catch (e) {} };
+const draftCanEdit = (d, me) => !!d && !(window.__costClosed && window.__costClosed.has(d.id)) && (lfCanEdit(d.by, me) || (Array.isArray(d.editors) && d.editors.some(u => sameUser(u, me))));
 
 /* 年份归档：按年份 + 「全部」 */
 const yrOfItem = x => { const d = String((x && (x.date || x.submitDate)) || ""); const m = /^(\d{4})-/.exec(d) || /\/(\d{4})$/.exec(d); if (m) return m[1]; return x && x.at ? String(new Date(x.at).getFullYear()) : ""; };
@@ -7045,6 +7049,7 @@ window.__crmCostOpen = costOpen;
 function CostingAutoSync({ currentUser }) {
   const [drafts, saveDrafts, fresh] = useCloudList("form_drafts");
   const [cExt] = useCloudList("costing_extras");
+  React.useEffect(() => costClosedSync(cExt), [cExt]);   /* Closing 锁死的名单（全部页面都用） */
   const [cMeta] = useCloudList("costing_meta");
   /* Bank Statement 的颜色（黄 / 蓝）：PL Costing 里面没有那个月 → 自动变回空白 */
   const clrT = React.useRef(0);
@@ -7097,6 +7102,7 @@ function CostingAutoSync({ currentUser }) {
       let changed = false; const marks = [];
       const next = drafts.map(d => {
         if (!d || !/COSTING_PART/i.test(d.file || "") || !d.native || !d.native.data) return d;
+        if (window.__costClosed && window.__costClosed.has(d.id)) return d;   /* Closing 锁死 → 不再自动改 */
         const k = K(d.native.data.clientName || d.title); if (!k) return d;
         const p = P.find(x => K(x.name) === k) || null, L = LL.find(x => K(x.name) === k) || null;
         const ap = AP ? (AP[k.replace(/\s*\(\d+\)$/, "")] || null) : null, hasPla = ((d.native.data.parts || {}).partBBody || []).some(r => r && r.auto && String(r.cid || "").startsWith(PLA_PFX));
@@ -7123,10 +7129,10 @@ function CostingAutoSync({ currentUser }) {
   }, [fresh, drafts, tick]);
   return null;
 }
-/* Salary Listing（2026 年 12 月开始）每个月的 NET → 自动加一行去 Bank Statement / Rencai 同名字的人（只填数目，日期自己填）
+/* Salary Listing（2026 年 11 月开始）每个月的 NET → 自动加一行去 Bank Statement / Rencai 同名字的人（只填数目，日期自己填）
    · 只由那个人头的主人（或代填的人）来加，避免两边一起加
    · 加过的月份记在 slDone，删掉了也不会再加回来；Salary Listing 的 NET 改了 → 那一行没手动改过就跟着改 */
-const SAL_BS_FROM = "2026-12";
+const SAL_BS_FROM = "2026-11";
 const SAL_CHECK_USERS = ["chialing", "sam"];   /* Salary Listing 打勾（check 好了）→ NET 才自动跳去 Bank Statement / Rencai */
 function SalToBsSync({ currentUser }) {
   const [sal, , sFresh] = useCloudList("acc_salary");
@@ -8016,9 +8022,9 @@ function CommissionPage({ currentUser, clients }) {
     const isCar = d.file === "CAR_SALES_QUOTATION.html", date0 = e.date || d.date || iso(d.c0 || d.at);
     if (isCar) { const dn = e.done || d.done; if (!dn) return;   /* Car Costing：DONE 那格一选（SALARY / COSTING / CUSTOMER 任何一个）就跳进来 */
       rows.push({ id: "cs:" + d.id, type: "CAR", name: carClientName(d) || (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: iso(dn.at) || date0, amt: m && m.subtotal != null ? m.subtotal : 0 }); return; }
-    if (!costPaid(m)) return;
+    const cl = e.closing || d.closing; if (!cl) return;   /* PL Costing：Balance 旁边打勾 Closing 才出现 */
     const kind = /FUTURE/i.test(d.file) ? "FUTURE" : /FINPRO/i.test(d.file) ? "FINPRO" : "PL";
-    rows.push({ id: "pl:" + d.id, type: kind, name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: date0, amt: m.subtotal || 0 }); });
+    rows.push({ id: "pl:" + d.id, type: kind, name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: iso(cl.at) || date0, amt: (m && m.subtotal) || 0 }); });
   const cmOf = id => (Array.isArray(cm) ? cm : []).find(x => x && x.id === id) || {};
   const setCm = (id, p) => { const cur = Array.isArray(cm) ? cm : [], o = cur.find(x => x && x.id === id) || { id }; saveCm([...cur.filter(x => x && x.id !== id), { ...o, ...p, id, by: me, at: Date.now() }]); };
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
@@ -8127,7 +8133,7 @@ function CommissionPage({ currentUser, clients }) {
               h("td", { style: { ...td, ...bg, textAlign: "center" } }, h("button", { disabled: ro, onClick: () => setCm(r.id, { paid: c.paid ? null : { by: me, at: Date.now() } }),
                 title: c.paid ? "已确认支付 · " + String(c.paid.by || "").toUpperCase() + " · " + new Date(c.paid.at || 0).toLocaleDateString("en-GB") + "（按一下取消）" : "按一下 = 确认支付",
                 style: { width: 26, height: 26, borderRadius: 7, border: "2px solid " + (c.paid ? "#16a34a" : "#cbd5e1"), background: c.paid ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro ? "default" : "pointer", padding: 0 } }, c.paid ? "✓" : ""))); })))),
-    h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing：Balance 没欠（0 或负数）就出现；Car Costing：DONE 那格选了就出现。"));
+    h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing：Balance 旁边打勾 Closing 才出现；Car Costing：DONE 那格选了就出现。"));
 }
 /* ===== ACCOUNT → Car Rental：名字 · 每月供期 · 平台 · Model · 老板租出去多少（每月）· 赚多少 ===== */
 /* ===== SALES → Property：跟 Google Sheet 一样的栏；可以从 Google Sheet 复制整片贴进来 ===== */
@@ -11472,7 +11478,13 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
   /* Done / Commission / 照片 另外存在一个小的云端 key（costing_extras），不跟很大的表格存档挤在一起，存得快、刷新不会不见 */
   const [ext, saveExt] = useCloudList("costing_extras");
   const extRef = React.useRef(ext); extRef.current = ext;
-  const EXT_KEYS = ["photos", "commPhotos", "comm", "done", "chk", "bad", "date"];
+  const EXT_KEYS = ["photos", "commPhotos", "comm", "done", "chk", "bad", "date", "closing"];
+  costClosedSync(ext); React.useEffect(() => costClosedSync(ext), [ext]);
+  /* Closing 打勾：Admin 打；打了就锁死，只有老板可以取消 */
+  const setClosing = (d, on) => { const cur = Array.isArray(extRef.current) ? extRef.current : [], old = cur.find(x => x.id === d.id) || { id: d.id };
+    const base = {}; EXT_KEYS.forEach(k => { if (d[k] !== undefined) base[k] = d[k]; });
+    const rec = { ...base, ...old, closing: on ? { by: me, at: Date.now() } : null, id: d.id, at: Date.now(), by: me };
+    const next = [...cur.filter(x => x.id !== d.id), rec]; extRef.current = next; costClosedSync(next); saveExt(next); };
   const withExt = d => { const e = (ext || []).find(x => x.id === d.id); if (!e) return d; const o = { ...d }; EXT_KEYS.forEach(k => { if (k in e) o[k] = e[k]; }); return o; };
   const patchD = (d, p) => { if (!draftCanEdit(d, me)) return;
     const cur = Array.isArray(extRef.current) ? extRef.current : [], old = cur.find(x => x.id === d.id) || { id: d.id };
@@ -11485,7 +11497,12 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
   const carDoneList = d => !d.done ? [] : Array.isArray(d.done.types) ? d.done.types : [d.done.type || "costing"];
   const carDoneType = d => carDoneList(d).map(t => (CAR_DONE.find(x => x[0] === t) || [t, t])[1]).join(" + ");
   const toggleCarDone = (d, t) => { const cur = carDoneList(d), next = cur.includes(t) ? cur.filter(x => x !== t) : CAR_DONE.map(x => x[0]).filter(x => x === t || cur.includes(x));
-    patchD(d, { done: next.length ? { types: next, by: me, at: Date.now() } : null }); monetSfx("save"); };
+    const full = next.length === CAR_DONE.length, val = next.length ? { types: next, by: me, at: Date.now() } : null;
+    if (full && !window.confirm("DONE 全部完成？\n\n完成后整份锁死，不能再改任何东西（只有老板可以取消）。")) return;
+    if (carDoneFull(d.done)) { if (!isMissionBoss(me)) return;   /* 锁死了：只有老板可以取消 */
+      const cur2 = Array.isArray(extRef.current) ? extRef.current : [], old = cur2.find(x => x.id === d.id) || { id: d.id };
+      const next2 = [...cur2.filter(x => x.id !== d.id), { ...old, done: val, id: d.id, at: Date.now(), by: me }]; extRef.current = next2; costClosedSync(next2); saveExt(next2); monetSfx("save"); return; }
+    patchD(d, { done: val }); if (full) { try { costClosedSync(extRef.current); } catch (e) {} } monetSfx("save"); };
   const toggleDone = d => { patchD(d, { done: d.done ? null : { by: me, at: Date.now() } }); monetSfx("save"); };
   const th = S.th, td = S.td;
   const hasCar = tools.some(t => t.file === "CAR_SALES_QUOTATION.html");
@@ -11548,7 +11565,8 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
           const closed = !ld && costPaid(m);   /* Balance 没欠（0 或 负数）= 付清了 → 变色 */
           const isDone = hasCar && !!d.done;   /* Car Costing：按了 Done → 整行紫色 */
           const isBad = !hasCar && !!d.bad;   /* 跑了、钱收不回 → 整行红色 */
-          const bg = isBad ? { background: "#fecaca", borderColor: "#fca5a5" } : isDone ? { background: "#ede9fe", borderColor: "#ddd6fe" } : closed ? { background: "#ede9fe", borderColor: "#ddd6fe" } : {};   /* 付清了（Balance 0）→ 整行紫色 */
+          const isCl = !hasCar && !!d.closing;   /* Closing 打勾 → 整行浅红、锁死 */
+          const bg = isBad ? { background: "#fecaca", borderColor: "#fca5a5" } : isCl ? { background: "#ffe4e6", borderColor: "#fecdd3" } : isDone ? { background: "#ede9fe", borderColor: "#ddd6fe" } : closed ? { background: "#ede9fe", borderColor: "#ddd6fe" } : {};   /* 付清了（Balance 0）→ 整行紫色 */
           return h("tr", { key: d.id, className: isBad ? "cz-bad" : (isDone || closed) ? "cz-done" : undefined, title: isBad ? "跑了 · 钱收不回 · " + String(d.bad.by || "").toUpperCase() + " · " + new Date(d.bad.at || 0).toLocaleDateString("en-GB") : isDone ? "DONE（" + carDoneType(d).toUpperCase() + "）· " + String(d.done.by || "").toUpperCase() + " · " + new Date(d.done.at || 0).toLocaleDateString("en-GB") : closed ? "已付清 · CLOSING" : undefined },
             h("td", { style: { ...td, ...bg, ...bg } }, h("button", { onClick: () => onOpen(t, d), style: { border: "none", background: "linear-gradient(135deg,#ef4444,#b91c1c)", color: "#fff", borderRadius: 999, padding: "5px 12px", fontWeight: 900, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" } }, "📄 PDF")),
             h("td", { style: { ...td, ...bg, fontWeight: 700 } }, m.agent || "—"),
@@ -11559,12 +11577,18 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
               return h("td", { style: { ...td, ...bg, whiteSpace: "nowrap", fontWeight: 800, color: d.date ? "#0f172a" : "#64748b" } }, can ? h("input", { type: "date", value: ymd, title: d.date ? "日期（手动改过）" : "日期（自动）— 点一下可以改", onChange: e => patchD(d, { date: e.target.value || null }),
                 style: { border: "1px solid transparent", background: "transparent", fontWeight: 800, fontFamily: "inherit", fontSize: 12.5, color: "inherit", cursor: "pointer", padding: "2px 4px", borderRadius: 6 } }) : show); })(),
             h("td", { style: { ...td, ...bg, ...S.tdNum, fontWeight: 800, opacity: stale ? .55 : 1 }, title: stale ? "重新计算中…" : undefined }, ld ? "…" : m.subtotal != null ? "RM " + lsFmt(m.subtotal) : "—"),
-            h("td", { style: { ...td, ...bg, ...S.tdNum, fontWeight: 900, opacity: stale ? .55 : 1, color: (m.balance || 0) > 0.004 ? "#b91c1c" : "#15803d" }, title: stale ? "重新计算中…" : undefined }, ld ? "…" : m.balance != null ? "RM " + lsFmt(m.balance) : "—"),
+            h("td", { style: { ...td, ...bg, ...S.tdNum, fontWeight: 900, opacity: stale ? .55 : 1, color: (m.balance || 0) > 0.004 ? "#b91c1c" : "#15803d", whiteSpace: "nowrap" }, title: stale ? "重新计算中…" : undefined }, ld ? "…" : m.balance != null ? "RM " + lsFmt(m.balance) : "—",
+              !hasCar && (() => { const on = !!d.closing, canOn = !on && draftCanEdit(d, me), canOff = on && isMissionBoss(me);
+                return h("button", { disabled: !(canOn || canOff),
+                  onClick: () => { if (canOn) { if (!window.confirm("「" + (m.client || d.title || "") + "」Closing？\n\n打勾后整份锁死，不能再改任何东西，会自动跳去 Commission。")) return; setClosing(d, true); monetSfx("save"); }
+                    else if (canOff) { if (!window.confirm("取消「" + (m.client || d.title || "") + "」的 Closing？（会解锁、从 Commission 拿掉）")) return; setClosing(d, false); } },
+                  title: on ? "✓ CLOSING · " + String(d.closing.by || "").toUpperCase() + " · " + new Date(d.closing.at || 0).toLocaleDateString("en-GB") + "（锁死" + (canOff ? "；老板可以按一下取消" : "") + "）" : canOn ? "打勾 = Closing（锁死 + 跳去 Commission）" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以打勾",
+                  style: { marginLeft: 8, verticalAlign: "middle", width: 22, height: 22, borderRadius: 6, border: "2px solid " + (on ? "#e11d48" : "#fda4af"), background: on ? "#e11d48" : "#fff", color: "#fff", fontSize: 13, fontWeight: 900, lineHeight: "16px", padding: 0, cursor: canOn || canOff ? "pointer" : "default", display: "inline-flex", alignItems: "center", justifyContent: "center" } }, on ? "✓" : ""); })()),
             hasCar && h("td", { style: { ...td, ...bg, ...S.tdNum, fontWeight: 900, color: "#0369a1" } }, ld ? "…" : m.custBal != null ? "RM " + lsFmt(m.custBal) : "—"),
             hasCar && h("td", { style: { ...td, ...bg, minWidth: 170 } }, h("div", { style: { display: "flex", flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "nowrap" } },
               h("div", { style: { display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-start" } },
                 /* 只显示选了的；按一下取消 */
-                CAR_DONE.filter(([k]) => carDoneList(d).includes(k)).map(([k, l]) => h("button", { key: k, disabled: !can, onClick: () => toggleCarDone(d, k), title: can ? "按一下取消" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以改",
+                CAR_DONE.filter(([k]) => carDoneList(d).includes(k)).map(([k, l]) => h("button", { key: k, disabled: !(can || (carDoneFull(d.done) && isMissionBoss(me))), onClick: () => toggleCarDone(d, k), title: carDoneFull(d.done) ? "DONE 全部完成 · 锁死" + (isMissionBoss(me) ? "（老板可以按一下取消）" : "") : can ? "按一下取消" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以改",
                   style: { border: "1px solid #7c3aed", borderRadius: 999, padding: "3px 10px", fontWeight: 900, fontSize: 11, fontFamily: "inherit", cursor: can ? "pointer" : "default", whiteSpace: "nowrap", background: "#7c3aed", color: "#fff" } }, "✓ " + l)),
                 /* 还没选的 → 从小选单加 */
                 can && CAR_DONE.some(([k]) => !carDoneList(d).includes(k)) && h("select", { value: "", onChange: e => { if (e.target.value) toggleCarDone(d, e.target.value); }, title: "加 Done",
