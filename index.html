@@ -11090,8 +11090,7 @@ function CompanyFilesPage({ third } = {}) {
   const psTools = (() => { if (!psOpen) return null;
     const co = all.find(x => x.name === psOpen.name), full = String((co && (co.full || co.name)) || psOpen.name).trim();
     const loc = u => u && /\.html(\?|$)/i.test(String(u)) && !/^https?:/i.test(String(u)) ? String(u).replace(/^\.?\//, "").split("?")[0] : null;
-    let list = psOpen.kind === "Bank Letter" || !co ? [] : [[co.isNew && loc(co.pUrl), "Payslip"], [loc(co.cUrl), "Confirmation Letter"], [loc(co.oUrl), "Letter of Offer"]].filter(a => a[0]).map(([f, k]) => ({ name: full + " " + k, file: f }));
-    if (!list.some(x => x.file === psOpen.file)) list = [{ name: full + " " + (psOpen.kind || "Payslip"), file: psOpen.file }, ...list];
+    const list = [{ name: full + " " + (psOpen.kind || "Payslip"), file: psOpen.file }];   /* 每一种自己一页（Payslip / CL / OF 不混在一起） */
     return { full, list, key: list.map(x => x.file).join("|") }; })();
   return h("div", { className: "co-wrap cpw" },
     h("style", null, css),
@@ -11835,8 +11834,15 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
       let vals = (open.draft.values || []).map(([k, v]) => String(k).split("#")[0] === "fDocType" && v === "NO NEED" ? [k, "PDF ONLY"] : [k, v]);
       formWriteValues(d, vals);
       if (open.draft.prefill && !vals.length && open.draft.fromPayslip) setTimeout(() => { try {   /* Payslip 自动开的 CL / OF：第一次打开先填好员工资料 */
-        const dd = doc(), w = frameRef.current.contentWindow, pf = open.draft.prefill;
-        Object.keys(pf).forEach(k => { const el = dd.getElementById(k); if (!el || String(el.value || "").trim()) return; el.value = pf[k]; ["input", "change"].forEach(ev => el.dispatchEvent(new w.Event(ev, { bubbles: true }))); });
+        const dd = doc(), w = frameRef.current.contentWindow, pf = open.draft.prefill, isPs = /_Payslip_Generator\.html$/i.test(open.tool.file || "");
+        if (isPs) { try { if (typeof w.__crmNewBlank === "function") w.__crmNewBlank(); } catch (e) {} }   /* Payslip：先清空，再填这个员工 */
+        const q = s => { try { return dd.querySelector(s); } catch (e) { return null; } };
+        const MAP = isPs ? { fName: ["#fName", 'input[data-f="name"]'], fIC: ["#fIC", 'input[data-f="ic"]'], fPos: ["#fPos", 'input[data-f="position"]', 'input[data-f="desig"]'],
+            fSal: ["#eBasic", 'input[data-l="earn"][data-i="0"][data-p="a"]', "#earn .it .v"], fJoin: ['input[data-f="joined"]', 'input[data-f="join"]'] } : null;
+        Object.keys(pf).forEach(k => { const el = isPs ? (MAP[k] || []).map(q).find(Boolean) : dd.getElementById(k); if (!el || String(el.value || "").trim()) return;
+          let v = pf[k]; if (isPs && k === "fJoin" && el.type !== "date") { const [y, m, d2] = String(v).split("-"); v = d2 + "/" + m + "/" + y; }
+          if (isPs && k === "fSal") { const n = Number(v); if (!isNaN(n)) v = n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+          el.value = v; ["input", "change"].forEach(ev => el.dispatchEvent(new w.Event(ev, { bubbles: true }))); });
         try { if (typeof w.render === "function") w.render(); } catch (e) {}
       } catch (e) { console.error(e); } }, 300);
       else if (open.draft.prefill && !vals.length) setTimeout(() => { try { agreeApplyPrefill(doc(), open.draft.prefill); } catch (e) { console.error(e); } }, 300);   /* PL Costing 自动开的 Future Agreement：第一次打开先填好 */
@@ -12003,15 +12009,22 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     } catch (e) {}
     r.fName = String(r.fName || "").toUpperCase(); r.fSal = String(r.fSal || "").replace(/[^0-9.]/g, ""); if (r.fIC) r.fIC = icDash(r.fIC);
     Object.keys(r).forEach(k => { if (!r[k]) delete r[k]; }); return r; };
+  /* Company 的 Payslip / CL / OF：任何一份存档 → 同一个员工的另外两份自动开好（Name / IC / Position / Salary / 入职日期）；Bank Letter 不用 */
   const psLetters = (nd, list) => {
     try {
-      if (!/_Payslip_Generator\.html$/i.test(nd.file || "")) return list;
-      const co = [...NEW_COMPANY_FILES, ...THIRD_PARTY_FILES].find(c => c.file === nd.file); if (!co) return list;
-      const pf = psReadEmp(); if (!pf.fName) return list;
+      const f0 = nd.file || "";
+      const co = [...NEW_COMPANY_FILES, ...THIRD_PARTY_FILES].find(c => c.file === f0 || c.cl === f0 || c.of === f0); if (!co) return list;
+      let pf = {};
+      if (/_Payslip_Generator\.html$/i.test(f0)) pf = psReadEmp();
+      else { const d = doc(); const gv = id => String((d && d.getElementById(id) || {}).value || "").trim();
+        pf = { fName: gv("fName").toUpperCase(), fIC: gv("fIC") ? icDash(gv("fIC")) : "", fPos: gv("fPos"), fSal: gv("fSal").replace(/[^0-9.]/g, ""), fJoin: /^\d{4}-\d{2}-\d{2}$/.test(gv("fJoin")) ? gv("fJoin") : "" };
+        Object.keys(pf).forEach(k => { if (!pf[k]) delete pf[k]; }); }
+      if (!pf.fName) return list;
       let out = list; const now = Date.now();
-      [[co.cl, "Confirmation Letter"], [co.of, "Letter of Offer"]].forEach(([f, kind]) => { if (!f) return;
-        const ex = out.find(x => x && !x.deleted && x.file === f && (x.fromPayslip === nd.id || String(x.title || "").trim().toUpperCase() === pf.fName));
-        if (ex) { if (!(ex.values && ex.values.length)) out = out.map(x => x.id === ex.id ? { ...x, title: pf.fName, prefill: pf, at: now } : x); return; }   /* 已经有了：还没打开改过 → 跟着更新；改过的不动 */
+      [[co.file, "Payslip"], [co.cl, "Confirmation Letter"], [co.of, "Letter of Offer"]].forEach(([f, kind]) => { if (!f || f === f0 || !/\.html$/i.test(f)) return;
+        const tk = x => String(x.title || "").trim().toUpperCase().replace(/\s*-\s*(JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER)\s+\d{4}.*$/, "").replace(/\s*\(\d+\)$/, "");
+        const ex = out.find(x => x && !x.deleted && x.file === f && (x.fromPayslip === nd.id || tk(x) === pf.fName));
+        if (ex) { if (!(ex.values && ex.values.length) && ex.prefill) out = out.map(x => x.id === ex.id ? { ...x, title: pf.fName, prefill: pf, at: now } : x); return; }   /* 已经有了：还没打开改过 → 跟着更新；改过的不动 */
         out = [{ id: uid(), file: f, form: co.name + " " + kind, title: pf.fName, values: [], prefill: pf, cat: "", by: canonUser(currentUser), at: now, c0: now, fromPayslip: nd.id }, ...out]; });
       return out;
     } catch (e) { console.error(e); return list; }
@@ -12085,7 +12098,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     if (open.draft) {
       /* Payslip：存档名字 = 员工名字 - 最新月份（换了月份再存档，名字也跟着换；自己改过别的名字就不动） */
       let t1 = open.draft.title || guessTitle(vals);
-      if (/_Payslip_Generator\.html$/i.test(open.tool.file || "") && (!open.draft.title || /^.+ - (JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|[A-Z]{3,9}) \d{4}$/i.test(String(open.draft.title).trim()))) t1 = psTitleNow() || t1;
+      if (/_Payslip_Generator\.html$/i.test(open.tool.file || "") && (!open.draft.title || (open.draft.prefill && String(open.draft.title).trim() === String(open.draft.prefill.fName || "").trim()) || /^.+ - (JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|[A-Z]{3,9}) \d{4}$/i.test(String(open.draft.title).trim()))) t1 = psTitleNow() || t1;
       const nd = agreeClosing({ ...open.draft, values: vals, at: now, by: open.draft.by || canonUser(currentUser), lastBy: canonUser(currentUser), title: t1 });
       notifyOwnerEdit(open.draft, canonUser(currentUser), open.tool.name, formValsDiff(open.draft.values, vals, doc()));
       saveDrafts(psLetters(nd, list.map(x => x.id === nd.id ? nd : x)));
