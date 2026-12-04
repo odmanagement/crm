@@ -7941,7 +7941,7 @@ function AccSalaryPage({ currentUser }) {
    🏠 House Loan：Approved / Disbursed（Joey 那边 Approve 了）
    💼 PL Costing（Finpro / Future）：Balance 付清（青色 / 紫色那几行）→ Alice / Money / VV 的
    🚗 Car Costing：Admin 后面那个勾打了
-   ✅ Closing：按了 Done（Cancel 不算）→ 算给那笔的 Staff
+   ✅ Closing 盲盒：抽到、Lucas 批准了 → 算给开盲盒的人，数目 = 抽到的
    Commission 数目 / 已付 → 存在 commission_list（照来源的 id） */
 function CommissionPage({ currentUser, clients }) {
   const h = React.createElement, me = canonUser(currentUser || "");
@@ -7949,6 +7949,7 @@ function CommissionPage({ currentUser, clients }) {
   const [cm, saveCm] = useCloudList("commission_list");
   const [refL] = useCloudList("referrals");
   const [subL] = useCloudList("submissions");
+  const [bbL] = useCloudList("blindbox");
   const [payCfgC] = useCloudList("acc_sal_cfg");
   const [viewSaved, setViewSaved] = React.useState(false);
   const [ym, setYm] = React.useState(() => { try { return localStorage.getItem("crm_comm_ym") || "all"; } catch (e) { return "all"; } });
@@ -7977,10 +7978,10 @@ function CommissionPage({ currentUser, clients }) {
   /* 🧧 Referral：批准了就跳进来，算给介绍人；数目 = 红包（还没拆 = 200） */
   (Array.isArray(refL) ? refL : []).forEach(r => { if (!r || r.status !== "approved") return;
     rows.push({ id: "rf:" + r.id, type: "REFERRAL", name: "", agent: r.agent || "", admin: canonUser(r.by || ""), date: iso(r.decidedAt || r.date), amt: 0, def: r.packet != null && Number(r.packet) > 0 ? lsFmt(Number(r.packet)) : "" }); });
-  /* ✅ Closing：按了 Done 就跳进来，算给那笔的 Staff（Cancel 不算）；日期 = Done Date */
-  (Array.isArray(subL) ? subL : []).forEach(x => { if (!x || !x.done || x.cat === "cancel" || !String(x.client || "").trim()) return;
-    const ag0 = String(x.agent || "").toLowerCase(), st = x.staff !== undefined ? x.staff : (MISSION_PEOPLE.includes(ag0) ? x.agent : ""), ag = x.staff !== undefined ? (x.agent || "") : (MISSION_PEOPLE.includes(ag0) ? "" : (x.agent || ""));
-    rows.push({ id: "cz:" + x.id, type: "CLOSING", name: x.client || "", agent: ag, admin: canonUser(st || x.by || ""), date: iso(x.doneDate || x.date), amt: 0, bank: ((SUB_TYPES.find(t => t[0] === x.cat) || [])[1] || "").toUpperCase() }); });
+  /* ✅ Closing 盲盒：只有盲盒抽到、Lucas 批准了的才跳进来，算给开盲盒的人；数目 = 抽到的数目 */
+  (Array.isArray(bbL) ? bbL : []).forEach(d => { if (!d || d.status !== "approved" || !(Number(d.amt) > 0)) return;
+    const x = (Array.isArray(subL) ? subL : []).find(y => y && y.id === d.closingId) || {};
+    rows.push({ id: "bb:" + d.id, type: "CLOSING", name: d.client || x.client || "", agent: x.staff !== undefined ? (x.agent || "") : "", admin: canonUser(d.user || ""), date: iso(d.decidedAt || d.date), amt: 0, def: lsFmt(Number(d.amt)), bank: "🎁 盲盒" }); });
   /* 💼 PL Costing（同一个名字只拿最新那份）+ 🚗 Car Costing */
   const mm = new Map((Array.isArray(metaL) ? metaL : []).filter(x => x && x.id).map(x => [x.id, x]));
   const ex = new Map((Array.isArray(extL) ? extL : []).filter(x => x && x.id).map(x => [x.id, x]));
