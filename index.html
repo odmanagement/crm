@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204175200";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204175500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8446,14 +8446,19 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const toIso = v => { if (v == null || v === "") return ""; if (typeof v === "number") { const d = new Date(Math.round((v - 25569) * 86400000)); return d.toISOString().slice(0, 10); }
     const s = String(v).trim(); let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
     m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(s); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0"); } return ""; };
-  const importX = async f => { try { const X = await rcLoadXLSX(); const wb = X.read(await f.arrayBuffer(), { type: "array" }); const ws = wb.Sheets[wb.SheetNames[0]]; const arr = X.utils.sheet_to_json(ws, { header: 1, raw: true });
-      const hi = arr.findIndex(r => (r || []).some(c => /date|日期/i.test(String(c || "")))); if (hi < 0) { alert("找不到 Date 那一栏"); return; }
-      const hd = arr[hi].map(c => String(c || "").toLowerCase()), col = re => hd.findIndex(c => re.test(c));
-      const cD = col(/date|日期/), cR = col(/remark|备注|desc/), cI = col(/in|收/), cO = col(/out|出/), cF = col(/from|来自|who/);
-      const add = []; arr.slice(hi + 1).forEach(r => { if (!r) return; const d = toIso(r[cD]); const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
-        add.push({ id: uid(), date: d, remark: cR >= 0 ? String(r[cR] || "").trim() : "", in: i ? lsFmt(i) : "", out: o ? lsFmt(o) : "", from: cF >= 0 ? String(r[cF] || "").trim() : "", receipt: [], by: me, at: Date.now() }); });
-      if (!add.length) { alert("没有可以导入的资料"); return; }
-      if (!window.confirm("导入 " + add.length + " 笔？")) return; saveTx([...tx, ...add]); } catch (e) { alert("导入失败：" + e.message); } };
+  const importX = async f => { try { const X = await rcLoadXLSX(); const wb = X.read(await f.arrayBuffer(), { type: "array", cellDates: false }); const ws = wb.Sheets[wb.SheetNames[0]]; const arr = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+      const lc = v => String(v == null ? "" : v).toLowerCase().replace(/\s+/g, " ").trim();
+      const RX = { d: /date|日期|tarikh|trans.*date|posting|value dt/, r: /remark|备注|desc|particular|detail|keterangan|reference|narrat/, i: /money in|^in\b|收|credit|deposit|masuk|cr\b/, o: /money out|^out\b|转|出|debit|withdraw|keluar|dr\b/, f: /from|来自|who|payee|name/ };
+      /* 找标题那一行（前 30 行里面，有 Date 那一栏的） */
+      let hi = -1; for (let i = 0; i < Math.min(arr.length, 30); i++) { if ((arr[i] || []).some(c => RX.d.test(lc(c)))) { hi = i; break; } }
+      let cD, cR, cI, cO, cF, start;
+      if (hi >= 0) { const hd = arr[hi].map(lc), col = (re, not) => hd.findIndex((c, j) => re.test(c) && !(not || []).includes(j));
+        cD = col(RX.d); cI = col(RX.i, [cD]); cO = col(RX.o, [cD, cI]); cR = col(RX.r, [cD, cI, cO]); cF = col(RX.f, [cD, cI, cO, cR]); start = hi + 1; }
+      else { /* 没有标题：照 Date · Remark · Money In · Money Out · From Who 的顺序 */ cD = 0; cR = 1; cI = 2; cO = 3; cF = 4; start = 0; }
+      const add = []; arr.slice(start).forEach(r => { if (!r) return; const d = toIso(r[cD]); const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
+        add.push({ id: uid(), date: d, remark: cR >= 0 ? String(r[cR] || "").trim() : "", in: i ? lsFmt(Math.abs(i)) : "", out: o ? lsFmt(Math.abs(o)) : "", from: cF >= 0 ? String(r[cF] || "").trim() : "", receipt: [], by: me, at: Date.now() }); });
+      if (!add.length) { alert("读不到资料。\n\nExcel 第一行要有标题：Date · Remark · Money In · Money Out · From Who\n（找到的标题：" + (hi >= 0 ? arr[hi].filter(Boolean).join(" | ") : "没有") + "）"); return; }
+      if (!window.confirm("导入 " + add.length + " 笔？\n第一笔：" + add[0].date.split("-").reverse().join("/") + " · " + (add[0].remark || "") + " · " + (add[0].in ? "IN " + add[0].in : "OUT " + add[0].out))) return; saveTx([...tx, ...add]); } catch (e) { alert("导入失败：" + e.message); } };
   const exportX = async () => { const aoa = [["#", "Date", "Remark", "Money In", "Money Out", "Balance", "From Who"]];
     rows.forEach((x, i) => aoa.push([i + 1, String(x.date || "").split("-").reverse().join("/"), x.remark || "", N(x.in) || "", N(x.out) || "", bal[x.id], x.from || ""]));
     try { const X = await rcLoadXLSX(); const ws = X.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 40 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 }];
