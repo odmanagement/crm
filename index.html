@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204172300";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8165,7 +8165,7 @@ function CommissionPage({ currentUser, clients }) {
             return h("tr", { key: r.id },
               h("td", { style: { ...td, ...bg, color: "#94a3b8", fontWeight: 800 } }, i + 1),
               h("td", { style: { ...td, ...bg } }, h("span", { style: { background: ty[2], color: ty[1], borderRadius: 999, padding: "2px 9px", fontWeight: 900, fontSize: 11 } }, ty[0])),
-              h("td", { style: { ...td, ...bg, fontWeight: 800, whiteSpace: "nowrap" } }, ro ? (r.date ? r.date.split("-").reverse().join("/") : "—") :
+              h("td", { style: { ...td, ...bg, fontWeight: 800, whiteSpace: "nowrap" } }, ro || cmOf(r.id).paid ? (r.date ? r.date.split("-").reverse().join("/") : "—") :   /* 打勾确认支付了 → 日期锁死 */
                 h("input", { type: "date", value: r.date || "", title: r.date0 ? "改过（原本 " + String(r.date0).split("-").reverse().join("/") + "）· 清空 = 回原本的日期" : "点一下可以改日期",
                   onChange: e => setCm(r.id, { date: e.target.value || "" }),
                   style: { border: "1px solid " + (r.date0 ? "#f59e0b" : "transparent"), borderRadius: 6, background: r.date0 ? "#fffbeb" : "transparent", fontWeight: 800, fontFamily: "inherit", fontSize: 12.5, color: "inherit", cursor: "pointer", padding: "2px 4px" } })),
@@ -8186,9 +8186,7 @@ function CommissionPage({ currentUser, clients }) {
                 onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== subOf(r) || (!v && c.subAmt)) setCm(r.id, { subAmt: v }); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
                 style: { width: 110, textAlign: "right", border: "1px solid #c4b5fd", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#6d28d9", background: "#fff" } }) : null),
               /* 打勾 = 确认支付 */
-              h("td", { style: { ...td, ...bg, textAlign: "center" } }, h("button", { disabled: ro, onClick: () => setCm(r.id, { paid: c.paid ? null : { by: me, at: Date.now() } }),
-                title: c.paid ? "已确认支付 · " + String(c.paid.by || "").toUpperCase() + " · " + new Date(c.paid.at || 0).toLocaleDateString("en-GB") + "（按一下取消）" : "按一下 = 确认支付",
-                style: { width: 26, height: 26, borderRadius: 7, border: "2px solid " + (c.paid ? "#16a34a" : "#cbd5e1"), background: c.paid ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro ? "default" : "pointer", padding: 0 } }, c.paid ? "✓" : ""))); })))),
+              h("td", { style: { ...td, ...bg, textAlign: "center" } }, h("button", { disabled: ro || me !== "sam", title: me !== "sam" ? "只有 SAM 可以按确认支付" : c.paid ? "已确认支付（按一下取消）" : "按一下 = 确认支付", onClick: () => { if (me !== "sam") return; setCm(r.id, { paid: c.paid ? null : { by: me, at: Date.now() } }); },   /* 现在开始只有 Sam 可以按确认支付 */ style: { width: 26, height: 26, borderRadius: 7, border: "2px solid " + (c.paid ? "#16a34a" : "#cbd5e1"), background: c.paid ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro || me !== "sam" ? "default" : "pointer", padding: 0 } }, c.paid ? "✓" : ""))); })))),
     h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing：Balance 旁边打勾 Closing 才出现；Car Costing：DONE 那格选了就出现。"));
 }
 /* ===== ACCOUNT → Car Rental：名字 · 每月供期 · 平台 · Model · 老板租出去多少（每月）· 赚多少 ===== */
