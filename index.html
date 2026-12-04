@@ -10847,12 +10847,13 @@ function CompanyFilesPage({ third } = {}) {
     if (!c) return;
     const loc = u => u && /\.html(\?|$)/i.test(String(u)) && !/^https?:/i.test(String(u)) ? String(u).replace(/^\.?\//, "").split("?")[0] : null;
     const files = [c.cUrl, c.aUrl, c.oUrl].map(loc).filter(Boolean);
-    (async () => { let lg = "", ch = "";
+    (async () => { let lg = "", ch = "", sg = "";
       for (const f of files) { if (lg && ch) break;
         try { const txt = await (await fetch(f + "?v=" + FORM_FILE_VER)).text(), d = new DOMParser().parseFromString(txt, "text/html");
           const g = id => { const im = d.getElementById(id); const s2 = im && im.getAttribute("src"); return s2 && /^data:image/i.test(s2) ? s2 : ""; };
-          lg = lg || g("logo"); ch = ch || g("chop"); } catch (e) {} }
-      setEdit(ed => ed && ed.name === c.name ? { ...ed, logoShow: ed.logoShow || lg, chopShow: ch } : ed); })();
+          lg = lg || g("logo"); ch = ch || g("chop"); sg = sg || g("sig"); } catch (e) {} }
+      /* 有些公司的印章跟签名是同一张图（没有分开的印章）→ 用那张 */
+      setEdit(ed => ed && ed.name === c.name ? { ...ed, logoShow: ed.logoShow || lg, chopShow: ch || sg, chopSig: !ch && !!sg } : ed); })();
   };
   const submitEdit = async () => {
     const full = String(edit.full || "").trim();
@@ -11140,7 +11141,7 @@ function CompanyFilesPage({ third } = {}) {
           [["logo", "logoShow", "LOGO", 300], ["chop", "chopShow", "COMPANY CHOP", 700]].map(([k, sk, lb, mx]) => { const src = edit[k] || edit[sk] || "";
             const btn = { padding: "7px 12px", borderRadius: 10, border: "1px solid #e0e7ff", background: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 12.5, color: "#4f46e5", fontFamily: "inherit" };
             return h("div", { key: k },
-              h("div", { style: { fontSize: 12.5, fontWeight: 800, color: "#475569", marginBottom: 6 } }, lb),
+              h("div", { style: { fontSize: 12.5, fontWeight: 800, color: "#475569", marginBottom: 6 } }, lb, k === "chop" && !edit.chop && edit.chopSig ? h("span", { style: { fontWeight: 700, color: "#94a3b8", marginLeft: 6 } }, "（跟签名在同一张）") : null),
               h("div", { style: { display: "flex", alignItems: "center", gap: 12 } },
                 src ? h("img", { src, style: { width: 130, height: 110, objectFit: "contain", borderRadius: 10, border: "1px solid #e2e8f0", background: "#fff", padding: 4 } })
                   : h("div", { style: { width: 130, height: 110, borderRadius: 10, border: "1px dashed #cbd5e1", display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8", fontSize: 12 } }, edit.locked && !edit[sk] && k === "chop" ? "找不到" : "没有"),
