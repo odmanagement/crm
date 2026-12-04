@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261204175000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1799,6 +1799,10 @@ const NAV = [{
   }, {
     id: "html_3rd",   /* 3rd Party Company：别人的公司（Payslip / CL HTML） */
     label: "3rd Party Company",
+    icon: Folder
+  }, {
+    id: "html_colist",   /* Company List：像 Property 一样，从 Google Sheet 贴进来 */
+    label: "Company List",
     icon: Folder
   }]
 }, {
@@ -4392,7 +4396,7 @@ function CRM({ onLogout, currentUser }) {
   }) : page === "html_forms" ? /*#__PURE__*/React.createElement(FormsPage, {
     currentUser: currentUser,
     tools: FORMS_TOOLS.filter(t => !(FORMS_HIDDEN[String(window.__crmUser || "").toLowerCase()] || []).includes(t.file))
-  }) : page === "html_3rd" ? React.createElement(CompanyFilesPage, { key: "3rd", third: true }) : page === "html_company" || page === "html_payslip" || page === "html_offer" ? /*#__PURE__*/React.createElement(CompanyFilesPage, null) : page === "banker" ? /*#__PURE__*/React.createElement(BankerPage, {
+  }) : page === "html_3rd" ? React.createElement(CompanyFilesPage, { key: "3rd", third: true }) : page === "html_colist" ? React.createElement(CompanyListPage, { currentUser }) : page === "html_company" || page === "html_payslip" || page === "html_offer" ? /*#__PURE__*/React.createElement(CompanyFilesPage, null) : page === "banker" ? /*#__PURE__*/React.createElement(BankerPage, {
     bankers: bankers,
     onSave: persistBankers
   }) : page === "banksop" ? /*#__PURE__*/React.createElement(BankSopPage, null) : page === "collection" ? React.createElement(CollectionPage, { currentUser, clients }) : page === "fundercol" ? React.createElement(CollectionPage, { key: "funder", currentUser, clients, funder: true }) : page === "property" ? React.createElement(PropertyPage, { currentUser }) : page === "carappt" ? /*#__PURE__*/React.createElement(CarApptPage, { clients, currentUser }) : page === "leave" ? /*#__PURE__*/React.createElement(LeavePage, {
@@ -8212,6 +8216,73 @@ function GpsTrackerPage() {
       h("a", { href: "https://play.google.com/store/apps/details?id=com.trackingday.app", target: "_blank", rel: "noopener", style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, "Android App"),
       h("span", { style: { fontSize: 12, color: "#94a3b8", fontWeight: 700 } }, "下面空白 / 登入不了 → 按「在新视窗打开」")),
     h("iframe", { key: k, src: GPS_URL, title: "TrackerKing Pro", allow: "geolocation; fullscreen", style: { width: "100%", height: "calc(100vh - 170px)", minHeight: 420, border: "1px solid #e2e8f0", borderRadius: 14, background: "#fff" } }));
+}
+/* ===== HTML → Company List：像 Property 一样，从 Google Sheet 复制整片贴进来（标题那行 = 栏位名字） ===== */
+const COLIST_DEF = ["COMPANY NAME", "SSM NO", "ADDRESS", "TEL", "EMAIL", "DIRECTOR", "REMARK"];
+function CompanyListPage({ currentUser }) {
+  const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
+  const [list, save] = useCloudList("company_list");
+  const all = Array.isArray(list) ? list : [];
+  const cfg = all.find(x => x && x.id === "__cols"), cols = (cfg && Array.isArray(cfg.cols) && cfg.cols.length) ? cfg.cols : COLIST_DEF;
+  const items = all.filter(x => x && x.id !== "__cols");
+  const put = (its, cs) => save([{ id: "__cols", cols: cs || cols }, ...its]);
+  const [q, setQ] = React.useState(""), [paste, setPaste] = React.useState(null);
+  const upd = (id, k, v) => put(items.map(x => x.id === id ? { ...x, [k]: v, updBy: me, updAt: Date.now() } : x));
+  const add = () => { if (ro) return; put([{ id: uid(), by: me, at: Date.now() }, ...items]); };
+  const del = x => { if (window.confirm("删除「" + (x[cols[0]] || "这一行") + "」？")) put(items.filter(y => y.id !== x.id)); };
+  const addCol = () => { const n = String(window.prompt("新的栏位名字") || "").trim().toUpperCase(); if (!n || cols.includes(n)) return; put(items, [...cols, n]); };
+  const renCol = c => { if (ro) return; const n = String(window.prompt("改栏位名字（清空 = 删除这一栏）", c) || "").trim().toUpperCase(); if (n === c) return;
+    if (!n) { if (!window.confirm("删除「" + c + "」这一栏？（里面的资料也会不见）")) return; put(items.map(x => { const y = { ...x }; delete y[c]; return y; }), cols.filter(x => x !== c)); return; }
+    if (cols.includes(n)) { alert("已经有「" + n + "」"); return; } put(items.map(x => { const y = { ...x, [n]: x[c] }; delete y[c]; return y; }), cols.map(x => x === c ? n : x)); };
+  /* 贴上：第一行是标题 → 照标题对栏位（没有的栏位自动加）；没有标题 → 照现在栏位的顺序 */
+  const doImport = (hasHdr, replace) => { const rows = String(paste || "").split(/\r?\n/).map(l => l.split("\t").map(c => String(c || "").trim())).filter(r => r.some(Boolean));
+    if (!rows.length) { alert("没有读到资料"); return; }
+    let cs = replace ? [] : cols.slice(), map;
+    if (hasHdr) { const hd = rows.shift().map(x => x.toUpperCase()); map = hd.map(x => { if (!x) return null; if (!cs.includes(x)) cs.push(x); return x; }); }
+    else map = cs.slice();
+    if (!cs.length) cs = COLIST_DEF.slice();
+    const out = rows.map(r => { const o = { id: uid(), by: me, at: Date.now() }; r.forEach((v, i) => { const k = map[i]; if (k && v) o[k] = v; }); return o; }).filter(o => Object.keys(o).length > 3);
+    if (!out.length) { alert("没有读到资料"); return; }
+    put(replace ? out : [...items, ...out], cs); setPaste(null); alert("加了 " + out.length + " 间公司"); };
+  const ql = q.trim().toLowerCase();
+  const vis = items.filter(x => !ql || cols.map(c => x[c] || "").join(" ").toLowerCase().includes(ql));
+  const th = { background: "#1e3a8a", color: "#fff", padding: "9px 8px", fontSize: 11, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1, textAlign: "left" };
+  const td = { padding: "3px 4px", borderBottom: "1px solid #eef0f4", borderRight: "1px solid #f1f5f9", fontSize: 12.5, verticalAlign: "top" };
+  const wOf = c => /ADDRESS|地址/i.test(c) ? 280 : /NAME|名/i.test(c) ? 220 : /REMARK|备注|EMAIL/i.test(c) ? 200 : 130;
+  const cell = (x, c) => h("textarea", { key: x.id + c + (x[c] || ""), defaultValue: x[c] || "", readOnly: ro, rows: 1,
+    ref: el => { if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; } },
+    onInput: e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; },
+    onBlur: e => { const v = e.target.value.trim(); if (v !== (x[c] || "")) upd(x.id, c, v); },
+    style: { width: "100%", boxSizing: "border-box", border: "1px solid transparent", borderRadius: 6, padding: "5px 6px", fontFamily: "inherit", fontSize: 12.5, fontWeight: c === cols[0] ? 900 : 600, background: "transparent", resize: "none", overflow: "hidden", lineHeight: 1.35 } });
+  const [hdr, setHdr] = React.useState(true);
+  return h("div", { className: "cz-page" },
+    h("div", { style: { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 } },
+      h("div", { style: { fontSize: 20, fontWeight: 900, color: "#1e1b4b" } }, "🏢 COMPANY LIST"),
+      h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "SEARCH …", style: { flex: 1, minWidth: 180, maxWidth: 380, border: "1px solid #e2e8f0", borderRadius: 999, padding: "9px 14px", fontFamily: "inherit", fontSize: 13 } }),
+      h("span", { style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, vis.length + " 间"),
+      !ro && h("button", { onClick: () => setPaste(""), style: { marginLeft: "auto", border: "1px solid #99f6e4", background: "#f0fdfa", color: "#0f766e", borderRadius: 12, padding: "8px 14px", fontWeight: 900, cursor: "pointer" } }, "📋 从 Google Sheet 贴上"),
+      !ro && h("button", { onClick: addCol, style: { border: "1px solid #c7d2fe", background: "#fff", color: "#4338ca", borderRadius: 12, padding: "8px 14px", fontWeight: 900, cursor: "pointer" } }, "+ 加一栏"),
+      !ro && h("button", { onClick: add, style: { border: "none", background: "linear-gradient(135deg,#6366f1,#4f46e5)", color: "#fff", borderRadius: 12, padding: "8px 16px", fontWeight: 900, cursor: "pointer" } }, "+ 加一间")),
+    paste != null && h("div", { onClick: () => setPaste(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+      h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 16, width: "100%", maxWidth: 760, padding: 18 } },
+        h("div", { style: { fontWeight: 900, fontSize: 16, marginBottom: 6 } }, "📋 从 Google Sheet 贴上"),
+        h("div", { style: { fontSize: 12.5, color: "#64748b", fontWeight: 700, marginBottom: 10 } }, "在 Google Sheet 连标题那一行一起选起来，Ctrl+C，再在下面 Ctrl+V。标题会变成栏位名字（没有的栏位自动加）。"),
+        h("textarea", { value: paste, onChange: e => setPaste(e.target.value), rows: 12, autoFocus: true, style: { width: "100%", boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 10, padding: 10, fontFamily: "ui-monospace,monospace", fontSize: 12 } }),
+        h("label", { style: { display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 13, fontWeight: 700 } }, h("input", { type: "checkbox", checked: hdr, onChange: e => setHdr(e.target.checked) }), "第一行是标题"),
+        h("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 10, flexWrap: "wrap" } },
+          h("button", { onClick: () => setPaste(null), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 10, padding: "8px 16px", fontWeight: 800, cursor: "pointer" } }, "取消"),
+          items.length > 0 && h("button", { onClick: () => { if (window.confirm("全部换成贴上的资料？（现在的 " + items.length + " 间会被换掉）")) doImport(hdr, true); }, style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 10, padding: "8px 16px", fontWeight: 900, cursor: "pointer" } }, "全部换掉"),
+          h("button", { onClick: () => doImport(hdr, false), style: { border: "none", background: "linear-gradient(135deg,#16a34a,#15803d)", color: "#fff", borderRadius: 10, padding: "8px 18px", fontWeight: 900, cursor: "pointer" } }, "加进去")))),
+    h("div", { style: { background: "#fff", borderRadius: 14, overflow: "auto", border: "1px solid #eef0f4", maxHeight: "calc(100vh - 190px)" } },
+      h("table", { style: { borderCollapse: "collapse", tableLayout: "fixed", width: "100%", minWidth: 36 + cols.reduce((t, c) => t + wOf(c), 0) + 40 } },
+        h("thead", null, h("tr", null, h("th", { style: { ...th, width: 36, textAlign: "center" } }, "#"),
+          cols.map(c => h("th", { key: c, onDoubleClick: () => renCol(c), title: ro ? undefined : "点两下 = 改名字 / 删除这一栏", style: { ...th, width: wOf(c), cursor: ro ? "default" : "pointer" } }, c)), h("th", { style: { ...th, width: 40 } }, ""))),
+        h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: cols.length + 2, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
+          !vis.length ? h("tr", null, h("td", { colSpan: cols.length + 2, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, items.length ? "找不到" : "还没有 — 按「📋 从 Google Sheet 贴上」把整片贴进来")) :
+          vis.map((x, i) => h("tr", { key: x.id },
+            h("td", { style: { ...td, color: "#94a3b8", fontWeight: 800, textAlign: "center", paddingTop: 8 } }, i + 1),
+            cols.map(c => h("td", { key: c, style: td }, cell(x, c))),
+            h("td", { style: { ...td, textAlign: "center", paddingTop: 6 } }, !ro && h("button", { onClick: () => del(x), title: "删除", style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 6, cursor: "pointer", fontWeight: 900, padding: "2px 6px" } }, "×"))))))));
 }
 function PropertyPage({ currentUser }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
