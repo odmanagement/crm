@@ -11018,7 +11018,7 @@ function CompanyFilesPage({ third } = {}) {
     /* ===== 跟参考图：上面标题 + 搜索 + Add Company；分页有图标；卡片 = Logo / 名字 + 进度条 + 4 个打勾的文件 ===== */
     h("div", { className: "cp-top" },
       h("div", { className: "cp-ttl" }, h("span", { className: "cp-bico" }, h("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, h("path", { key: 0, d: "M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18z" }), h("path", { key: 1, d: "M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" }), h("path", { key: 2, d: "M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" }), h("path", { key: 3, d: "M10 6h4" }), h("path", { key: 4, d: "M10 10h4" }), h("path", { key: 5, d: "M10 14h4" }), h("path", { key: 6, d: "M10 18h4" }))),
-        h("div", null, h("h1", null, third ? "3rd Party Companies" : "Companies"), h("div", { className: "cp-desc" }, "每家公司的 Payslip、CL、OF、Bank Acc Opening Letter，一按就打开"))),
+        h("div", null, h("h1", null, third ? "3rd Party Companies" : "Companies"))),
       h("div", { className: "cp-tools" },
         h("div", { className: "cp-search" }, h(Search, { size: 16, color: "#64748b" }), h("input", { placeholder: "Search company...", value: q, onChange: e => setQ(e.target.value) })),
         h("button", { className: "cp-add", onClick: () => openEdit(null) }, h(Plus, { size: 16 }), "Add Company"))),
@@ -11724,7 +11724,12 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     } else if (open && open.draft) {
       let vals = (open.draft.values || []).map(([k, v]) => String(k).split("#")[0] === "fDocType" && v === "NO NEED" ? [k, "PDF ONLY"] : [k, v]);
       formWriteValues(d, vals);
-      if (open.draft.prefill && !vals.length) setTimeout(() => { try { agreeApplyPrefill(doc(), open.draft.prefill); } catch (e) { console.error(e); } }, 300);   /* PL Costing 自动开的 Future Agreement：第一次打开先填好 */
+      if (open.draft.prefill && !vals.length && open.draft.fromPayslip) setTimeout(() => { try {   /* Payslip 自动开的 CL / OF：第一次打开先填好员工资料 */
+        const dd = doc(), w = frameRef.current.contentWindow, pf = open.draft.prefill;
+        Object.keys(pf).forEach(k => { const el = dd.getElementById(k); if (!el || String(el.value || "").trim()) return; el.value = pf[k]; ["input", "change"].forEach(ev => el.dispatchEvent(new w.Event(ev, { bubbles: true }))); });
+        try { if (typeof w.render === "function") w.render(); } catch (e) {}
+      } catch (e) { console.error(e); } }, 300);
+      else if (open.draft.prefill && !vals.length) setTimeout(() => { try { agreeApplyPrefill(doc(), open.draft.prefill); } catch (e) { console.error(e); } }, 300);   /* PL Costing 自动开的 Future Agreement：第一次打开先填好 */
     }
     /* Alice 打开旧的 Agreement → 马上连到 Customer Docs */
     if (open && open.draft && /AGREEMENT/i.test(open.tool.file || "") && DT_USERS.includes(canonUser(currentUser || "")) && DT_USERS.includes(canonUser(open.draft.by || ""))) setTimeout(() => { try {
@@ -11879,12 +11884,34 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     if (closeAfter) setOpen(null); else { setOpen({ ...open, draft: nd }); setMsg("✓ 已存档"); monetSfx("save"); setTimeout(() => setMsg(""), 1500); }
     return true;
   };
+  /* Company Payslip 存档 → 同一个员工的 CL + OF 自动开一份（Name / IC / Position / Salary 一样；Bank Letter 不用） */
+  const psReadEmp = () => { const r = {};
+    try { const w = frameRef.current.contentWindow, d = w.document, gv = id => String((d.getElementById(id) || {}).value || "").trim();
+      r.fName = gv("fName"); r.fIC = gv("fIC"); r.fPos = gv("fPos"); r.fSal = gv("eBasic");
+      let x = null; try { x = w.eval("(function(){var o={};try{if(typeof D!=='undefined'&&D){o.n=D.name;o.i=D.ic;o.p=D.position||D.desig||'';o.j=D.joined||D.join||'';var e=(D.earn||[])[0];o.s=e?e.a:'';}}catch(e){}try{if(!o.s&&typeof earnings==='function'){var E=earnings();if(E&&E[0])o.s=E[0].v;}}catch(e){}return o;})()"); } catch (e) {}
+      if (x) { r.fName = r.fName || String(x.n || "").trim(); r.fIC = r.fIC || String(x.i || "").trim(); r.fPos = r.fPos || String(x.p || "").trim(); r.fSal = r.fSal || String(x.s == null ? "" : x.s); if (/^\d{4}-\d{2}-\d{2}$/.test(String(x.j || ""))) r.fJoin = x.j; }
+    } catch (e) {}
+    r.fName = String(r.fName || "").toUpperCase(); r.fSal = String(r.fSal || "").replace(/[^0-9.]/g, ""); if (r.fIC) r.fIC = icDash(r.fIC);
+    Object.keys(r).forEach(k => { if (!r[k]) delete r[k]; }); return r; };
+  const psLetters = (nd, list) => {
+    try {
+      if (!/_Payslip_Generator\.html$/i.test(nd.file || "")) return list;
+      const co = [...NEW_COMPANY_FILES, ...THIRD_PARTY_FILES].find(c => c.file === nd.file); if (!co) return list;
+      const pf = psReadEmp(); if (!pf.fName) return list;
+      let out = list; const now = Date.now();
+      [[co.cl, "Confirmation Letter"], [co.of, "Letter of Offer"]].forEach(([f, kind]) => { if (!f) return;
+        const ex = out.find(x => x && !x.deleted && x.file === f && (x.fromPayslip === nd.id || String(x.title || "").trim().toUpperCase() === pf.fName));
+        if (ex) { if (!(ex.values && ex.values.length)) out = out.map(x => x.id === ex.id ? { ...x, title: pf.fName, prefill: pf, at: now } : x); return; }   /* 已经有了：还没打开改过 → 跟着更新；改过的不动 */
+        out = [{ id: uid(), file: f, form: co.name + " " + kind, title: pf.fName, values: [], prefill: pf, cat: "", by: canonUser(currentUser), at: now, c0: now, fromPayslip: nd.id }, ...out]; });
+      return out;
+    } catch (e) { console.error(e); return list; }
+  };
   const confirmSave = (title, cat, closeAfter) => {
     if (FORM_NATIVE[open.tool.file] && nativeSave(title, cat, closeAfter)) return;
     const vals = currentVals();
     const nd = agreeClosing({ id: uid(), file: open.tool.file, form: open.tool.name, title: title || guessTitle(vals), cat, values: vals, by: canonUser(currentUser), at: Date.now(), c0: Date.now() });
     try { window.__libJumpCat = cat || "__none"; window.dispatchEvent(new Event("lib-jump")); } catch (e) {}
-    saveDrafts([nd, ...(drafts || [])]);
+    saveDrafts(psLetters(nd, [nd, ...(drafts || [])]));
     baseRef.current = JSON.stringify(vals);
     setSaveDlg(null);
     if (closeAfter) setOpen(null); else { setOpen({ ...open, draft: nd }); setMsg("✓ 已存档"); monetSfx("save"); setTimeout(() => setMsg(""), 1500); }
@@ -11940,7 +11967,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
       if (!c && nm) c = newCat(nm);
       let t0 = guessTitle(vals);
       if (/_Payslip_Generator\.html$/i.test(open.tool.file || "")) t0 = psTitleNow() || t0;   /* Payslip：存档名字 = 员工名字 - 月份 */
-      if (/_Payslip_Generator\.html$|_Confirmation_Letter\.html$|_Letter_of_Offer\.html$|_BL\.html$/i.test(open.tool.file || "")) {   /* Payslip / CL：不用问，直接存进 Company（跟公司同名的分类） */
+      if (/_Payslip_Generator\.html$|_Confirmation_Letter\.html$|_Letter_of_Offer\.html$|_BL\.html$|_OL\.html$/i.test(open.tool.file || "")) {   /* Payslip / CL：不用问，直接存进 Company（跟公司同名的分类） */
         if (!t0) { alert("请先填员工 NAME"); return; }
         const base = t0; let n = 2; while ((drafts || []).some(d => d.file === open.tool.file && d.title === t0)) t0 = base + " (" + (n++) + ")";
         confirmSave(t0, (c || cs[0] || {}).id || "", !!closeAfter); return; }
@@ -11951,7 +11978,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
       if (/_Payslip_Generator\.html$/i.test(open.tool.file || "") && (!open.draft.title || /^.+ - (JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|[A-Z]{3,9}) \d{4}$/i.test(String(open.draft.title).trim()))) t1 = psTitleNow() || t1;
       const nd = agreeClosing({ ...open.draft, values: vals, at: now, by: open.draft.by || canonUser(currentUser), lastBy: canonUser(currentUser), title: t1 });
       notifyOwnerEdit(open.draft, canonUser(currentUser), open.tool.name, formValsDiff(open.draft.values, vals, doc()));
-      saveDrafts(list.map(x => x.id === nd.id ? nd : x));
+      saveDrafts(psLetters(nd, list.map(x => x.id === nd.id ? nd : x)));
       setOpen({ ...open, draft: nd });
     } else {
       const nd = { id: uid(), file: open.tool.file, form: open.tool.name, title: guessTitle(vals), values: vals, by: canonUser(currentUser), at: now, c0: now };
