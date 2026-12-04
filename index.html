@@ -7164,19 +7164,22 @@ function SalToBsSync({ currentUser }) {
           let cr = (bs.credits || []).slice(); if (cr.some(c => c && c.stop)) return p;
           let done = (bs.slDone || []).slice(); let pc = false;
           /* 还没打勾：自动加的那一行（没填日期、数目没改过）拿掉，月份也从 slDone 拿掉 → 打勾后会再加回来 */
-          cr = cr.filter(c => { if (!c || !c.sl || !um[c.sl] || c.date || c.calc || (c.slAmt && lsFmt(lsNum(c.amount)) !== c.slAmt)) return true; pc = true; done = done.filter(y => y !== c.sl); return false; });
+          /* slAmt 后面加「·r」：旧版本的 CRM（还没刷新的电脑）就认不出、不会把它拿掉（之前数字出现几秒又不见，就是旧版本拿掉的） */
+          const slB = v => String(v || "").replace(/·r$/, "");
+          cr = cr.filter(c => { if (!c || !c.sl || !um[c.sl] || c.date || c.calc || (c.slAmt && lsFmt(lsNum(c.amount)) !== slB(c.slAmt))) return true; pc = true; done = done.filter(y => y !== c.sl); return false; });
           /* 同一个月重复了 → 留第一个 */
           const seen = new Set(); cr = cr.filter(c => { if (!c || !c.sl) return true; if (seen.has(c.sl)) { pc = true; return false; } seen.add(c.sl); return true; });
           if (isOwn) Object.keys(mm).sort().forEach(ym => {
             const amt = mm[ym], i = cr.findIndex(c => c && c.sl === ym);
-            if (i >= 0) { const c = cr[i]; if (c.amount !== amt && !c.calc && lsFmt(lsNum(c.amount)) === c.slAmt) { cr[i] = { ...c, amount: amt, slAmt: amt }; pc = true; } return; }
+            if (i >= 0) { const c = cr[i]; const same = !c.calc && lsFmt(lsNum(c.amount)) === slB(c.slAmt);
+              if (same && (c.amount !== amt || c.slAmt !== amt + "·r")) { cr[i] = { ...c, amount: amt, slAmt: amt + "·r" }; pc = true; } return; }
             if (done.includes(ym)) return;
             /* 那个月的工资（下个月发）已经有人自己加了一行 → 不要再加一行：数目是 0 / 空的 → 填 NET；有数目的 → 不动 */
             const ymOf = s => { s = String(s || "").trim(); let m = /^(\d{4})-(\d{2})/.exec(s); if (m) return m[1] + "-" + m[2]; m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s); return m ? m[3] + "-" + m[2].padStart(2, "0") : ""; };
             const [yy, mo] = ym.split("-").map(Number), nxt = (mo === 12 ? yy + 1 : yy) + "-" + String(mo === 12 ? 1 : mo + 1).padStart(2, "0");
             const mi = cr.findIndex(c => c && !c.sl && ymOf(c.date) === nxt);
-            if (mi >= 0) { const c = cr[mi]; if (!(lsNum(c.amount) > 0)) { const { calc, ...rest } = c; cr[mi] = { ...rest, amount: amt, sl: ym, slAmt: amt }; } done.push(ym); pc = true; return; }
-            cr.push({ id: uid(), date: "", amount: amt, sl: ym, slAmt: amt }); done.push(ym); pc = true;
+            if (mi >= 0) { const c = cr[mi]; if (!(lsNum(c.amount) > 0)) { const { calc, ...rest } = c; cr[mi] = { ...rest, amount: amt, sl: ym, slAmt: amt + "·r" }; } done.push(ym); pc = true; return; }
+            cr.push({ id: uid(), date: "", amount: amt, sl: ym, slAmt: amt + "·r" }); done.push(ym); pc = true;
           });
           if (!pc) return p; ch = true;
           return { ...p, bankStmt: { ...bs, credits: cr, slDone: done, updatedAt: Date.now(), updatedBy: me } };
