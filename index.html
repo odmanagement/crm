@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207171800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8512,6 +8512,59 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       if (!add.length && dup) { alert("这 " + dup + " 笔已经导入过了，没有新的"); return; }
       if (!add.length) { alert("读不到资料。\n\nExcel 第一行要有标题：Date · Remark · Money In · Money Out · From Who\n（找到的标题：" + (hi >= 0 ? arr[hi].filter(Boolean).join(" | ") : "没有") + "）"); return; }
       if (!window.confirm("导入 " + add.length + " 笔？" + (dup ? "（" + dup + " 笔已经有了，不重复加）" : "") + "\n第一笔：" + add[0].date.split("-").reverse().join("/") + " · " + (add[0].remark || "") + " · " + (add[0].in ? "IN " + add[0].in : "OUT " + add[0].out))) return; saveTx([...tx, ...add]); } catch (e) { alert("导入失败：" + e.message); } };
+  /* 📄 Import PDF（银行 statement PDF）：读文字 → 找每一行的日期 + 数目 → 用 BALANCE 的变化 / Debit·Credit 栏位判断收还是出 */
+  const loadPdfJs = () => window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    s.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(window.pdfjsLib); } catch (e) { rej(e); } }; s.onerror = () => rej(new Error("PDF 工具载入失败（网络）")); document.head.appendChild(s); });
+  const importPdf = async f => { try {
+    const lib = await loadPdfJs(); let doc; try { doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; }
+    catch (e) { if (/password/i.test(e && (e.name + e.message))) { const pw = window.prompt("这个 PDF 有密码，请输入密码："); if (!pw) return; doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), password: pw }).promise; } else throw e; }
+    const lines = [];
+    for (let p = 1; p <= doc.numPages; p++) { const pg = await doc.getPage(p); const tc = await pg.getTextContent();
+      const its = tc.items.filter(t => String(t.str).trim()).map(t => ({ s: String(t.str).trim(), x: t.transform[4], w: t.width || 0, y: Math.round(t.transform[5]) }));
+      const byY = []; its.sort((a, b) => b.y - a.y || a.x - b.x).forEach(t => { const L = byY.find(l => Math.abs(l.y - t.y) <= 3); if (L) L.t.push(t); else byY.push({ y: t.y, t: [t], p }); });
+      byY.forEach(L => { L.t.sort((a, b) => a.x - b.x); lines.push(L); }); }
+    const all = lines.map(L => L.t.map(t => t.s).join(" ")).join("\n");
+    const yrs = (all.match(/\b20\d{2}\b/g) || []).reduce((m, y) => (m[y] = (m[y] || 0) + 1, m), {}); const yGuess = Object.keys(yrs).sort((a, b) => yrs[b] - yrs[a])[0] || String(new Date().getFullYear());
+    const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const pad = n => String(n).padStart(2, "0");
+    const dateOf = s => { s = String(s || "").trim(); let m;
+      if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/.exec(s))) return { d: (m[3].length === 2 ? "20" + m[3] : m[3]) + "-" + pad(m[2]) + "-" + pad(m[1]), n: m[0].length };
+      if ((m = /^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})\b/.exec(s))) return { d: m[1] + "-" + pad(m[2]) + "-" + pad(m[3]), n: m[0].length };
+      if ((m = /^(\d{1,2})[\s-]?([A-Za-z]{3})[A-Za-z]*[\s-]?(\d{2,4})?\b/.exec(s)) && MON[m[2].toLowerCase()]) return { d: (m[3] ? (m[3].length === 2 ? "20" + m[3] : m[3]) : yGuess) + "-" + pad(MON[m[2].toLowerCase()]) + "-" + pad(m[1]), n: m[0].length };
+      if ((m = /^(\d{1,2})\/(\d{1,2})\b/.exec(s)) && +m[2] <= 12) return { d: yGuess + "-" + pad(m[2]) + "-" + pad(m[1]), n: m[0].length };
+      return null; };
+    const AMT = /^-?(RM)?\s?[\d,]*\d\.\d{2}\s?(CR|DR|\+|-)?$/i, amtV = s => { const v = Number(String(s).replace(/RM|CR|DR|[+\s,]/gi, "").replace(/-$/, "")); return isNaN(v) ? null : v; };
+    /* 标题那一行：Debit / Credit / Balance 的位置 */
+    let cx = null; for (const L of lines) { const tx = L.t.map(t => ({ s: t.s.toLowerCase(), c: t.x + t.w / 2 }));
+      const fd = re => (tx.find(t => re.test(t.s)) || {}).c; const dx = fd(/debit|withdraw|keluar|dr\b|payment|out/), crx = fd(/credit|deposit|masuk|cr\b|receipt|in\b/), bx = fd(/balance|baki/);
+      if (dx != null && crx != null) { cx = { d: dx, c: crx, b: bx }; break; } }
+    let prevBal = null; { const ob = /(opening|beginning|balance b\/?f|brought forward|baki awal|previous balance)[^\d-]*(-?[\d,]+\.\d{2})/i.exec(all); if (ob) prevBal = amtV(ob[2]); }
+    const recs = []; let cur = null;
+    lines.forEach(L => { const txt = L.t.map(t => t.s).join(" "); const dt = dateOf(txt);
+      const amts = L.t.filter(t => AMT.test(t.s.replace(/\s/g, "")) || AMT.test(t.s));
+      if (dt && amts.length) { const words = L.t.filter(t => !amts.includes(t)).map(t => t.s).join(" ").slice(dt.n).trim();
+        if (/opening|b\/f|brought forward|baki awal|beginning/i.test(words)) { const b = amtV(amts[amts.length - 1].s); if (b != null) prevBal = b; return; }
+        let inV = 0, outV = 0, bal = null;
+        if (cx) { amts.forEach(a => { const c = a.x + a.w / 2, v = Math.abs(amtV(a.s) || 0); const ds = [["d", Math.abs(c - cx.d)], ["c", Math.abs(c - cx.c)], ["b", cx.b != null ? Math.abs(c - cx.b) : 1e9]].sort((p, q) => p[1] - q[1])[0][0];
+          if (ds === "d") outV = v; else if (ds === "c") inV = v; else bal = amtV(a.s); }); }
+        else { const vs = amts.map(a => ({ v: amtV(a.s), s: a.s })); if (vs.length >= 2) bal = vs[vs.length - 1].v; const a = vs.length >= 2 ? vs[vs.length - 2] : vs[0], v = Math.abs(a.v || 0);
+          if (/CR$/i.test(a.s)) inV = v; else if (/DR$|-$/i.test(a.s)) outV = v;
+          else if (prevBal != null && bal != null) { if (Math.abs(prevBal + v - bal) < 0.02) inV = v; else outV = v; }
+          else outV = v; }
+        if (bal != null) prevBal = bal;
+        if (!inV && !outV) return;
+        cur = { date: dt.d, remark: words.replace(/\s+/g, " "), in: inV ? lsFmt(inV) : "", out: outV ? lsFmt(outV) : "", from: "" }; recs.push(cur); }
+      else if (cur && !dt && !amts.length && txt.length < 80 && !/page|balance|statement|total|baki|halaman/i.test(txt) && cur.remark.length < 140) {
+        if (!cur.from) cur.from = txt.trim(); else cur.remark = (cur.remark + " · " + txt).trim(); }
+      else if (dt && !amts.length) cur = null; });
+    if (!recs.length) { alert("这个 PDF 读不到交易（可能是扫描图片的 PDF）。\n请把这个 PDF 发给我看格式，或改用 Excel / CSV 导入。"); return; }
+    const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), sig2 = x => [x.date, x.in || "", x.out || ""].join("|");
+    const have = new Set(tx.map(sig)), have2 = new Set(tx.map(sig2)); let dup = 0; const batch = "imp" + Date.now(), add = [];
+    recs.forEach(r => { const rec = { id: uid(), ...r, receipt: [], by: me, at: Date.now(), imp: batch }; if (have.has(sig(rec)) || have2.has(sig2(rec)) && tx.some(t => sig2(t) === sig2(rec) && !t.imp)) { dup++; return; } have.add(sig(rec)); add.push(rec); });
+    if (!add.length) { alert("这 " + dup + " 笔已经导入过了，没有新的"); return; }
+    const tIn = add.reduce((t, x) => t + N(x.in), 0), tOut = add.reduce((t, x) => t + N(x.out), 0);
+    if (!window.confirm("PDF 读到 " + add.length + " 笔" + (dup ? "（" + dup + " 笔已经有了，不重复加）" : "") + "\nIN 合计 RM " + lsFmt(tIn) + " · OUT 合计 RM " + lsFmt(tOut) + "\n第一笔：" + add[0].date.split("-").reverse().join("/") + " · " + (add[0].remark || "") + " · " + (add[0].in ? "IN " + add[0].in : "OUT " + add[0].out) + "\n\n请跟 PDF 对一下 IN / OUT 合计，对了才按确定。")) return;
+    saveTx([...tx, ...add]); } catch (e) { alert("PDF 导入失败：" + (e.message || e)); } };
   const exportX = async () => { const aoa = [["#", "Date", "Remark", "Money In", "Money Out", "Balance", "From Who"]];
     rows.forEach((x, i) => aoa.push([i + 1, String(x.date || "").split("-").reverse().join("/"), x.remark || "", N(x.in) || "", N(x.out) || "", bal[x.id], x.from || ""]));
     try { const X = await rcLoadXLSX(); const ws = X.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 40 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 }];
@@ -8583,8 +8636,8 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       h("select", { value: yr, onChange: e => setYr(e.target.value), style: sel }, h("option", { value: "" }, "全部年份"), years.map(y => h("option", { key: y, value: y }, y))),
       h("select", { value: mo, onChange: e => setMo(e.target.value), style: sel }, h("option", { value: "" }, "全部月份"), MO.map((m, i) => h("option", { key: m, value: String(i + 1).padStart(2, "0") }, m))),
       h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "🔍 Search remark / from who / 搜索备注", style: { ...sel, flex: "1 1 200px", minWidth: 160, fontWeight: 600 } }),
-      !ro && h("button", { onClick: () => fileRef.current && fileRef.current.click(), style: btn("#fff", "#334155", "#e2e8f0") }, "⤒ Import Excel"),
-      h("input", { ref: fileRef, type: "file", accept: ".xlsx,.xls,.csv", style: { display: "none" }, onChange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) importX(f); } }),
+      !ro && h("button", { onClick: () => fileRef.current && fileRef.current.click(), title: "Excel / CSV / PDF 都可以", style: btn("#fff", "#334155", "#e2e8f0") }, "⤒ Import Excel / PDF"),
+      h("input", { ref: fileRef, type: "file", accept: ".xlsx,.xls,.csv,.pdf,application/pdf", style: { display: "none" }, onChange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) (/\.pdf$/i.test(f.name) || f.type === "application/pdf" ? importPdf(f) : importX(f)); } }),
       h("button", { onClick: exportX, style: btn("#fff", "#334155", "#e2e8f0") }, "⤓ Export Excel"),
       !ro && tx.some(x => x.imp) && h("button", { onClick: () => { const last = tx.filter(x => x.imp).map(x => x.imp).sort().pop(), n = tx.filter(x => x.imp === last).length; if (window.confirm("取消上一次导入的 " + n + " 笔？")) saveTx(tx.filter(x => x.imp !== last)); }, style: btn("#fff7ed", "#c2410c", "#fed7aa") }, "↶ 取消上次导入"),
       !ro && tx.length > 0 && h("button", { onClick: () => { if (!window.confirm("删除全部 " + tx.length + " 笔交易？（账号资料不会删）")) return; if (!window.confirm("真的全部删除？删了不能复原")) return; saveTx([]); }, style: btn("#fff", "#dc2626", "#fecaca") }, "🗑 全部删除"),
