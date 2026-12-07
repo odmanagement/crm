@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207175800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207180500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8514,7 +8514,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         if (have.has(sig(rec))) { dup++; return; } have.add(sig(rec)); add.push(rec); });
       if (!add.length && dup) { alert("这 " + dup + " 笔已经导入过了，没有新的"); return; }
       if (!add.length) { alert("读不到资料。\n\nExcel 第一行要有标题：Date · Remark · Money In · Money Out · From Who\n（找到的标题：" + (hi >= 0 ? arr[hi].filter(Boolean).join(" | ") : "没有") + "）"); return; }
-      if (!window.confirm("导入 " + add.length + " 笔？" + (dup ? "（" + dup + " 笔已经有了，不重复加）" : "") + "\n第一笔：" + add[0].date.split("-").reverse().join("/") + " · " + (add[0].remark || "") + " · " + (add[0].in ? "IN " + add[0].in : "OUT " + add[0].out))) return; saveTx([...tx, ...add]); } catch (e) { alert("导入失败：" + e.message); } };
+      if (!window.confirm("导入 " + add.length + " 笔？" + (dup ? "（" + dup + " 笔已经有了，不重复加）" : "") + "\n第一笔：" + add[0].date.split("-").reverse().join("/") + " · " + (add[0].remark || "") + " · " + (add[0].in ? "IN " + add[0].in : "OUT " + add[0].out))) return; saveTx([...tx, ...add]); setYr(""); setMo(""); } catch (e) { alert("导入失败：" + e.message); } };
   /* 📄 Import PDF（银行 statement PDF）：读文字 → 找每一行的日期 + 数目 → 用 BALANCE 的变化 / Debit·Credit 栏位判断收还是出 */
   const loadPdfJs = () => window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
     s.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(window.pdfjsLib); } catch (e) { rej(e); } }; s.onerror = () => rej(new Error("PDF 工具载入失败（网络）")); document.head.appendChild(s); });
@@ -8580,17 +8580,17 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         const issuer = (pl.find(l => /SDN\.?\s*BHD|BERHAD|ENTERPRISE|TRADING|PLT/i.test(l)) || pl[0] || "").replace(/\s*\(.*$/, "").trim();
         const buyer = (/D\/O No\.?\s*:?\s*(.+?)\s+\d/i.exec(tx2) || [])[1] || "";
         recs.push({ date: d, remark: [inv, plate.replace(/\s+/g, ""), item, buyer.trim()].filter(Boolean).join(" · "), amt: lsFmt(amtV(tm[1])), from: issuer }); });
-      if (recs.length) { invMode = true; const isIn = false;   /* INVOICE 一律记 OUT（出） */
+      if (recs.length) { invMode = true; const isIn = !window.confirm("这是 INVOICE（" + recs.length + " 张）。\n\n按「确定」= 记在 OUT（出）← 平常用这个\n按「取消」= 记在 IN（收）");   /* INVOICE 默认 OUT，也可以选 IN */
         recs.forEach(r => { r.in = isIn ? r.amt : ""; r.out = isIn ? "" : r.amt; delete r.amt; }); } }
     if (!recs.length) { alert("这个 PDF 读不到交易（可能是扫描图片的 PDF）。\n请把这个 PDF 发给我看格式，或改用 Excel / CSV 导入。"); return; }
     recs.forEach(r => delete r._ref);
     const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), sig2 = x => [x.date, x.in || "", x.out || ""].join("|");
     const have = new Set(tx.map(sig)), have2 = new Set(tx.map(sig2)); let dup = 0; const batch = "imp" + Date.now(), add = [];
     recs.forEach(r => { const rec = { id: uid(), ...r, receipt: [], by: me, at: Date.now(), imp: batch }; if (have.has(sig(rec)) || have2.has(sig2(rec)) && tx.some(t => sig2(t) === sig2(rec) && !t.imp)) { dup++; return; } have.add(sig(rec)); add.push(rec); });
-    if (!add.length) { alert("这 " + dup + " 笔已经导入过了，没有新的"); return; }
+    if (!add.length) { setYr(""); setMo(""); alert("这 " + dup + " 笔已经在里面了（日期 " + recs[0].date.split("-").reverse().join("/") + "），没有新的。\n\n已经帮你换去「All / 全部」，往下找就看到。"); return; }
     const tIn = add.reduce((t, x) => t + N(x.in), 0), tOut = add.reduce((t, x) => t + N(x.out), 0);
     if (!window.confirm("PDF 读到 " + add.length + " 笔" + (dup ? "（" + dup + " 笔已经有了，不重复加）" : "") + "\nIN 合计 RM " + lsFmt(tIn) + " · OUT 合计 RM " + lsFmt(tOut) + "\n第一笔：" + add[0].date.split("-").reverse().join("/") + " · " + (add[0].remark || "") + " · " + (add[0].in ? "IN " + add[0].in : "OUT " + add[0].out) + "\n\n请跟 PDF 对一下 IN / OUT 合计，对了才按确定。")) return;
-    saveTx([...tx, ...add]); } catch (e) { alert("PDF 导入失败：" + (e.message || e)); } };
+    saveTx([...tx, ...add]); setYr(""); setMo(""); } catch (e) { alert("PDF 导入失败：" + (e.message || e)); } };
   const exportX = async () => { const aoa = [["#", "Date", "Remark", "Money In", "Money Out", "Balance", "From Who"]];
     rows.forEach((x, i) => aoa.push([i + 1, String(x.date || "").split("-").reverse().join("/"), x.remark || "", N(x.in) || "", N(x.out) || "", bal[x.id], x.from || ""]));
     try { const X = await rcLoadXLSX(); const ws = X.utils.aoa_to_sheet(aoa); ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 40 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 }];
