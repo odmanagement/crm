@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207174000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7892,8 +7892,11 @@ function AccSalaryPage({ currentUser }) {
     if (ch) { const n0 = Date.now(), G = (window.__accFillGuard = (window.__accFillGuard || []).filter(x => n0 - x < 60000)); if (G.length >= 6) return; G.push(n0); saveRaw(next); } }, [list, accFresh]);   /* 保险：一分钟内改太多次就先停 */
   const rows = allRows.filter(x => !sql || [x.name, x.company, x.agent, x.lbl, x.acc].join(" ").toLowerCase().includes(sql));
   /* ALLOWANCE / COMM 改了 → NET 跟着加减（自动算的 NET 本来就会重算；自己打的 NET 就加上差额） */
-  const netAdj = (x, k, v) => { if (k !== "alw" && k !== "comm") return {}; const d = lsNum(v) - lsNum(x[k]); if (Math.abs(d) < 0.005) return {};
-    const cur = String(x.net || "").trim(); if (!cur || (x.autoNet && cur === x.autoNetV && String(x.ym || "") > ACC_REF_YM)) return {};
+  /* PCB 改了 → NET 扣掉差额（PCB 多 100，NET 少 100）；自己改的 PCB 以后不会被自动算盖掉 */
+  const netAdj = (x, k, v) => { if (k !== "alw" && k !== "comm" && k !== "pcb") return {}; const d = lsNum(v) - lsNum(x[k]); if (Math.abs(d) < 0.005) return k === "pcb" ? { autoPcb: 0 } : {};
+    const view = accFillView(x), cur = String(view.net || x.net || "").trim();
+    if (k === "pcb") return cur ? { net: lsFmt(lsNum(cur) - d), autoNet: 0, autoPcb: 0 } : { autoPcb: 0 };
+    if (!cur || (x.autoNet && cur === x.autoNetV && String(x.ym || "") > ACC_REF_YM)) return {};
     return { net: lsFmt(lsNum(cur) + d), autoNet: 0 }; };
   const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, ...netAdj(x, k, v), [k]: v, ...(k === "company" || k === "agent" ? { ["man_" + k]: 1 } : {}), updBy: currentUser, updAt: Date.now() } : x));
   const add = () => save([...items, { id: uid(), ym, company: "", name: "", agent: "", by: currentUser, at: Date.now() }]);
