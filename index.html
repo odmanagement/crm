@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261204192500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207103500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8226,8 +8226,12 @@ function CompanyListPage({ currentUser }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
   const [list, save] = useCloudList("company_list");
   const all = Array.isArray(list) ? list : [];
-  const cfg = all.find(x => x && x.id === "__cols"), cols = (cfg && Array.isArray(cfg.cols) && cfg.cols.length) ? cfg.cols : COLIST_DEF;
+  const cfg = all.find(x => x && x.id === "__cols"), cols0 = (cfg && Array.isArray(cfg.cols) && cfg.cols.length) ? cfg.cols : COLIST_DEF;
   const items = all.filter(x => x && x.id !== "__cols");
+  /* 有资料的栏位才显示（贴进来的标题跟原本的不一样时，原本空的那几栏不会挡在前面）；名字那一栏放第一 */
+  const used = cols0.filter(c => items.some(x => String(x[c] || "").trim()));
+  const nameCol = used.find(c => /COMPANY|NAME|公司|名/i.test(c) && !/DIRECTOR|董事|CONTACT|PIC/i.test(c));
+  const cols = !items.length ? cols0 : (nameCol ? [nameCol, ...used.filter(c => c !== nameCol)] : used.length ? used : cols0);
   const put = (its, cs) => save([{ id: "__cols", cols: cs || cols }, ...its]);
   const [q, setQ] = React.useState(""), [paste, setPaste] = React.useState(null);
   const upd = (id, k, v) => put(items.map(x => x.id === id ? { ...x, [k]: v, updBy: me, updAt: Date.now() } : x));
@@ -8241,7 +8245,7 @@ function CompanyListPage({ currentUser }) {
   const doImport = (hasHdr, replace) => { const rows = String(paste || "").split(/\r?\n/).map(l => l.split("\t").map(c => String(c || "").trim())).filter(r => r.some(Boolean));
     if (!rows.length) { alert("没有读到资料"); return; }
     let cs = replace ? [] : cols.slice(), map;
-    if (hasHdr) { const hd = rows.shift().map(x => x.toUpperCase()); map = hd.map(x => { if (!x) return null; if (!cs.includes(x)) cs.push(x); return x; }); }
+    if (hasHdr) { const hd = rows.shift().map(x => x.toUpperCase()).map((x, i) => x || (rows.some(r => String(r[i] || "").trim()) ? (i === 0 ? "COMPANY NAME" : "COL " + (i + 1)) : "")); map = hd.map(x => x || null);   /* 标题空白但有资料 → 不要丢掉（第一栏当 COMPANY NAME） */ cs = [...hd.filter(Boolean), ...cs.filter(c => !hd.includes(c))]; }   /* 标题的顺序放前面 */
     else map = cs.slice();
     if (!cs.length) cs = COLIST_DEF.slice();
     const out = rows.map(r => { const o = { id: uid(), by: me, at: Date.now() }; r.forEach((v, i) => { const k = map[i]; if (k && v) o[k] = v; }); return o; }).filter(o => Object.keys(o).length > 3);
