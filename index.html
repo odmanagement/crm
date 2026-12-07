@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207110800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8172,7 +8172,7 @@ function CommissionPage({ currentUser, clients }) {
             return h("tr", { key: r.id },
               h("td", { style: { ...td, ...bg, color: "#94a3b8", fontWeight: 800 } }, i + 1),
               h("td", { style: { ...td, ...bg } }, h("span", { style: { background: ty[2], color: ty[1], borderRadius: 999, padding: "2px 9px", fontWeight: 900, fontSize: 11 } }, ty[0])),
-              h("td", { style: { ...td, ...bg, fontWeight: 800, whiteSpace: "nowrap" } }, ro || cmOf(r.id).paid ? (r.date ? r.date.split("-").reverse().join("/") : "—") :   /* 打勾确认支付了 → 日期锁死 */
+              h("td", { style: { ...td, ...bg, fontWeight: 800, whiteSpace: "nowrap" } }, true ? (r.date ? r.date.split("-").reverse().join("/") : "—") :   /* 日期锁死（之前调过的照样用调过的） */   /* 打勾确认支付了 → 日期锁死 */
                 h("input", { type: "date", value: r.date || "", title: r.date0 ? "改过（原本 " + String(r.date0).split("-").reverse().join("/") + "）· 清空 = 回原本的日期" : "点一下可以改日期",
                   onChange: e => setCm(r.id, { date: e.target.value || "" }),
                   style: { border: "1px solid " + (r.date0 ? "#f59e0b" : "transparent"), borderRadius: 6, background: r.date0 ? "#fffbeb" : "transparent", fontWeight: 800, fontFamily: "inherit", fontSize: 12.5, color: "inherit", cursor: "pointer", padding: "2px 4px" } })),
