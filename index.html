@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207175500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207175800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8580,7 +8580,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         const issuer = (pl.find(l => /SDN\.?\s*BHD|BERHAD|ENTERPRISE|TRADING|PLT/i.test(l)) || pl[0] || "").replace(/\s*\(.*$/, "").trim();
         const buyer = (/D\/O No\.?\s*:?\s*(.+?)\s+\d/i.exec(tx2) || [])[1] || "";
         recs.push({ date: d, remark: [inv, plate.replace(/\s+/g, ""), item, buyer.trim()].filter(Boolean).join(" · "), amt: lsFmt(amtV(tm[1])), from: issuer }); });
-      if (recs.length) { invMode = true; const isIn = window.confirm("这是 INVOICE（" + recs.length + " 张）。\n\n按「确定」= 记在 IN（收）\n按「取消」= 记在 OUT（出）");
+      if (recs.length) { invMode = true; const isIn = false;   /* INVOICE 一律记 OUT（出） */
         recs.forEach(r => { r.in = isIn ? r.amt : ""; r.out = isIn ? "" : r.amt; delete r.amt; }); } }
     if (!recs.length) { alert("这个 PDF 读不到交易（可能是扫描图片的 PDF）。\n请把这个 PDF 发给我看格式，或改用 Excel / CSV 导入。"); return; }
     recs.forEach(r => delete r._ref);
