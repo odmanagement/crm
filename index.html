@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207163000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207163500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8233,11 +8233,11 @@ function GpsTrackerPage() {
 }
 /* ===== HTML → Company List：像 Property 一样，从 Google Sheet 复制整片贴进来（标题那行 = 栏位名字） ===== */
 const COLIST_DEF = ["COMPANY NAME", "SSM NO", "ADDRESS", "TEL", "EMAIL", "DIRECTOR", "REMARK"];
-function CompanyListPage({ currentUser }) {
+function CompanyListPage({ currentUser, store = "company_list", title = "🏢 COMPANY LIST", defCols = COLIST_DEF, unit = "间公司" }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
-  const [list, save] = useCloudList("company_list");
+  const [list, save] = useCloudList(store);
   const all = Array.isArray(list) ? list : [];
-  const cfg = all.find(x => x && x.id === "__cols"), cols0 = (cfg && Array.isArray(cfg.cols) && cfg.cols.length) ? cfg.cols : COLIST_DEF;
+  const cfg = all.find(x => x && x.id === "__cols"), cols0 = (cfg && Array.isArray(cfg.cols) && cfg.cols.length) ? cfg.cols : defCols;
   const items = all.filter(x => x && x.id !== "__cols");
   /* 有资料的栏位才显示（贴进来的标题跟原本的不一样时，原本空的那几栏不会挡在前面）；名字那一栏放第一 */
   const used = cols0.filter(c => items.some(x => String(x[c] || "").trim()));
@@ -8258,10 +8258,10 @@ function CompanyListPage({ currentUser }) {
     let cs = replace ? [] : cols.slice(), map;
     if (hasHdr) { const hd = rows.shift().map(x => x.toUpperCase()).map((x, i) => x || (rows.some(r => String(r[i] || "").trim()) ? (i === 0 ? "COMPANY NAME" : "COL " + (i + 1)) : "")); map = hd.map(x => x || null);   /* 标题空白但有资料 → 不要丢掉（第一栏当 COMPANY NAME） */ cs = [...hd.filter(Boolean), ...cs.filter(c => !hd.includes(c))]; }   /* 标题的顺序放前面 */
     else map = cs.slice();
-    if (!cs.length) cs = COLIST_DEF.slice();
+    if (!cs.length) cs = defCols.slice();
     const out = rows.map(r => { const o = { id: uid(), by: me, at: Date.now() }; r.forEach((v, i) => { const k = map[i]; if (k && v) o[k] = v; }); return o; }).filter(o => Object.keys(o).length > 3);
     if (!out.length) { alert("没有读到资料"); return; }
-    put(replace ? out : [...items, ...out], cs); setPaste(null); alert("加了 " + out.length + " 间公司"); };
+    put(replace ? out : [...items, ...out], cs); setPaste(null); alert("加了 " + out.length + " " + unit); };
   const ql = q.trim().toLowerCase();
   const vis = items.filter(x => !ql || cols.map(c => x[c] || "").join(" ").toLowerCase().includes(ql));
   const th = { background: "#1e3a8a", color: "#fff", padding: "9px 8px", fontSize: 11, fontWeight: 900, letterSpacing: ".03em", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1, textAlign: "left" };
@@ -8279,11 +8279,11 @@ function CompanyListPage({ currentUser }) {
   const [hdr, setHdr] = React.useState(true);
   return h("div", { className: "cz-page" },
     h("div", { style: { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 12 } },
-      h("div", { style: { fontSize: 20, fontWeight: 900, color: "#1e1b4b" } }, "🏢 COMPANY LIST"),
+      h("div", { style: { fontSize: 20, fontWeight: 900, color: "#1e1b4b" } }, title),
       h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "SEARCH …", style: { flex: 1, minWidth: 180, maxWidth: 380, border: "1px solid #e2e8f0", borderRadius: 999, padding: "9px 14px", fontFamily: "inherit", fontSize: 13 } }),
       h("span", { style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, vis.length + " 间"),
       !ro && h("button", { onClick: () => setPaste(""), style: { marginLeft: "auto", border: "1px solid #99f6e4", background: "#f0fdfa", color: "#0f766e", borderRadius: 12, padding: "8px 14px", fontWeight: 900, cursor: "pointer" } }, "📋 从 Google Sheet 贴上"),
-      !ro && items.length > 0 && h("button", { onClick: () => { if (!window.confirm("全部删除？（" + items.length + " 间公司 + 栏位都会清掉，之后可以重新贴进来）")) return; if (!window.confirm("真的全部删除？删了不能复原")) return; save([]); }, style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 12, padding: "8px 14px", fontWeight: 900, cursor: "pointer" } }, "🗑 全部删除"),
+      !ro && items.length > 0 && h("button", { onClick: () => { if (!window.confirm("全部删除？（" + items.length + " " + unit + " + 栏位都会清掉，之后可以重新贴进来）")) return; if (!window.confirm("真的全部删除？删了不能复原")) return; save([]); }, style: { border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 12, padding: "8px 14px", fontWeight: 900, cursor: "pointer" } }, "🗑 全部删除"),
       !ro && h("button", { onClick: addCol, style: { border: "1px solid #c7d2fe", background: "#fff", color: "#4338ca", borderRadius: 12, padding: "8px 14px", fontWeight: 900, cursor: "pointer" } }, "+ 加一栏"),
       !ro && h("button", { onClick: add, style: { border: "none", background: "linear-gradient(135deg,#6366f1,#4f46e5)", color: "#fff", borderRadius: 12, padding: "8px 16px", fontWeight: 900, cursor: "pointer" } }, "+ 加一间")),
     paste != null && h("div", { onClick: () => setPaste(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
@@ -9858,8 +9858,8 @@ function PhonePage({ currentUser }) {
   const go = t => { setTab(t); try { localStorage.setItem("crm_phone_tab", t); } catch (e) {} };
   const h = React.createElement, pill = (k, l) => h("button", { onClick: () => go(k), style: { border: tab === k ? "2px solid #7c3aed" : "1px solid #e2e8f0", background: tab === k ? "#f3e8ff" : "#fff", color: tab === k ? "#6d28d9" : "#475569", borderRadius: 999, padding: "6px 16px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, l);
   return h("div", { className: "cz-page" },
-    h("div", { style: { display: "flex", gap: 8, marginBottom: 12 } }, pill("sim", "📱 SMART PHONE · SIM"), pill("lend", "☎ 电话借出")),
-    tab === "sim" ? h(SimTable, { currentUser }) : h(PhoneLendPage, { currentUser }));
+    h("div", { style: { display: "flex", gap: 8, marginBottom: 12 } }, pill("sim", "📱 SMART PHONE · SIM"), pill("lend", "☎ 电话借出"), pill("ite", "📋 ITE")),
+    tab === "sim" ? h(SimTable, { currentUser }) : tab === "ite" ? h(CompanyListPage, { key: "phone_ite", currentUser, store: "phone_ite", title: "📋 ITE", defCols: ["NAME", "PHONE", "REMARK"], unit: "行" }) : h(PhoneLendPage, { currentUser }));
 }
 function PhoneLendPage({ currentUser }) {
   const h = React.createElement;
