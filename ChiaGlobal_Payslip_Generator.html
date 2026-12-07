@@ -239,7 +239,7 @@ function render() {
     const ic = String(D.ic || "").trim();
     const head = `<tr class="hdr"><td colspan="4"><div class="ttl">CHIA GLOBAL SDN BHD 202501014465 (1615879-A)</div><div class="ad">G-03-03A, Sunway Geo Avenue, 2, Jalan Lagoon Selatan, Bandar Sunway, 47500 Subang Jaya, Selangor<br>Tel: 03-7890 3164 &nbsp;|&nbsp; Email: hr@chiaglobalsdnbhd.com</div></td></tr>
       <tr class="for"><td colspan="4">Payslip For ${MON[m]} ${y}</td></tr>
-      <tr><td style="padding-top:3px">EMPLOYEE NAME</td><td style="padding-top:3px">: ${up(D.name)}</td><td style="padding-top:3px">PAY DATE</td><td style="padding-top:3px">: ${pd}</td></tr>
+      <tr style="vertical-align:top"><td style="padding-top:3px">EMPLOYEE NAME</td><td style="padding-top:3px;white-space:normal;line-height:1.3;padding-left:12px;text-indent:-8px">: ${up(D.name)}</td><td style="padding-top:3px">PAY DATE</td><td style="padding-top:3px">: ${pd}</td></tr>
       <tr><td>${ic ? "I/C NO." : ""}</td><td>${ic ? ": " + esc(D.ic) : ""}</td><td>POSITION</td><td>: ${esc(D.position || "")}</td></tr>`;
     el.querySelector(".s_tbl").innerHTML = head + body;
     const im = el.querySelector(".s_sig"); if (SIG) im.src = SIG; else im.remove();
