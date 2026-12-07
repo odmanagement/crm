@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207170500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7800,7 +7800,18 @@ function AccSalaryPage({ currentUser }) {
   const [list, saveRaw] = useCloudList("acc_salary");
   /* 只有 Chialing 可以更改，其他人只能看 */
   const canEdit = ACC_SAL_EDITORS.some(u => sameUser(u, currentUser));
-  const save = next => { if (!canEdit && seededDone.current) return; saveRaw(next); };
+  /* ↶ 回去上一步（像 Rencai）：只记自己改的那几行，回去时只换回那几行，不会盖掉别人的 */
+  const undoRef = React.useRef([]); const [undoN, setUndoN] = React.useState(0);
+  const save = next => { if (!canEdit && seededDone.current) return;
+    if (seededDone.current && Array.isArray(list)) { const cur = list.filter(Boolean), nm = new Map(next.filter(Boolean).map(x => [x.id, x])), cm = new Map(cur.map(x => [x.id, x]));
+      const before = cur.map((x, i) => [x, i]).filter(([x]) => !nm.has(x.id) || JSON.stringify(nm.get(x.id)) !== JSON.stringify(x)), added = next.filter(x => x && !cm.has(x.id)).map(x => x.id);
+      if (before.length || added.length) { undoRef.current = [...undoRef.current, { before, added }].slice(-30); setUndoN(undoRef.current.length); } }
+    saveRaw(next); };
+  const undo = () => { const st = undoRef.current; if (!st.length) return; if (!window.confirm("回去上一步？（把刚才改的 / 删掉的拿回来）")) return;
+    const { before, added } = st[st.length - 1]; undoRef.current = st.slice(0, -1); setUndoN(undoRef.current.length);
+    let cur = (Array.isArray(list) ? list : []).filter(x => x && !added.includes(x.id)); const bm = new Map(before.map(([x]) => [x.id, x]));
+    cur = cur.map(x => bm.has(x.id) ? bm.get(x.id) : x); before.forEach(([x, i]) => { if (!cur.some(y => y.id === x.id)) cur.splice(Math.min(i, cur.length), 0, x); });
+    saveRaw(cur); };
   const seededDone = React.useRef(false);
   const [sq, setSq] = React.useState("");
   /* 字颜色 / Highlight（像 Google Sheet）：按「🎨 颜色」再点格子，或直接右键点格子 */
@@ -7975,6 +7986,8 @@ function AccSalaryPage({ currentUser }) {
         style: { border: "1px solid #99f6e4", background: "#f0fdfa", color: "#0f766e", borderRadius: 999, padding: "7px 14px", cursor: bulkBusy ? "wait" : "pointer", fontWeight: 900, fontSize: 13 } }, bulkBusy ? "⏳ 上传中…" : "📤 上传 Receipt（按 Bank Acc）",
         h("input", { ref: bulkRef, type: "file", accept: "image/*,application/pdf", multiple: true, style: { display: "none" }, onClick: e => e.stopPropagation(), onChange: e => { bulkUp(e.target.files); e.target.value = ""; } })),
       canEdit && h("button", { onClick: copyPrev, style: { border: "1px solid #c4b5fd", background: "#f5f3ff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", cursor: "pointer", fontWeight: 900, fontSize: 13 } }, "⧉ 复制上个月名单"),
+      canEdit && h("button", { title: undoN ? "回去上一步（还可以回 " + undoN + " 步）" : "还没有改过东西", disabled: !undoN, onClick: undo,
+        style: { border: "1px solid " + (undoN ? "#fdba74" : "#e2e8f0"), background: undoN ? "#fff7ed" : "#f8fafc", color: undoN ? "#c2410c" : "#cbd5e1", borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 900, cursor: undoN ? "pointer" : "default", fontFamily: "inherit" } }, "↶ 回去" + (undoN ? "（" + undoN + "）" : "")),
       canEdit && h("button", { style: S.addBtn, onClick: add }, h(Plus, { size: 16 }), " 加一个人")),
     h("div", { style: { overflowX: "auto", background: "#fff", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.08)" } },
       h("table", { ref: tblRef, style: { borderCollapse: "collapse", width: "100%", minWidth: hid.length ? 0 : 1300 } },
