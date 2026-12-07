@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207103500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207104500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -12049,11 +12049,12 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
   const onFrameLoad = () => {
     const d = doc(); if (!d) return;
     hideInnerSave(d);
-    if (open && /_Confirmation_Letter\.html$/i.test(open.tool.file || "")) try {   /* CL：PRINT / Save PDF 文件名 = CL 员工名字 */
-      const w = frameRef.current.contentWindow, op = w.print.bind(w);
+    const ltrKind = f => /_Confirmation_Letter\.html$/i.test(f) ? "CL" : /_OL\.html$|_Letter_of_Offer\.html$|Offer/i.test(f) ? "OF" : /_BL\.html$|Bank_?Letter/i.test(f) ? "BL" : "";
+    if (open && ltrKind(open.tool.file || "")) try {   /* CL / OF / BL：PRINT / Save PDF 文件名 = CL 名字 / OF 名字 / BL 名字 */
+      const w = frameRef.current.contentWindow, op = w.print.bind(w), kd = ltrKind(open.tool.file || "");
       w.print = function () {
         let nm = ""; try { const el = w.document.getElementById("fName"); nm = String((el && el.value) || "").trim(); } catch (e) {}
-        const t = ("CL " + String(nm || "").toUpperCase()).trim(), o1 = w.document.title, o2 = document.title;
+        const t = (kd + " " + String(nm || "").toUpperCase()).trim(), o1 = w.document.title, o2 = document.title;
         try { w.document.title = t; document.title = t; } catch (e) {}
         op(); setTimeout(() => { try { w.document.title = o1; document.title = o2; } catch (e) {} }, 1500);
       };
