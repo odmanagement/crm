@@ -237,7 +237,7 @@ function render() {
     const el = tpl.cloneNode(true);
     const pm = (m + 1) % 12, py = m === 11 ? y + 1 : y, pd = day > 0 ? String(day).padStart(2, "0") + "-" + MON[pm] + "-" + py : "";
     const ic = String(D.ic || "").trim();
-    const head = `<tr class="hdr"><td colspan="4"><div class="ttl">CHIA GLOBAL SDN BHD 202501014465 (1615879-A)</div><div class="ad">G-03-03A, Sunway Geo Avenue, 2, Jalan Lagoon Selatan, Bandar Sunway, 47500 Subang Jaya, Selangor<br>Tel: 03-7890 2468 &nbsp;|&nbsp; Email: aichen92@hotmail.com</div></td></tr>
+    const head = `<tr class="hdr"><td colspan="4"><div class="ttl">CHIA GLOBAL SDN BHD 202501014465 (1615879-A)</div><div class="ad">G-03-03A, Sunway Geo Avenue, 2, Jalan Lagoon Selatan, Bandar Sunway, 47500 Subang Jaya, Selangor<br>Tel: 03-7890 3164 &nbsp;|&nbsp; Email: hr@chiaglobalsdnbhd.com</div></td></tr>
       <tr class="for"><td colspan="4">Payslip For ${MON[m]} ${y}</td></tr>
       <tr><td style="padding-top:3px">EMPLOYEE NAME</td><td style="padding-top:3px">: ${up(D.name)}</td><td style="padding-top:3px">PAY DATE</td><td style="padding-top:3px">: ${pd}</td></tr>
       <tr><td>${ic ? "I/C NO." : ""}</td><td>${ic ? ": " + esc(D.ic) : ""}</td><td>POSITION</td><td>: ${esc(D.position || "")}</td></tr>`;
