@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207165800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207170500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7870,6 +7870,8 @@ function AccSalaryPage({ currentUser }) {
   /* 自己用「移动」排过 → 照排好的顺序（sord）；还没排过的照原本的顺序 */
   const allRows = allRows0.some(x => typeof x.sord === "number") ? allRows0.map((x, i) => [x, typeof x.sord === "number" ? x.sord : i + 0.5]).sort((a, b) => a[1] - b[1]).map(a => a[0]) : allRows0;
   const [mvDrag, setMvDrag] = React.useState(null);
+  const [selRow, setSelRow] = React.useState(null);
+  React.useEffect(() => { if (document.getElementById("sl-sel-css")) return; const st = document.createElement("style"); st.id = "sl-sel-css"; st.textContent = "tr.sl-sel>td{box-shadow:inset 0 0 0 9999px rgba(250,204,21,.38)!important}tr.sl-sel>td:first-child{border-left:3px solid #eab308!important}"; document.head.appendChild(st); }, []);   /* 点一下 → 整行 highlight（再点一下取消） */
   const moveTo = (id, toIdx) => { const arr = allRows.slice(), i = arr.findIndex(x => x.id === id); if (i < 0) return; const [x] = arr.splice(i, 1); arr.splice(Math.max(0, Math.min(arr.length, toIdx)), 0, x);
     const ord = new Map(arr.map((y, k) => [y.id, k])); save(items.map(y => ord.has(y.id) ? { ...y, sord: ord.get(y.id) } : y)); };
   const moveBy = (id, d) => { const i = allRows.findIndex(x => x.id === id); if (i + d < 0 || i + d >= allRows.length) return; moveTo(id, i + d); };
@@ -7878,7 +7880,11 @@ function AccSalaryPage({ currentUser }) {
     const dd = accDedupe(next); if (dd) { next = dd; ch = true; }   /* 重复的人 → 合并 */
     if (ch) { const n0 = Date.now(), G = (window.__accFillGuard = (window.__accFillGuard || []).filter(x => n0 - x < 60000)); if (G.length >= 6) return; G.push(n0); saveRaw(next); } }, [list, accFresh]);   /* 保险：一分钟内改太多次就先停 */
   const rows = allRows.filter(x => !sql || [x.name, x.company, x.agent, x.lbl, x.acc].join(" ").toLowerCase().includes(sql));
-  const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, [k]: v, ...(k === "company" || k === "agent" ? { ["man_" + k]: 1 } : {}), updBy: currentUser, updAt: Date.now() } : x));
+  /* ALLOWANCE / COMM 改了 → NET 跟着加减（自动算的 NET 本来就会重算；自己打的 NET 就加上差额） */
+  const netAdj = (x, k, v) => { if (k !== "alw" && k !== "comm") return {}; const d = lsNum(v) - lsNum(x[k]); if (Math.abs(d) < 0.005) return {};
+    const cur = String(x.net || "").trim(); if (!cur || (x.autoNet && cur === x.autoNetV && String(x.ym || "") > ACC_REF_YM)) return {};
+    return { net: lsFmt(lsNum(cur) + d), autoNet: 0 }; };
+  const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, ...netAdj(x, k, v), [k]: v, ...(k === "company" || k === "agent" ? { ["man_" + k]: 1 } : {}), updBy: currentUser, updAt: Date.now() } : x));
   const add = () => save([...items, { id: uid(), ym, company: "", name: "", agent: "", by: currentUser, at: Date.now() }]);
   const copyPrev = () => { const [y, m] = ym.split("-").map(Number), d = new Date(y, m - 2, 1), pv = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
     const src = items.filter(x => x.ym === pv && !(x.name && endYm[slNameKey(x.name)])); if (!src.length) { window.alert(ymLabel(pv) + " 没有资料"); return; }   /* END 了的人不复制 */
@@ -7983,7 +7989,7 @@ function AccSalaryPage({ currentUser }) {
             style: { ...th, position: "relative", ...(i === 0 ? { width: 74 } : i === 1 ? { width: 34 } : {}) } }, t, before.length > 0 && arrow(before, "left"), after.length > 0 && arrow(after, "right")); }))),
         h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 30, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, "载入中…")) :
           rows.length === 0 ? h("tr", null, h("td", { colSpan: 30, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, ymLabel(ym) + " 还没有资料 — 按「加一个人」或「复制上个月名单」")) :
-          rows.map((x, i) => h("tr", { key: x.id, "data-rk": x.id,
+          rows.map((x, i) => h("tr", { key: x.id, "data-rk": x.id, className: selRow === x.id ? "sl-sel" : undefined, onClickCapture: () => setSelRow(r => r === x.id ? r : x.id),
             onDragOver: mvDrag ? e => e.preventDefault() : undefined, onDrop: mvDrag ? e => { e.preventDefault(); if (mvDrag !== x.id) moveTo(mvDrag, allRows.findIndex(y => y.id === x.id)); setMvDrag(null); } : undefined,
             style: { ...(x.color ? { color: x.color } : x.blue ? { color: "#1d4ed8" } : {}), ...(mvDrag === x.id ? { opacity: .4 } : mvDrag ? { outline: "1px dashed #a78bfa" } : {}) } },
             /* 移动：拖上拖下 / ▲▼（搜索中不能移动） */
