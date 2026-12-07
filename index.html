@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261207161500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261207163000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9202,10 +9202,13 @@ function ReceiptPage({ currentUser, clients }) {
   /* 名字只打一半（例 SYAMIL）→ Bank Statement / 客户名单里只有一个是这样开头的，就换成 fullname */
   const fullPool = Array.from(new Set([...(bsP1 || []).map(p => p.name), ...(bsP2 || []).map(p => p.name), ...(clients || []).map(c => c && (c.name || c.fullName))].map(n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ")).filter(Boolean)));
   const rcFullName = n => { const k = String(n || "").trim().toUpperCase().replace(/\s+/g, " "); if (!k || fullPool.includes(k)) return ""; const m = fullPool.filter(x => x.startsWith(k + " ")); return m.length === 1 ? m[0] : ""; };
-  const renameRc = r => { const t = window.prompt("改名字：", String(r.from || "").toUpperCase()); if (t == null || !t.trim()) return; const nv = t.trim().toUpperCase().replace(/\s+/g, " ");
-    const same = items.filter(x => x.id !== r.id && String(x.from || "").trim().toUpperCase() === String(r.from || "").trim().toUpperCase());
-    const all = same.length && window.confirm("还有 " + same.length + " 张收据也是「" + String(r.from || "").toUpperCase() + "」，要一起改成「" + nv + "」吗？");
-    save(items.map(x => x.id === r.id || (all && same.includes(x)) ? { ...x, from: nv } : x)); };
+  /* ✎ 改名字：弹窗 → 选「只改这一张」或「同名的全部一起改」 */
+  const [ren, setRen] = React.useState(null);   /* { r, v } */
+  const renameRc = r => setRen({ r, v: String(r.from || "").toUpperCase() });
+  const renSame = ren ? items.filter(x => x.id !== ren.r.id && String(x.from || "").trim().toUpperCase() === String(ren.r.from || "").trim().toUpperCase()) : [];
+  const doRename = all => { const nv = String(ren.v || "").trim().toUpperCase().replace(/\s+/g, " "); if (!nv) return;
+    const ids = new Set([ren.r.id, ...(all ? renSame.map(x => x.id) : [])]);
+    save(items.map(x => ids.has(x.id) ? { ...x, from: nv } : x)); setRen(null); };
   const blank = () => ({ date: today(), from: "", amount: "", atm: false, paid: false, remark: "" });
   const [f, setF] = React.useState(blank());
   const [q, setQ] = React.useState("");
@@ -9225,6 +9228,62 @@ function ReceiptPage({ currentUser, clients }) {
     if (andPrint) printReceipt(r);
   };
   const del = r => { if (window.confirm("删除「" + (r.from || "") + "」的收据？")) save(items.filter(x => x.id !== r.id)); };
+  /* 🔍 找回不见的：看每天的自动备份（最近 14 天），列出备份里有、现在没有的 Boss Take → 打勾加回 */
+  const canFind = boss || sameUser(me, "chialing") || sameUser(me, "sam");
+  const [lost, setLost] = React.useState(null);   /* null = 没打开；{ busy, rows, pick } */
+  const findLost = async () => {
+    setLost({ busy: "读取备份…", rows: [], pick: {} });
+    try {
+      const rawIdx = await DB._rawGet("fullbk_index"); const idx = (rawIdx ? JSON.parse(rawIdx) : []).slice().reverse();
+      const now = new Set(items.map(x => x.id)), got = new Map();
+      for (let i = 0; i < idx.length; i++) {
+        setLost(l => l && { ...l, busy: "读取备份 " + (i + 1) + " / " + idx.length + "（" + idx[i] + "）…" });
+        try { const raw = await DB._rawGet("fullbk_" + idx[i]); if (!raw) continue; const bk = JSON.parse(raw); const v = bk && bk.data && bk.data.receipts; if (!v) continue;
+          const arr = typeof v === "string" ? JSON.parse(v) : v; (Array.isArray(arr) ? arr : []).forEach(x => { if (x && x.id != null && !now.has(x.id) && !got.has(x.id)) got.set(x.id, { ...x, _bk: idx[i] }); });
+        } catch (e) {}
+      }
+      const rows = Array.from(got.values()).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      setLost({ busy: "", rows, pick: {}, n: idx.length });
+    } catch (e) { setLost({ busy: "", rows: [], pick: {}, err: e.message || String(e) }); }
+  };
+  /* 📥 Import 旧 Excel（例 Boss Take from 29/9 till 13/10）：同一天 + 同名字 + 同金额 已经有 → 不加；没有的才加回 */
+  const impRef = React.useRef(null);
+  const [imp, setImp] = React.useState(null);   /* { rows: [{ r, dup }], pick } */
+  const rcKey = n => String(n || "").toUpperCase().replace(/\s*-\s*ATM\s*(WITHDRAW|TRANSFER)\s*$/, "").replace(/\s+/g, " ").trim();
+  const nameSame = (a, b) => { a = rcKey(a); b = rcKey(b); return !!a && !!b && (a === b || a.startsWith(b + " ") || b.startsWith(a + " ")); };
+  const importRc = async file => {
+    try {
+      const X = await rcLoadXLSX(); const wb = X.read(await file.arrayBuffer(), { type: "array" });
+      const toIso = v => { if (typeof v === "number") { const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+        const m = String(v || "").trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m ? m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0") : ""; };
+      const out = [];
+      wb.SheetNames.forEach(sn => {
+        const aoa = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: "" });
+        const hi = aoa.findIndex(r => r.some(c => /^date$/i.test(String(c).trim())) && r.some(c => /^name$/i.test(String(c).trim()))); if (hi < 0) return;
+        const H = aoa[hi].map(c => String(c).trim().toLowerCase()), ci = re => H.findIndex(x => re.test(x));
+        const cD = ci(/^date/), cN = ci(/^name/), cA = ci(/^amount/), cB = ci(/^by$/), cT = ci(/atm/);
+        let paidOn = ""; aoa.slice(hi + 1).forEach(r => r.forEach(c => { const m = String(c).match(/PAID ON\s*(\d{1,2}\/\d{1,2}\/\d{4})/i); if (m) paidOn = toIso(m[1]); }));
+        aoa.slice(hi + 1).forEach(r => {
+          const nm = String(r[cN] || "").trim(), amt = Number(String(r[cA]).replace(/,/g, "")), dt = toIso(r[cD]);
+          if (!nm || /^total$/i.test(nm) || !(amt > 0) || !dt) return;
+          const atm = (cT >= 0 && /^y/i.test(String(r[cT]).trim())) || /ATM/i.test(nm), by = cB >= 0 ? String(r[cB] || "").trim() : "";
+          const from = rcFullName(rcKey(nm)) || rcKey(nm);
+          out.push({ id: uid(), no: "OD-" + dt.slice(0, 7).replace("-", "") + "-X" + String(out.length + 1).padStart(3, "0"), date: dt, from, amount: String(Math.round(amt * 100) / 100), atm, atmType: atm ? "withdraw" : "", method: atm ? "ATM Withdraw" : "",
+            paid: !!paidOn, paidAt: paidOn || null, remark: "", by: by ? canonUser(by.toLowerCase()) : me, at: Date.now(), imp: file.name });
+        });
+      });
+      if (!out.length) { alert("这个 Excel 读不到资料（要有 Date / Name / Amount 这几栏）"); return; }
+      const used = new Set();   /* 一笔 CRM 资料只能对一笔 Excel（同一天同名同金额两笔 → 要两笔才算都有） */
+      const rows = out.map(r => { const hit = items.find(x => !used.has(x.id) && x.date === r.date && Math.abs(rcNum(x.amount) - rcNum(r.amount)) < 0.005 && nameSame(x.from, r.from)); if (hit) used.add(hit.id); return { r, dup: !!hit }; });
+      const pick = {}; rows.forEach(x => { if (!x.dup) pick[x.r.id] = true; });
+      setImp({ rows, pick, file: file.name });
+    } catch (e) { alert("读不到这个 Excel：" + (e.message || e)); }
+  };
+  const addImp = () => { const p = imp.rows.filter(x => imp.pick[x.r.id]).map(x => x.r); if (!p.length) return;
+    if (!window.confirm("加 " + p.length + " 笔 Boss Take 进 CRM？")) return; save([...items, ...p]); setImp(null); alert("✓ 已加 " + p.length + " 笔"); };
+  const addLost = () => { const p = lost.rows.filter(x => lost.pick[x.id]).map(x => { const { _bk, ...y } = x; return y; }); if (!p.length) return;
+    if (!window.confirm("加回 " + p.length + " 笔 Boss Take？")) return;
+    const ids = new Set(items.map(x => x.id)); save([...items, ...p.filter(x => !ids.has(x.id))]); setLost(null); alert("✓ 已加回 " + p.length + " 笔"); };
   const shown = items.filter(x => !q || [x.no, x.from, x.ic, x.for, x.by, x.remark].join(" ").toLowerCase().includes(q.toLowerCase())).filter(x => !paidF || (paidF === "paid" ? x.paid : !x.paid));
   const card = { background: "rgba(255,255,255,.94)", borderRadius: 16, padding: "16px 18px", boxShadow: "0 8px 24px -14px rgba(0,0,0,.25)", border: "1px solid #eef0f4", marginBottom: 14 };
   const inp = { width: "100%", boxSizing: "border-box", padding: "9px 12px", borderRadius: 10, border: "1px solid #e2e8f0", fontSize: 14, fontFamily: "inherit", outline: "none", background: "#fff" };
@@ -9250,7 +9309,57 @@ function ReceiptPage({ currentUser, clients }) {
     h("div", { style: { display: "flex", gap: 10, alignItems: "center", marginBottom: 14 } },
       h("div", { style: { ...S.searchWrap, flex: 1, marginBottom: 0 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search name", value: q, onChange: e => setQ(e.target.value) })),
       h("select", { value: paidF, onChange: e => setPaidF(e.target.value), style: { border: "2px solid #c7d2fe", borderRadius: 12, padding: "9px 14px", fontWeight: 900, fontSize: 14, fontFamily: "inherit", background: "#fff", color: "#3730a3", cursor: "pointer" } },
-        h("option", { value: "" }, "全部"), h("option", { value: "unpaid" }, "还没付"), h("option", { value: "paid" }, "已付"))),
+        h("option", { value: "" }, "全部"), h("option", { value: "unpaid" }, "还没付"), h("option", { value: "paid" }, "已付")),
+      canFind && h("button", { onClick: findLost, title: "看最近 14 天的自动备份，找出现在不见了的 Boss Take", style: { border: "2px solid #fde68a", background: "#fffbeb", color: "#92400e", borderRadius: 12, padding: "9px 14px", fontWeight: 900, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" } }, "🔍 找回不见的"),
+      canFind && h("button", { onClick: () => impRef.current && impRef.current.click(), title: "Import 以前的 Boss Take Excel：已经有的不会重复加", style: { border: "2px solid #a7f3d0", background: "#ecfdf5", color: "#047857", borderRadius: 12, padding: "9px 14px", fontWeight: 900, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" } }, "📥 Import Excel"),
+      h("input", { ref: impRef, type: "file", accept: ".xlsx,.xls,.csv", style: { display: "none" }, onChange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) importRc(f); } })),
+    imp && h("div", { onClick: e => e.target === e.currentTarget && setImp(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+      h("div", { style: { background: "#fff", borderRadius: 16, padding: 18, width: "min(760px,100%)", maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 24px 60px rgba(0,0,0,.3)" } },
+        h("div", { style: { fontWeight: 900, fontSize: 16, color: "#0f172a", marginBottom: 4 } }, "📥 Import：" + imp.file),
+        h("div", { style: { fontSize: 12, color: "#64748b", marginBottom: 10 } }, "共 " + imp.rows.length + " 笔 · 已经在 CRM " + imp.rows.filter(x => x.dup).length + " 笔（灰色，不会加）· 新的 " + imp.rows.filter(x => !x.dup).length + " 笔"),
+        h("div", { style: { overflow: "auto", flex: 1, border: "1px solid #eef0f4", borderRadius: 10 } },
+          h("table", { className: "cz-table", style: { ...S.dataTable, width: "100%" } },
+            h("thead", null, h("tr", null, ["", "Date", "Name", "Amount", "已付", "By", ""].map((x, i) => h("th", { key: i, style: S.th }, x)))),
+            h("tbody", null, imp.rows.map(({ r, dup }) => h("tr", { key: r.id, onClick: () => setImp(l => ({ ...l, pick: { ...l.pick, [r.id]: !l.pick[r.id] } })), style: { cursor: "pointer", opacity: dup && !imp.pick[r.id] ? .45 : 1, background: imp.pick[r.id] ? "#ecfdf5" : undefined } },
+              h("td", { style: S.td }, h("input", { type: "checkbox", readOnly: true, checked: !!imp.pick[r.id] })),
+              h("td", { style: S.td }, r.date.split("-").reverse().join("/")),
+              h("td", { style: { ...S.td, fontWeight: 800 } }, r.from, r.atm && h("span", { style: { marginLeft: 6, background: "#2563eb", color: "#fff", borderRadius: 999, padding: "1px 7px", fontSize: 10.5 } }, "ATM")),
+              h("td", { style: { ...S.td, ...S.tdNum, fontWeight: 900 } }, rcRM(rcNum(r.amount))),
+              h("td", { style: S.td }, r.paid ? "✓ " + r.paidAt.split("-").reverse().join("/") : "未付"),
+              h("td", { style: S.td }, String(r.by || "").toUpperCase()),
+              h("td", { style: { ...S.td, fontWeight: 800, color: dup ? "#94a3b8" : "#047857" } }, dup ? "已经有" : "新")))))),
+        h("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 } },
+          h("button", { onClick: () => setImp(null), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 10, padding: "8px 16px", fontWeight: 800, cursor: "pointer" } }, "取消"),
+          h("button", { onClick: addImp, style: { border: "none", background: "linear-gradient(135deg,#10b981,#047857)", color: "#fff", borderRadius: 10, padding: "8px 16px", fontWeight: 900, cursor: "pointer" } }, "加打勾的（" + Object.values(imp.pick).filter(Boolean).length + "）")))),
+    ren && h("div", { onClick: e => e.target === e.currentTarget && setRen(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+      h("div", { style: { background: "#fff", borderRadius: 16, padding: 20, width: "min(440px,100%)", boxShadow: "0 24px 60px rgba(0,0,0,.3)" } },
+        h("div", { style: { fontWeight: 900, fontSize: 16, color: "#0f172a", marginBottom: 4 } }, "✎ 改名字"),
+        h("div", { style: { fontSize: 12.5, color: "#64748b", marginBottom: 10 } }, String(ren.r.from || "").toUpperCase() + " · " + rcRM(rcNum(ren.r.amount)) + (ren.r.date ? " · " + String(ren.r.date).split("-").reverse().join("/") : "")),
+        h("input", { autoFocus: true, value: ren.v, onChange: e => setRen({ ...ren, v: e.target.value.toUpperCase() }), onKeyDown: e => { if (e.key === "Enter") doRename(false); if (e.key === "Escape") setRen(null); },
+          style: { width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 10, border: "2px solid #c7d2fe", fontSize: 15, fontWeight: 800, fontFamily: "inherit", outline: "none" } }),
+        h("div", { style: { display: "flex", flexDirection: "column", gap: 8, marginTop: 14 } },
+          h("button", { onClick: () => doRename(false), style: { border: "none", background: "linear-gradient(135deg,#6366f1,#4f46e5)", color: "#fff", borderRadius: 10, padding: "10px 16px", fontWeight: 900, fontSize: 14, cursor: "pointer" } }, "只改这一张"),
+          renSame.length > 0 && h("button", { onClick: () => { if (window.confirm("确定把全部 " + (renSame.length + 1) + " 张「" + String(ren.r.from || "").toUpperCase() + "」都改成「" + String(ren.v || "").trim().toUpperCase() + "」？")) doRename(true); }, style: { border: "2px solid #fca5a5", background: "#fef2f2", color: "#b91c1c", borderRadius: 10, padding: "10px 16px", fontWeight: 900, fontSize: 14, cursor: "pointer" } }, "全部一起改（同名共 " + (renSame.length + 1) + " 张）"),
+          h("button", { onClick: () => setRen(null), style: { border: "1px solid #e2e8f0", background: "#fff", color: "#475569", borderRadius: 10, padding: "9px 16px", fontWeight: 800, cursor: "pointer" } }, "取消")))),
+    lost && h("div", { onClick: e => e.target === e.currentTarget && !lost.busy && setLost(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+      h("div", { style: { background: "#fff", borderRadius: 16, padding: 18, width: "min(720px,100%)", maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 24px 60px rgba(0,0,0,.3)" } },
+        h("div", { style: { fontWeight: 900, fontSize: 16, color: "#0f172a", marginBottom: 4 } }, "🔍 备份里有、现在不见的 Boss Take"),
+        h("div", { style: { fontSize: 12, color: "#64748b", marginBottom: 10 } }, lost.busy || (lost.err ? "出错：" + lost.err : "看了 " + (lost.n || 0) + " 天的备份，找到 " + lost.rows.length + " 笔不见的。打勾 → 加回（不会盖掉现在的资料）")),
+        !lost.busy && h("div", { style: { overflow: "auto", flex: 1, border: "1px solid #eef0f4", borderRadius: 10 } },
+          lost.rows.length ? h("table", { className: "cz-table", style: { ...S.dataTable, width: "100%" } },
+            h("thead", null, h("tr", null, ["", "Date", "Name", "Amount", "已付", "By", "最后在备份"].map((x, i) => h("th", { key: i, style: S.th }, x)))),
+            h("tbody", null, lost.rows.map(r => h("tr", { key: r.id, onClick: () => setLost(l => ({ ...l, pick: { ...l.pick, [r.id]: !l.pick[r.id] } })), style: { cursor: "pointer", background: lost.pick[r.id] ? "#fef9c3" : undefined } },
+              h("td", { style: S.td }, h("input", { type: "checkbox", readOnly: true, checked: !!lost.pick[r.id] })),
+              h("td", { style: S.td }, String(r.date || "").split("-").reverse().join("/")),
+              h("td", { style: { ...S.td, fontWeight: 800 } }, String(r.from || "").toUpperCase()),
+              h("td", { style: { ...S.td, ...S.tdNum, fontWeight: 900 } }, rcRM(rcNum(r.amount))),
+              h("td", { style: S.td }, r.paid ? "✓ 已付" : "未付"),
+              h("td", { style: S.td }, String(r.by || "").toUpperCase()),
+              h("td", { style: S.td }, String(r._bk || "").split("-").reverse().join("/"))))))
+          : h("div", { style: { padding: 30, textAlign: "center", color: "#94a3b8", fontWeight: 700 } }, "没有不见的 —— 备份里的全部都还在")),
+        h("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 } },
+          h("button", { disabled: !!lost.busy, onClick: () => setLost(null), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 10, padding: "8px 16px", fontWeight: 800, cursor: "pointer" } }, "关闭"),
+          !lost.busy && lost.rows.length > 0 && h("button", { onClick: addLost, style: { border: "none", background: "linear-gradient(135deg,#f59e0b,#d97706)", color: "#fff", borderRadius: 10, padding: "8px 16px", fontWeight: 900, cursor: "pointer" } }, "加回打勾的（" + Object.values(lost.pick).filter(Boolean).length + "）")))),
     (() => {
       const groups = rcAll(shown);   /* 不分月份，全部展示 */
       const gi = 0;
