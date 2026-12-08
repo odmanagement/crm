@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261208105000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261208110500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7649,7 +7649,7 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
       sw(!!PS.b, null, "粗体", () => setBsSty(bsPop.k, { b: PS.b ? 0 : 1 }), "b"),
       sw(!!PS.s, null, "划线", () => setBsSty(bsPop.k, { s: PS.s ? 0 : 1 }), "s"),
       sw(false, null, "清除", () => { setBsSty(bsPop.k, { c: "", bg: "", b: 0, s: 0 }); setBsPop(null); }, "clr")));
-  return h("div", { ref: sheetRef, "data-sid": sid, onContextMenu: onCtx, className: "bs-sheet" + (d.ended ? " bs-ended" : "") + (tC > 0.005 && Math.abs(bal + cuse + ause) < 0.005 ? " bs-zero" : ""),   /* 黄色 TOTAL = 0 → 整个变青色（像 Google Sheet） */ style: { background: "#fff", borderRadius: 12, border: "1px solid #e2e8f0", borderTop: "4px solid #0f172a", borderBottom: "4px solid #0f172a", boxShadow: "0 1px 3px rgba(0,0,0,.05)", overflowX: "auto", position: "relative" } },
+  return h("div", { ref: sheetRef, "data-sid": sid, onContextMenu: onCtx, className: "bs-sheet" + (d.ended ? " bs-ended" : "") + ((tC > 0.005 && Math.abs(bal + cuse + ause) < 0.005) || String(d.overpay || "").trim() ? " bs-zero" : "")   /* 填了 OVERPAY → 也整个变青色 */,   /* 黄色 TOTAL = 0 → 整个变青色（像 Google Sheet） */ style: { background: "#fff", borderRadius: 12, border: "1px solid #e2e8f0", borderTop: "4px solid #0f172a", borderBottom: "4px solid #0f172a", boxShadow: "0 1px 3px rgba(0,0,0,.05)", overflowX: "auto", position: "relative" } },
     onDel && h("button", { onClick: onDel, title: "删除", style: { position: "absolute", bottom: 4, right: 4, border: "none", background: "rgba(255,255,255,.9)", borderRadius: 6, cursor: "pointer", padding: 3, zIndex: 1 } }, h(Trash2, { size: 14, color: "#94a3b8" })),
     bsCss && h("style", null, bsCss), bsPopEl, fillEl,
     h("table", { style: { borderCollapse: "collapse", width: "100%", fontFamily: "Arial, sans-serif", color: "#111827" } }, h("tbody", null, trs)),
