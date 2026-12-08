@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261208171800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261208172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8895,6 +8895,10 @@ function SalesSummaryPage({ currentUser }) {
   React.useEffect(() => { if (!Array.isArray(shL) || !shL.some(x => x && x.id === "__seed") || shL.some(x => x && x.id === "__del1") || READONLY_USERS.includes(canonUser(currentUser || ""))) return;
     const DEL = ["PANG CHUN MAN", "WONG WAI GIAT PBB"], kk = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
     saveSh([...shL.filter(x => !(x && x.id !== "__seed" && DEL.includes(kk(x.name)))), { id: "__del1", at: Date.now() }]); }, [shL]);
+  /* 一次性：Summary 表删掉 CHIN KOK PING（08/12/2026 要求） */
+  React.useEffect(() => { if (!Array.isArray(shL) || !shL.some(x => x && x.id === "__seed") || shL.some(x => x && x.id === "__del2") || READONLY_USERS.includes(canonUser(currentUser || ""))) return;
+    const DEL = ["CHIN KOK PING"], kk = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
+    saveSh([...shL.filter(x => !(x && x.id !== "__seed" && DEL.includes(kk(x.name)))), { id: "__del2", at: Date.now() }]); }, [shL]);
   const sheetView = () => {
     const all = (Array.isArray(shL) ? shL : []), meta = all.find(x => x && x.id === "__seed") || {}, rowsS = all.filter(x => x && x.id !== "__seed").sort((a, b) => (a.ord || 0) - (b.ord || 0));
     const upd = (id, pt) => saveSh(all.map(x => x.id === id ? { ...x, ...pt } : x));
