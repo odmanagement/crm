@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payslip 生成器 v2 · Jati Mesra Wangsa Sdn Bhd</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1f5;font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;color:#1f2a3a}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
+h1{font-size:22px;margin:0 0 4px;color:#1d3557}
+.sub{font-size:12px;color:#5b6576;margin-bottom:16px}
+.card{background:#fff;border-radius:14px;border:1px solid #e1e6ee;padding:16px 18px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid #e9edf3;color:#1d3557}
+.card h2 small{font-weight:400;color:#7a8494;font-size:12px;margin-left:6px}
+.grid{display:grid;gap:10px 14px}
+.g3{grid-template-columns:repeat(3,1fr)}
+label.f{display:block;font-size:11px;color:#5b6576;margin-bottom:4px;text-transform:uppercase}
+label.f small{text-transform:none;color:#8a93a3}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid #cfd7e3;border-radius:7px;background:#f8fafc;font-size:13px;font-family:inherit;color:#1f2a3a}
+textarea{resize:vertical;min-height:62px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#4a7bd0;background:#fff}
+.btn{border:1px solid #cfd7e3;background:#fff;border-radius:7px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap;color:#1f2a3a}
+.btn:hover{background:#f1f4f9}
+.btn.pri{background:#1d3557;color:#fff;border-color:#1d3557;font-weight:600}
+.btn.del{color:#c0392b;border-color:#f0c9c4}
+.row{display:flex;gap:8px;align-items:center}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.items .it{display:grid;grid-template-columns:1fr 130px 34px;gap:8px;margin-bottom:8px}
+.empty{font-size:12px;color:#8a93a3;margin-bottom:8px}
+.stat{display:grid;grid-template-columns:1fr 120px 30px;gap:8px;align-items:center;margin-bottom:6px;font-size:13px}
+.stat input{text-align:right}
+.stat input.auto{color:#7a8494}
+.stat input.man{background:#fff8e6;border-color:#f0c36d;color:#1f2a3a}
+.stat button{border:none;background:none;cursor:pointer;font-size:15px;color:#8a93a3;padding:0}
+.sec{font-size:11px;color:#8a93a3;text-transform:uppercase;margin:10px 0 6px}
+.sum{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-top:1px dashed #e1e6ee;margin-top:6px}
+.sum b{color:#1d3557}
+.hint{font-size:11px;color:#8a93a3;margin-top:6px;line-height:1.5}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:4px 0 12px;flex-wrap:wrap;gap:8px}
+.bar .t{font-size:13px;color:#5b6576}
+.preview{overflow:auto;padding:6px 0}
+.up{display:flex;gap:10px;align-items:center}
+.up .th{width:110px;height:64px;border:1px dashed #cfd7e3;border-radius:7px;display:flex;align-items:center;justify-content:center;background:#f8fafc;overflow:hidden;font-size:11px;color:#9aa3b2}
+.up .th img{max-width:100%;max-height:100%}
+.up input[type=file]{display:none}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d3557;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:.25s;pointer-events:none}
+.toast.show{opacity:1}
+.sheet{margin:0 auto;background:#fff;box-shadow:0 2px 14px rgba(20,40,80,.12);position:relative;color:#000}
+sup{font-size:.62em;line-height:0}
+@media (max-width:760px){.g3,.cols{grid-template-columns:1fr}}
+@media print{
+  body{background:#fff}
+  .no-print{display:none!important}
+  .wrap{padding:0;max-width:none}
+  .preview{overflow:visible;padding:0}
+  .sheet{box-shadow:none;margin:0;overflow:hidden}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+.p2{width:794px;min-height:1123px;padding:48px 56px;font-family:Arial,"Liberation Sans",Helvetica,sans-serif;font-size:12.5px;color:#000}
+.p2 .hd{text-align:center;border-bottom:2px solid #000;padding-bottom:10px}
+.p2 .hd .cn{font-size:19px;font-weight:bold;letter-spacing:.4px}
+.p2 .hd .cn small{font-size:11.5px;font-weight:normal}
+.p2 .hd .ad{font-size:11.5px;line-height:1.45;margin-top:2px}
+.p2 .tt{display:flex;justify-content:space-between;align-items:flex-end;margin:18px 0 10px}
+.p2 .tt b{font-size:18px;letter-spacing:2px}
+.p2 .tt span{font-size:12.5px}
+.p2 .info{display:grid;grid-template-columns:1fr 1fr;border:1px solid #000}
+.p2 .info>div{padding:7px 12px}
+.p2 .info>div:first-child{border-right:1px solid #000}
+.p2 .kv{display:grid;grid-template-columns:108px 12px 1fr;line-height:21px}
+.p2 table{width:100%;border-collapse:collapse;margin-top:14px}
+.p2 th{background:#e9e9e9;border:1px solid #000;padding:6px 10px;text-align:left;font-size:12px}
+.p2 th.r{text-align:right}
+.p2 td{border-left:1px solid #000;border-right:1px solid #000;padding:3px 10px;vertical-align:top;height:22px}
+.p2 td.r{text-align:right;width:110px}
+.p2 tr.fill td{height:auto}
+.p2 tr.tot td{border:1px solid #000;font-weight:bold;padding:6px 10px}
+.p2 .net{display:flex;justify-content:space-between;align-items:center;border:2px solid #000;background:#f2f2f2;margin-top:14px;padding:10px 14px;font-weight:bold;font-size:15px}
+.p2 .net .w{font-weight:normal;font-size:11.5px;margin-top:3px}
+.p2 .er{margin-top:14px;border:1px solid #000}
+.p2 .er .h{background:#e9e9e9;border-bottom:1px solid #000;padding:6px 10px;font-weight:bold;font-size:12px}
+.p2 .er .g{display:grid;grid-template-columns:repeat(3,1fr)}
+.p2 .er .g div{padding:7px 10px;display:flex;justify-content:space-between}
+.p2 .er .g div+div{border-left:1px solid #000}
+.p2 .ft{margin-top:22px;font-size:10.5px;color:#444;text-align:center;font-style:italic}
+@media print{@page{size:A4;margin:0}.p2{width:210mm;min-height:296mm;height:296mm}}
+</style></head>
+<body><div class="wrap"><div class="no-print">
+<h1>Payslip 生成器 · JATI MESRA WANGSA SDN BHD</h1><div class="sub">填写员工资料 → EPF / SOCSO / EIS / PCB 自动算 → 保存 PDF（A4 直式）</div>
+
+<div class="card">
+  <h2>员工资料</h2>
+  <div class="grid" style="grid-template-columns:2fr 1fr;margin-bottom:10px">
+    <div>
+      <label class="f">快速载入员工资料</label>
+      <div class="row">
+        <select id="empSel"><option value="">— 手动填写 / 选择员工 —</option></select>
+        <button class="btn" id="saveEmp">💾 存这个员工</button>
+        <button class="btn del" id="delEmp" title="删除这个员工">🗑</button>
+      </div>
+    </div>
+    <div><label class="f">Month（月份）/ 发薪日期</label><div class="row"><select id="month"></select><input id="year" type="number" style="width:84px"><input id="psDate" type="date" style="width:150px"></div></div>
+  </div>
+  <div class="grid g3"><div><label class="f">Name</label><input id="name" autocomplete="off"></div><div><label class="f">I/C No.</label><input id="ic" autocomplete="off"></div><div><label class="f">Position</label><input id="pos" autocomplete="off"></div><div><label class="f">Department</label><input id="dept" autocomplete="off"></div><div><label class="f">Working Days</label><input id="workDays" autocomplete="off"></div><div><label class="f">Payment Method</label><input id="payBy" autocomplete="off"></div></div>
+</div>
+
+<div class="cols">
+ <div class="card"><h2>EARNINGS <small>收入</small></h2>
+  <div class="items"><div class="it"><input value="BASIC SALARY" disabled><input id="salary" inputmode="decimal" placeholder="RM" autocomplete="off" style="text-align:right"><span></span></div></div>
+  <div class="items" id="earnList"></div><button class="btn" id="addEarn">＋ Add Item</button>
+  <div class="sum"><span>TOTAL EARNINGS</span><b id="sGross">0.00</b></div></div>
+ <div class="card"><h2>DEDUCTIONS <small>自动算，可直接改，↺ 恢复自动</small></h2>
+  <div id="statEe"></div>
+  <div class="items" id="dedList"></div><button class="btn" id="addDed">＋ 其他扣款</button>
+  <div class="sec">Employer Contribution</div><div id="statEr"></div>
+  <div class="sum"><span>TOTAL DEDUCTIONS</span><b id="sDed">0.00</b></div>
+  <div class="sum"><span>NET PAY</span><b id="sNet">0.00</b></div>
+  <div class="hint">PCB 自动值按「单身、没有其他减免」估；跟会计的数不一样就直接填，会跟员工一起存。</div></div>
+</div>
+<div class="bar"><span class="t">预览</span><div class="row"><button class="btn" id="resetBtn">↺ 清空表格</button><button class="btn pri" id="printBtn">🖨 保存 PDF</button></div></div>
+</div><div class="preview"><div class="sheet p2" id="sheet">
+<div class="hd"><div class="cn">JATI MESRA WANGSA SDN BHD <small>(1261962-P)</small></div>
+<div class="ad">No. 49A, Jalan Bunga Tanjung, 28400 Mentakab, Pahang Darul Makmur.<br>H/P: 017-411 1766</div></div>
+<div class="tt"><b>PAYSLIP</b><span>For the month of <b id="oMonth" style="font-size:12.5px;letter-spacing:0"></b></span></div>
+<div class="info">
+ <div><div class="kv"><span>Name</span><span>:</span><b id="oName"></b></div><div class="kv"><span>I/C No.</span><span>:</span><span id="oIc"></span></div>
+  <div class="kv"><span>Position</span><span>:</span><span id="oPos"></span></div><div class="kv"><span>Department</span><span>:</span><span id="oDept"></span></div></div>
+ <div><div class="kv"><span>Pay Period</span><span>:</span><span id="oPeriod"></span></div><div class="kv"><span>Payment Date</span><span>:</span><span id="oDate"></span></div>
+  <div class="kv"><span>Working Days</span><span>:</span><span id="oDays"></span></div><div class="kv"><span>Payment Method</span><span>:</span><span id="oPayBy"></span></div></div>
+</div>
+<table><thead><tr><th>EARNINGS</th><th class="r">AMOUNT (RM)</th><th>DEDUCTIONS</th><th class="r">AMOUNT (RM)</th></tr></thead>
+<tbody id="oRows"></tbody>
+<tr class="tot"><td>TOTAL EARNINGS</td><td class="r" id="oGross"></td><td>TOTAL DEDUCTIONS</td><td class="r" id="oTded"></td></tr></table>
+<div class="net"><div>NET PAY<div class="w" id="oWords"></div></div><div>RM <span id="oNet"></span></div></div>
+<div class="er"><div class="h">EMPLOYER CONTRIBUTIONS</div><div class="g">
+ <div><span>EPF</span><span id="oRepf"></span></div><div><span>SOCSO</span><span id="oRsocso"></span></div><div><span>EIS</span><span id="oReis"></span></div></div></div>
+<div class="ft">This is a computer-generated payslip. No signature is required.</div>
+</div></div></div><div class="toast" id="toast"></div>
+<script>(function(){
+
+var $=function(id){return document.getElementById(id)};
+var EMP_KEY='jms_employees',SIGN_KEY='jms_signer';
+function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function num(v){var n=parseFloat(String(v).replace(/,/g,''));return isNaN(n)?0:n}
+function r2(n){return Math.round((n+1e-9)*100)/100}
+function fmt(n){return r2(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function toast(t){var e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('show')},1600)}
+var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function ord(d){var s=['th','st','nd','rd'],v=d%100;return s[(v-20)%10]||s[v]||s[0]}
+function longDate(iso,sup){if(!iso)return'';var p=iso.split('-');if(p.length<3)return esc(iso);var d=+p[2];return d+(sup?'<sup>'+ord(d)+'</sup>':ord(d))+' '+MONTHS[+p[1]-1]+' '+p[0]}
+function isoToday(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function niceCase(s){if(s&&s===s.toUpperCase()&&/[A-Z]/.test(s))return s.toLowerCase().replace(/\b[a-z]/g,function(c){return c.toUpperCase()});return s}
+
+/* employee store: shared across Payslip / CL / OL; each page saves only its own fields and keeps the rest */
+function collectEmp(){var o={};FIELDS.forEach(function(f){o[f]=$(f).value});if(typeof extraCollect==='function')extraCollect(o);return o}
+function applyEmp(o){FIELDS.forEach(function(f){$(f).value=o[f]!==undefined?o[f]:(DEFAULTS[f]||'')});if(typeof extraApply==='function')extraApply(o);update()}
+function refreshSel(sel){var emps=lsGet(EMP_KEY,{}),s=$('empSel');s.innerHTML='<option value="">— 手动填写 / 选择员工 —</option>';Object.keys(emps).sort().forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n;s.appendChild(o)});if(sel)s.value=sel}
+$('saveEmp').onclick=function(){var n=$('name').value.trim().toUpperCase();if(!n){toast('先填 Name');return}
+  var emps=lsGet(EMP_KEY,{}),cur=emps[n]||{},o=collectEmp();Object.keys(o).forEach(function(k){cur[k]=o[k]});emps[n]=cur;
+  if(lsSet(EMP_KEY,emps)){refreshSel(n);toast('已存：'+n)}else toast('存不了（浏览器不允许本地存储）')};
+$('delEmp').onclick=function(){var n=$('empSel').value;if(!n){toast('先选员工');return}if(!confirm('删除员工 '+n+'？'))return;var emps=lsGet(EMP_KEY,{});delete emps[n];lsSet(EMP_KEY,emps);refreshSel('');toast('已删除')};
+$('empSel').onchange=function(){var n=this.value;if(!n)return;var e=lsGet(EMP_KEY,{})[n];if(e){applyEmp(e);toast('已载入：'+n)}};
+$('resetBtn').onclick=function(){if(!confirm('清空表格？（已存的员工不会删除）'))return;$('empSel').value='';applyEmp(DEFAULTS)};
+
+var FIELDS=['name','ic','pos','dept','workDays','payBy','salary'];
+var DEFAULTS={workDays:'1 MTH',payBy:'Bank Transfer',earn:[],ded:[],manual:{}};
+MONTHS.forEach(function(m,i){var o=document.createElement('option');o.value=i;o.textContent=m.toUpperCase();$('month').appendChild(o)});
+function epfB(w){return w<=5000?Math.ceil(w/20)*20:(w<=20000?Math.ceil(w/100)*100:w)}
+function mid(w){if(w<=0)return 0;if(w>6000)return 5950;var b=[[30,20],[50,40],[70,60],[100,85],[140,120],[200,170]];for(var i=0;i<b.length;i++)if(w<=b[i][0])return b[i][1];return Math.ceil(w/100)*100-50}
+function up05(x){return Math.ceil(r2(x)*20-1e-6)/20}
+function taxCalc(w,epf){if(w<=0)return 0;var ch=w*12-9000-Math.min(epf*12,4000);if(ch<=5000)return 0;
+  var br=[[5000,0],[20000,.01],[35000,.03],[50000,.06],[70000,.11],[100000,.19],[400000,.25],[600000,.26],[2000000,.28],[Infinity,.30]],t=0,p=0;
+  for(var i=0;i<br.length;i++){if(ch>p)t+=(Math.min(ch,br[i][0])-p)*br[i][1];p=br[i][0]}if(ch<=35000)t-=400;return t>0?r2(t/12):0}
+var STATS={ee:[['epf','EPF (Employee)'],['socso','SOCSO (Employee)'],['eis','EIS (Employee)'],['pcb','PCB / MTD']],er:[['repf','EPF (Employer)'],['rsocso','SOCSO (Employer)'],['reis','EIS (Employer)']]},manual={};
+['ee','er'].forEach(function(g){STATS[g].forEach(function(s){var d=document.createElement('div');d.className='stat';
+  d.innerHTML='<span>'+s[1]+'</span><input id="st_'+s[0]+'" class="auto" inputmode="decimal" autocomplete="off"><button title="恢复自动">↺</button>';$(g==='ee'?'statEe':'statEr').appendChild(d);
+  var inp=d.querySelector('input');inp.addEventListener('input',function(){manual[s[0]]=true;update()});
+  inp.addEventListener('blur',function(){if(manual[s[0]])inp.value=fmt(num(inp.value))});
+  d.querySelector('button').onclick=function(){delete manual[s[0]];update()}})});
+function addRow(list,l,a){var d=document.createElement('div');d.className='it';
+  d.innerHTML='<input class="lb" autocomplete="off"><input class="am" inputmode="decimal" placeholder="RM" autocomplete="off" style="text-align:right"><button class="btn del">✕</button>';
+  d.querySelector('.lb').value=l||'';d.querySelector('.am').value=a||'';
+  d.querySelector('.am').addEventListener('blur',function(e){if(e.target.value!=='')e.target.value=fmt(num(e.target.value))});
+  d.querySelector('button').onclick=function(){d.remove();update()};$(list).appendChild(d)}
+function readRows(list){return Array.prototype.map.call($(list).querySelectorAll('.it'),function(r){return{l:r.querySelector('.lb').value,a:r.querySelector('.am').value}})}
+function extraCollect(o){o.earn=readRows('earnList');o.ded=readRows('dedList');o.manual={};Object.keys(manual).forEach(function(k){o.manual[k]=$('st_'+k).value})}
+function extraApply(o){$('earnList').innerHTML='';(o.earn||[]).forEach(function(r){addRow('earnList',r.l,r.a)});$('dedList').innerHTML='';(o.ded||[]).forEach(function(r){addRow('dedList',r.l,r.a)});
+  manual={};if(o.manual)Object.keys(o.manual).forEach(function(k){if($('st_'+k)){manual[k]=true;$('st_'+k).value=o.manual[k]}})}
+$('addEarn').onclick=function(){addRow('earnList','','');update()};$('addDed').onclick=function(){addRow('dedList','','');update()};
+$('salary').addEventListener('blur',function(){if(this.value!=='')this.value=fmt(num(this.value))});
+function dmy(iso){if(!iso)return'';var p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+var ONES=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],TENS=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+function w3(n){var s='';if(n>=100){s+=ONES[Math.floor(n/100)]+' Hundred';n%=100;if(n)s+=' '}if(n>=20){s+=TENS[Math.floor(n/10)];if(n%10)s+=' '+ONES[n%10]}else if(n)s+=ONES[n];return s}
+function words(x){var rm=Math.floor(x+1e-9),sen=Math.round((x-rm)*100),p=[],u=[[1e6,'Million'],[1e3,'Thousand']];
+  u.forEach(function(q){if(rm>=q[0]){p.push(w3(Math.floor(rm/q[0]))+' '+q[1]);rm%=q[0]}});if(rm)p.push(w3(rm));
+  var s='Ringgit Malaysia '+(p.length?p.join(' '):'Zero');if(sen)s+=' and Sen '+w3(sen);return s+' Only'}
+function update(){
+  var bs=num($('salary').value),earn=readRows('earnList').filter(function(r){return r.l.trim()||num(r.a)}),ded=readRows('dedList').filter(function(r){return r.l.trim()||num(r.a)});
+  var g=bs+earn.reduce(function(s,r){return s+num(r.a)},0),b=g>10?epfB(g):0,m=mid(g);
+  var auto={epf:g>10?Math.ceil(r2(b*.11)):0,repf:g>10?Math.ceil(r2(b*(g<=5000?.13:.12))):0,socso:up05(m*.005),rsocso:up05(m*.0175),eis:g>0?r2(m*.002):0,reis:g>0?r2(m*.002):0};
+  auto.pcb=taxCalc(g,auto.epf);
+  var v={};Object.keys(auto).forEach(function(k){var i=$('st_'+k);if(manual[k]){v[k]=num(i.value);i.className='man'}else{v[k]=auto[k];i.value=fmt(auto[k]);i.className='auto'}});
+  var dl=[['EPF (Employee)',v.epf],['SOCSO (Employee)',v.socso],['EIS (Employee)',v.eis],['PCB / MTD',v.pcb]].concat(ded.map(function(r){return[niceCase(r.l),num(r.a)]}));
+  var el=[['Basic Salary',bs]].concat(earn.map(function(r){return[niceCase(r.l),num(r.a)]}));
+  var td=dl.reduce(function(s,x){return s+x[1]},0),net=g-td;
+  $('sGross').textContent=fmt(g);$('sDed').textContent=fmt(td);$('sNet').textContent=fmt(net);
+  var n=Math.max(el.length,dl.length,8),h='';
+  for(var i=0;i<n;i++){var a=el[i],c=dl[i];h+='<tr><td>'+(a?esc(a[0]):'')+'</td><td class="r">'+(a?fmt(a[1]):'')+'</td><td>'+(c?esc(c[0]):'')+'</td><td class="r">'+(c?fmt(c[1]):'')+'</td></tr>'}
+  $('oRows').innerHTML=h;
+  var mi=+$('month').value,y=$('year').value,last=new Date(+y,mi+1,0).getDate();
+  $('oMonth').textContent=MONTHS[mi]+' '+y;$('oPeriod').textContent='01/'+String(mi+1).padStart(2,'0')+'/'+y+' – '+last+'/'+String(mi+1).padStart(2,'0')+'/'+y;
+  $('oName').textContent=$('name').value.trim().toUpperCase();$('oIc').textContent=$('ic').value;$('oPos').textContent=niceCase($('pos').value);$('oDept').textContent=niceCase($('dept').value);
+  $('oDate').textContent=dmy($('psDate').value);$('oDays').textContent=$('workDays').value;$('oPayBy').textContent=$('payBy').value;
+  $('oGross').textContent=fmt(g);$('oTded').textContent=fmt(td);$('oNet').textContent=fmt(net);$('oWords').textContent=net>0?words(r2(net)):'';
+  $('oRepf').textContent=fmt(v.repf);$('oRsocso').textContent=fmt(v.rsocso);$('oReis').textContent=fmt(v.reis);
+  var a=collectEmp();a.month=$('month').value;a.year=$('year').value;a.psDate=$('psDate').value;lsSet('jms_ps2_autosave',a);
+}
+document.addEventListener('input',function(e){if(e.target.closest('.no-print')&&!/^st_/.test(e.target.id))update()});
+document.addEventListener('change',function(e){if(e.target.closest('.no-print')&&e.target.id!=='empSel')update()});
+$('printBtn').onclick=function(){var old=document.title,n=$('name').value.trim().toUpperCase()||'NAME';
+  document.title='PAYSLIP '+$('year').value+'-'+String(+$('month').value+1).padStart(2,'0')+' - '+n;window.print();setTimeout(function(){document.title=old},800)};
+var now=new Date(),sv=lsGet('jms_ps2_autosave',null),pm=now.getMonth()===0?11:now.getMonth()-1;
+$('month').value=sv&&sv.month!=null?sv.month:pm;$('year').value=sv&&sv.year?sv.year:(now.getMonth()===0?now.getFullYear()-1:now.getFullYear());
+$('psDate').value=isoToday();refreshSel('');applyEmp(sv||DEFAULTS);
+
+})();</script></body></html>
