@@ -84,6 +84,16 @@
   .accept { break-inside: avoid; margin-top: 14px; padding-top: 10px; border-top: 1px solid #000; }
   .blank { display: inline-block; min-width: 55mm; border-bottom: 1px solid #000; min-height: 1.2em; }
   .blank.sig { height: 14mm; }
+  /* Employee signature: click, then Ctrl+V / Cmd+V to paste */
+  .pbox { position: relative; width: 60mm; height: 18mm; border-bottom: 1px solid #000; display: flex; align-items: flex-end; outline: none; cursor: pointer; }
+  .pbox img { max-width: 100%; max-height: 17mm; display: block; }
+  .pbox:focus { background: #f2f6ff; }
+  .pbox .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    color: #9aa3b2; font: 11px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; pointer-events: none; padding: 2px; }
+  .pbox.has-img .hint { display: none; }
+  .pbox .x { position: absolute; right: -24px; bottom: 2px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+    background: #ddd; color: #333; cursor: pointer; font: 14px/20px system-ui, sans-serif; display: none; }
+  .pbox.has-img .x { display: block; }
 
   @media (max-width: 860px) {
     .grid { grid-template-columns: 1fr 1fr; }
@@ -97,6 +107,8 @@
     .wrap { max-width: none; padding: 0; }
     .letter { width: auto; min-height: 0; box-shadow: none; margin: 0; padding: 0; }
     .v.empty { background: none; color: transparent; border-bottom: 1px solid #000; }
+    .pbox .hint, .pbox .x { display: none !important; }
+    .pbox:focus { background: transparent; }
   }
 </style>
 </head>
@@ -249,7 +261,11 @@
       <h2 class="sec" style="margin-top:0">EMPLOYEE'S ACCEPTANCE</h2>
       <p>I, <span data-v="name" data-ph="[Employee Full Name]"></span>, hereby accept the above employment offer and agree to the terms and conditions stated in this letter.</p>
       <div class="kv" style="grid-template-columns: 22mm auto; margin-top: 14px;">
-        <span>Signature:</span><span class="blank sig"></span>
+        <span style="align-self:end">Signature:</span>
+        <div class="pbox" id="empSig" tabindex="0" title="Click, then Ctrl+V / Cmd+V to paste. Double-click to choose a file.">
+          <span class="hint">点一下，再按 Ctrl+V 贴上员工签名<br>（点两下可选图片）</span>
+          <button class="x" type="button" title="Remove">×</button>
+        </div>
         <span>Name:</span><span data-v="name" data-ph="&nbsp;"></span>
         <span>NRIC No.:</span><span data-v="ic" data-ph="&nbsp;"></span>
         <span>Date:</span><span class="blank"></span>
@@ -343,7 +359,7 @@
 
   window.clearForm = function () {
     employeeFields.forEach(function (f) { var el = $(f); el.value = el.tagName === 'SELECT' ? el.options[0].value : ''; });
-    $('date').value = iso(new Date()); $('saved').value = ''; render();
+    $('date').value = iso(new Date()); $('saved').value = ''; if (window._clearEmpSig) _clearEmpSig(); render();
   };
 
   // ----- swap logo / signature / stamp -----
@@ -379,6 +395,34 @@
     window.print();
     setTimeout(function () { document.title = old; }, 1000);
   };
+
+  // ----- Employee signature: paste / double-click / drag & drop -----
+  (function () {
+    var box = $('empSig'), pk = document.createElement('input');
+    pk.type = 'file'; pk.accept = 'image/*'; pk.hidden = true; document.body.appendChild(pk);
+    function put(blob) {
+      if (!blob || !blob.type || blob.type.indexOf('image') !== 0) return false;
+      var r = new FileReader();
+      r.onload = function () {
+        var old = box.querySelector('img'); if (old) old.remove();
+        var img = document.createElement('img'); img.src = r.result; img.alt = 'Employee signature';
+        box.insertBefore(img, box.firstChild); box.classList.add('has-img');
+      };
+      r.readAsDataURL(blob); return true;
+    }
+    box.addEventListener('paste', function (e) {
+      var items = (e.clipboardData || {}).items || [];
+      for (var i = 0; i < items.length; i++) if (items[i].kind === 'file' && put(items[i].getAsFile())) { e.preventDefault(); return; }
+    });
+    box.addEventListener('dblclick', function () { pk.click(); });
+    pk.addEventListener('change', function () { if (pk.files[0]) put(pk.files[0]); pk.value = ''; });
+    box.addEventListener('dragover', function (e) { e.preventDefault(); });
+    box.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer.files[0]) put(e.dataTransfer.files[0]); });
+    box.querySelector('.x').addEventListener('click', function (e) {
+      e.stopPropagation(); var img = box.querySelector('img'); if (img) img.remove(); box.classList.remove('has-img');
+    });
+    window._clearEmpSig = function () { var img = box.querySelector('img'); if (img) img.remove(); box.classList.remove('has-img'); };
+  })();
 
   // ----- init -----
   fields.forEach(function (f) { $(f).addEventListener('input', render); $(f).addEventListener('change', render); });
