@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261208111500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261208112000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7573,7 +7573,7 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
         return h("input", { ...ro, title: "AGENT USE", value: edJ === ck || !isN ? v : lsFmt(lsNum(v)), onChange: e => setC(e.target.value.toUpperCase()), onFocus: e => { setEdJ(ck); ev.onFocus && ev.onFocus(e); },
           onBlur: e => { setEdJ(null); focus.current = false; const t2 = e.target.value.trim(); if (BS_NUM_RE.test(t2) && t2 !== lsFmt(lsNum(t2))) setC(lsFmt(lsNum(t2))); setTimeout(() => commit(), 0); },
           style: { ...box, ...aw(v), textAlign: "right", fontWeight: isN ? 900 : 400, color: isN ? "#c2410c" : undefined } }); })()),
-      h("td", { style: { ...cell, minWidth: 180, fontWeight: 900, color: k === 2 ? "#dc2626" : undefined } }, k === 1 ? tx(d.company, v => set("company", v), { fontWeight: 900 }, "COMPANY", true) : k === 2 ? tx(d.position, v => set("position", v), { fontWeight: 900, color: "#dc2626" }, "POSITION", true) : k === 3 ? tx(d.useCard, v => set("useCard", v), { fontWeight: 900 }, "USE CARD", true) : fr(k, "k", { fontWeight: 400 }))));
+      h("td", { style: { ...cell, minWidth: 180, fontWeight: 900, color: k === 2 ? "#dc2626" : undefined } }, k === 1 ? h("input", { ...ro, value: d.company || "", placeholder: "COMPANY", list: "bs-colist", autoComplete: "off", onChange: e => set("company", e.target.value), ...ev, style: { ...box, ...aw(d.company || "COMPANY"), fontWeight: 900 } })   /* 连接 Company List */ : k === 2 ? tx(d.position, v => set("position", v), { fontWeight: 900, color: "#dc2626" }, "POSITION", true) : k === 3 ? tx(d.useCard, v => set("useCard", v), { fontWeight: 900 }, "USE CARD", true) : fr(k, "k", { fontWeight: 400 }))));
   }
   trs.push(h("tr", { key: "add" }, h("td", { colSpan: 7, style: { ...cell, height: 14, padding: "2px 8px" } }),
     h("td", { style: { ...cell, height: 14, padding: "2px 8px", textAlign: "center" } }, h("button", { onClick: () => { const nx = { ...d, [XR]: (parseInt(d[XR]) || 0) + 1 }; setD(nx); commit(nx); }, title: "加格子下去", style: { border: "1px dashed #a5b4fc", background: "#fff", color: "#4f46e5", borderRadius: 6, padding: "1px 10px", fontWeight: 900, fontSize: 11, cursor: "pointer" } }, "＋ ADD")),
@@ -7698,6 +7698,10 @@ function BankStmtPage({ clients, onOpen, onSaveStmt, store }) {
   const [rcList] = useCloudList("receipts");
   const rcKey = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
   const [rtList] = useCloudList("bs_return_salary");
+  const [coL] = useCloudList("company_list");   /* COMPANY 那格连接 Company List 的 COMPANY NAME（打字跳出来选） */
+  const coNames = (() => { const all = Array.isArray(coL) ? coL : [], cfg = all.find(x => x && x.id === "__cols"), its = all.filter(x => x && x.id !== "__cols"); const cols = (cfg && cfg.cols) || COLIST_DEF;
+    const nc = cols.find(c => /COMPANY|NAME|公司|名/i.test(c) && !/DIRECTOR|董事|CONTACT|PIC/i.test(c)) || cols[0]; const seen = new Set();
+    return its.map(x => String(x[nc] || "").trim().toUpperCase()).filter(n => n && !seen.has(n) && seen.add(n)).sort(); })();
   const rcBy = {}; (rcList || []).filter(x => x.checked).forEach(x => { const k = rcKey(x.from); if (k) (rcBy[k] = rcBy[k] || []).push(x); });
   const rtBy = {}; (rtList || []).filter(x => x.done && !rtIsUse(x) && !bsIsUnknownName(x.name)).forEach(x => { const k = rcKey(x.name); if (k) (rtBy[k] = rtBy[k] || []).push(x); });
   const people = ppl || [];
@@ -7757,7 +7761,8 @@ function BankStmtPage({ clients, onOpen, onSaveStmt, store }) {
     h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 } },
       h("div", { style: { ...S.searchWrap, flex: "1 1 240px", marginBottom: 0 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search name / bank acc / company / agent", value: q, onChange: e => setQ(e.target.value) })),
       h("button", { style: S.addBtn, onClick: addPerson }, h(Plus, { size: 16 }), " 新增人头"),
-      h("datalist", { id: "bs-lendnames" }, (window.__crmLending || []).filter(x => costOpen(x.name)).map(x => h("option", { key: x.name, value: x.name }, "Lending Sheet" + (x.agent ? " · " + x.agent : ""))))),
+      h("datalist", { id: "bs-lendnames" }, (window.__crmLending || []).filter(x => costOpen(x.name)).map(x => h("option", { key: x.name, value: x.name }, "Lending Sheet" + (x.agent ? " · " + x.agent : "")))),
+      h("datalist", { id: "bs-colist" }, coNames.map(n => h("option", { key: n, value: n }, "Company List")))),
     h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 } },
       [["pending", "PENDING", rows.filter(r => tabOf(r) === "pending").length], ["", "进行中", rows.filter(r => tabOf(r) === "").length], ["endall", "END", rows.filter(r => !!endY(r)).length]].map(([k, l, n]) => h("button", { key: "ey" + k, onClick: () => setEy(k),
         style: { border: ey === k ? "2px solid " + (k === "pending" ? "#ea580c" : k ? "#7c3aed" : "#16a34a") : "1px solid #e2e8f0", background: ey === k ? (k === "pending" ? "#ffedd5" : k ? "#f3e8ff" : "#dcfce7") : "#fff", color: ey === k ? (k === "pending" ? "#c2410c" : k ? "#6d28d9" : "#15803d") : "#475569", borderRadius: 999, padding: "6px 16px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, (k === "pending" ? "⏳ " : k === "endall" ? "🟣 " : k ? "📅 " : "▶ ") + l + " (" + n + ")")),
