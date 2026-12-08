@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261208152500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261208160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7257,6 +7257,10 @@ function BsToSalSync({ currentUser }) {
           { const bsCo = String(bs.company || "").trim().toUpperCase();
             if (bsCo && bsCo !== (x.bsCo || "")) { if (String(x.company || "").trim().toUpperCase() !== bsCo) upd.company = bsCo; upd.bsCo = bsCo; upd.man_company = 1; }
             else if (!String(x.company || "").trim() && bsCo) upd.company = bsCo; }
+          /* Bank Statement 右边最上面那格（例：JASON TAI）→ Salary Listing 的 PROFILE（Bank Statement 改了才跟；Salary Listing 自己改的不动） */
+          { const bsPf = String(((bs.cells || {})["0_k"]) || "").trim().toUpperCase();
+            if (bsPf && bsPf !== (x.bsPf || "")) { if (String(x.profile || "").trim().toUpperCase() !== bsPf) upd.profile = bsPf; upd.bsPf = bsPf; }
+            else if (!String(x.profile || "").trim() && bsPf) upd.profile = bsPf; }
           if (!String(x.agent || "").trim() && bs.agent) upd.agent = String(bs.agent).replace(/\s*[-–]\s*\d+(\.\d+)?\s*%\s*$/, "").toUpperCase();
           /* Bank Statement 改了 SALARY / ALLOWANCE / COMMISSION → Salary Listing 跟着变（EPF / SOCSO / EIS / NET 重新算）；Bank Statement 没改，Salary Listing 自己改的就不动 */
           let reCalc = false;
@@ -8050,7 +8054,7 @@ function AccSalaryPage({ currentUser }) {
             (() => { const canChk = SAL_CHECK_USERS.some(u => sameUser(u, currentUser)) || isMissionBoss(currentUser);
               return h("td", { title: (x.slChk ? "✓ 已 check（" + String(x.slChkBy || "").toUpperCase() + "）" + (canChk ? " · 再按一下取消" : "") : canChk ? "按一下打勾 = check 好了" : "") + " · RECEIPT 上传了 PDF / 照片 → NET 自动跳去 Bank Statement / Rencai",
                 onClick: canChk ? () => { if (x.slChk && !window.confirm("取消打勾？（已经跳过去 Bank Statement / Rencai 的不会自动删）")) return; saveRaw(items.map(y => y.id === x.id ? { ...y, slChk: !x.slChk, slChkBy: !x.slChk ? canonUser(currentUser) : null, slChkAt: !x.slChk ? Date.now() : null } : y)); } : undefined,
-                style: { ...td, textAlign: "center", fontWeight: 800, whiteSpace: "nowrap", cursor: canChk ? "pointer" : "default", ...(x.slChk ? { background: "#dcfce7", color: "#15803d" } : {}) } }, x.slChk ? "✓ " : "", x.lbl || i + 1); })(),
+                style: { ...td, textAlign: "center", fontWeight: 800, whiteSpace: "nowrap", cursor: canChk ? "pointer" : "default", ...(x.slChk ? { background: "#dcfce7", color: "#15803d" } : {}) } }, x.slChk ? "✓ " : "", x.lbl === "RC" ? (i + 1) + "RC" : (x.lbl || i + 1)); })(),   /* RC 接着号码：38RC、39RC… */
             h("td", { ...pe(x, "profile"), style: { ...td, minWidth: "calc(" + (Math.max(7, ...rows.map(y => String(y.profile || "").length)) + 1) + "ch + 12px)", ...cs(x, "profile") } }, text(x, "profile", 90)),
             h("td", { ...pe(x, "company"), style: { ...td, minWidth: "calc(" + (Math.max(8, ...rows.map(y => String(y.company || "").length)) + 1) + "ch + 12px)", ...cs(x, "company") } }, text(x, "company", 90)),
             h("td", { style: { ...td, minWidth: "calc(" + (Math.max(12, ...rows.map(y => String(y.name || "").length)) + 1) + "ch + 12px)", ...(x.nameBg ? { background: x.nameBg } : {}), ...cs(x, "name") }, ...pe(x, "name") }, text(x, "name", 200)),
