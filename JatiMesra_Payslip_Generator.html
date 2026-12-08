@@ -97,9 +97,9 @@ sup{font-size:.62em;line-height:0}
         <button class="btn del" id="delEmp" title="删除这个员工">🗑</button>
       </div>
     </div>
-    <div><label class="f">Month（月份）/ 发薪日期</label><div class="row"><select id="month"></select><input id="year" type="number" style="width:84px"><input id="psDate" type="date" style="width:150px"></div></div>
+    <div><label class="f">Month（月份）</label><div class="row"><select id="month"></select><input id="year" type="number" style="width:84px"></div></div>
   </div>
-  <div class="grid g3"><div><label class="f">Name</label><input id="name" autocomplete="off"></div><div><label class="f">I/C No.</label><input id="ic" autocomplete="off"></div><div><label class="f">Position</label><input id="pos" autocomplete="off"></div><div><label class="f">Department</label><input id="dept" autocomplete="off"></div><div><label class="f">Working Days</label><input id="workDays" autocomplete="off"></div><div><label class="f">Payment Method</label><input id="payBy" autocomplete="off"></div></div>
+  <div class="grid g3"><div><label class="f">Name</label><input id="name" autocomplete="off"></div><div><label class="f">I/C No.</label><input id="ic" autocomplete="off"></div><div><label class="f">Position</label><input id="pos" autocomplete="off"></div><div><label class="f">Working Days</label><input id="workDays" autocomplete="off"></div><div><label class="f">Payment Method</label><input id="payBy" autocomplete="off"></div></div>
 </div>
 
 <div class="cols">
@@ -122,8 +122,8 @@ sup{font-size:.62em;line-height:0}
 <div class="tt"><b>PAYSLIP</b><span>For the month of <b id="oMonth" style="font-size:12.5px;letter-spacing:0"></b></span></div>
 <div class="info">
  <div><div class="kv"><span>Name</span><span>:</span><b id="oName"></b></div><div class="kv"><span>I/C No.</span><span>:</span><span id="oIc"></span></div>
-  <div class="kv"><span>Position</span><span>:</span><span id="oPos"></span></div><div class="kv"><span>Department</span><span>:</span><span id="oDept"></span></div></div>
- <div><div class="kv"><span>Pay Period</span><span>:</span><span id="oPeriod"></span></div><div class="kv"><span>Payment Date</span><span>:</span><span id="oDate"></span></div>
+  <div class="kv"><span>Position</span><span>:</span><span id="oPos"></span></div></div>
+ <div><div class="kv"><span>Pay Period</span><span>:</span><span id="oPeriod"></span></div>
   <div class="kv"><span>Working Days</span><span>:</span><span id="oDays"></span></div><div class="kv"><span>Payment Method</span><span>:</span><span id="oPayBy"></span></div></div>
 </div>
 <table><thead><tr><th>EARNINGS</th><th class="r">AMOUNT (RM)</th><th>DEDUCTIONS</th><th class="r">AMOUNT (RM)</th></tr></thead>
@@ -162,7 +162,7 @@ $('delEmp').onclick=function(){var n=$('empSel').value;if(!n){toast('先选员�
 $('empSel').onchange=function(){var n=this.value;if(!n)return;var e=lsGet(EMP_KEY,{})[n];if(e){applyEmp(e);toast('已载入：'+n)}};
 $('resetBtn').onclick=function(){if(!confirm('清空表格？（已存的员工不会删除）'))return;$('empSel').value='';applyEmp(DEFAULTS)};
 
-var FIELDS=['name','ic','pos','dept','workDays','payBy','salary'];
+var FIELDS=['name','ic','pos','workDays','payBy','salary'];
 var DEFAULTS={workDays:'1 MTH',payBy:'Bank Transfer',earn:[],ded:[],manual:{}};
 MONTHS.forEach(function(m,i){var o=document.createElement('option');o.value=i;o.textContent=m.toUpperCase();$('month').appendChild(o)});
 function epfB(w){return w<=5000?Math.ceil(w/20)*20:(w<=20000?Math.ceil(w/100)*100:w)}
@@ -209,11 +209,11 @@ function update(){
   $('oRows').innerHTML=h;
   var mi=+$('month').value,y=$('year').value,last=new Date(+y,mi+1,0).getDate();
   $('oMonth').textContent=MONTHS[mi]+' '+y;$('oPeriod').textContent='01/'+String(mi+1).padStart(2,'0')+'/'+y+' – '+last+'/'+String(mi+1).padStart(2,'0')+'/'+y;
-  $('oName').textContent=$('name').value.trim().toUpperCase();$('oIc').textContent=$('ic').value;$('oPos').textContent=niceCase($('pos').value);$('oDept').textContent=niceCase($('dept').value);
-  $('oDate').textContent=dmy($('psDate').value);$('oDays').textContent=$('workDays').value;$('oPayBy').textContent=$('payBy').value;
+  $('oName').textContent=$('name').value.trim().toUpperCase();$('oIc').textContent=$('ic').value;$('oPos').textContent=niceCase($('pos').value);
+  $('oDays').textContent=$('workDays').value;$('oPayBy').textContent=$('payBy').value;
   $('oGross').textContent=fmt(g);$('oTded').textContent=fmt(td);$('oNet').textContent=fmt(net);$('oWords').textContent=net>0?words(r2(net)):'';
   $('oRepf').textContent=fmt(v.repf);$('oRsocso').textContent=fmt(v.rsocso);$('oReis').textContent=fmt(v.reis);
-  var a=collectEmp();a.month=$('month').value;a.year=$('year').value;a.psDate=$('psDate').value;lsSet('jms_ps2_autosave',a);
+  var a=collectEmp();a.month=$('month').value;a.year=$('year').value;lsSet('jms_ps2_autosave',a);
 }
 document.addEventListener('input',function(e){if(e.target.closest('.no-print')&&!/^st_/.test(e.target.id))update()});
 document.addEventListener('change',function(e){if(e.target.closest('.no-print')&&e.target.id!=='empSel')update()});
@@ -221,6 +221,6 @@ $('printBtn').onclick=function(){var old=document.title,n=$('name').value.trim()
   document.title='PAYSLIP '+$('year').value+'-'+String(+$('month').value+1).padStart(2,'0')+' - '+n;window.print();setTimeout(function(){document.title=old},800)};
 var now=new Date(),sv=lsGet('jms_ps2_autosave',null),pm=now.getMonth()===0?11:now.getMonth()-1;
 $('month').value=sv&&sv.month!=null?sv.month:pm;$('year').value=sv&&sv.year?sv.year:(now.getMonth()===0?now.getFullYear()-1:now.getFullYear());
-$('psDate').value=isoToday();refreshSel('');applyEmp(sv||DEFAULTS);
+refreshSel('');applyEmp(sv||DEFAULTS);
 
 })();</script></body></html>

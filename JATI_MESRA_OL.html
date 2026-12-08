@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OL 生成器 · Jati Mesra Wangsa Sdn Bhd</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef1f5;font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;color:#1f2a3a}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
+h1{font-size:22px;margin:0 0 4px;color:#1d3557}
+.sub{font-size:12px;color:#5b6576;margin-bottom:16px}
+.card{background:#fff;border-radius:14px;border:1px solid #e1e6ee;padding:16px 18px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid #e9edf3;color:#1d3557}
+.card h2 small{font-weight:400;color:#7a8494;font-size:12px;margin-left:6px}
+.grid{display:grid;gap:10px 14px}
+.g3{grid-template-columns:repeat(3,1fr)}
+label.f{display:block;font-size:11px;color:#5b6576;margin-bottom:4px;text-transform:uppercase}
+label.f small{text-transform:none;color:#8a93a3}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid #cfd7e3;border-radius:7px;background:#f8fafc;font-size:13px;font-family:inherit;color:#1f2a3a}
+textarea{resize:vertical;min-height:62px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#4a7bd0;background:#fff}
+.btn{border:1px solid #cfd7e3;background:#fff;border-radius:7px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap;color:#1f2a3a}
+.btn:hover{background:#f1f4f9}
+.btn.pri{background:#1d3557;color:#fff;border-color:#1d3557;font-weight:600}
+.btn.del{color:#c0392b;border-color:#f0c9c4}
+.row{display:flex;gap:8px;align-items:center}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.items .it{display:grid;grid-template-columns:1fr 130px 34px;gap:8px;margin-bottom:8px}
+.empty{font-size:12px;color:#8a93a3;margin-bottom:8px}
+.stat{display:grid;grid-template-columns:1fr 120px 30px;gap:8px;align-items:center;margin-bottom:6px;font-size:13px}
+.stat input{text-align:right}
+.stat input.auto{color:#7a8494}
+.stat input.man{background:#fff8e6;border-color:#f0c36d;color:#1f2a3a}
+.stat button{border:none;background:none;cursor:pointer;font-size:15px;color:#8a93a3;padding:0}
+.sec{font-size:11px;color:#8a93a3;text-transform:uppercase;margin:10px 0 6px}
+.sum{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-top:1px dashed #e1e6ee;margin-top:6px}
+.sum b{color:#1d3557}
+.hint{font-size:11px;color:#8a93a3;margin-top:6px;line-height:1.5}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:4px 0 12px;flex-wrap:wrap;gap:8px}
+.bar .t{font-size:13px;color:#5b6576}
+.preview{overflow:auto;padding:6px 0}
+.up{display:flex;gap:10px;align-items:center}
+.up .th{width:110px;height:64px;border:1px dashed #cfd7e3;border-radius:7px;display:flex;align-items:center;justify-content:center;background:#f8fafc;overflow:hidden;font-size:11px;color:#9aa3b2}
+.up .th img{max-width:100%;max-height:100%}
+.up input[type=file]{display:none}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d3557;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:.25s;pointer-events:none}
+.toast.show{opacity:1}
+.sheet{margin:0 auto;background:#fff;box-shadow:0 2px 14px rgba(20,40,80,.12);position:relative;color:#000}
+sup{font-size:.62em;line-height:0}
+@media (max-width:760px){.g3,.cols{grid-template-columns:1fr}}
+@media print{
+  body{background:#fff}
+  .no-print{display:none!important}
+  .wrap{padding:0;max-width:none}
+  .preview{overflow:visible;padding:0}
+  .sheet{box-shadow:none;margin:0;overflow:hidden}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+
+.lt{width:794px;min-height:1123px;padding:56px 90px 0 90px;font-family:"Times New Roman",Times,"Liberation Serif",serif;font-size:15px;line-height:1.45}
+.lt .lh{text-align:center;font-family:Calibri,Carlito,Arial,sans-serif;line-height:1.3;padding-bottom:10px;border-bottom:2px solid #000}
+.lt .lh .cn{font-size:21px;font-weight:bold;letter-spacing:.3px}
+.lt .lh .cn small{font-size:13px;font-weight:normal;letter-spacing:0}
+.lt .lh .ad{font-size:13.5px}
+.lt p{margin:0}
+.lt .dt{margin-top:26px}
+.lt .to{margin-top:18px;white-space:pre-line;line-height:1.35}
+.lt .re{margin-top:18px;font-weight:bold;text-decoration:underline}
+.lt .bd{margin-top:14px;text-align:justify}
+.lt .sg{position:relative;height:110px;margin-top:4px}
+.lt .sg .s{position:absolute;left:0;bottom:4px;height:92px}
+.lt .sg .s img{height:92px}
+.lt .sg .st{position:absolute;left:150px;bottom:-6px;height:110px}
+.lt .sg .st img{height:110px;opacity:.92}
+.lt .line{width:230px;border-top:1px solid #000;padding-top:4px;line-height:1.35}
+@media print{@page{size:A4;margin:0}.lt{width:210mm;min-height:296mm;height:296mm}}
+
+.lt.ol{font-size:13.2px;line-height:1.36;padding-top:36px}
+.lt.ol .to{margin-top:12px}
+.lt.ol .dt{margin-top:20px}
+.lt.ol .re{margin-top:14px}
+.lt ol{margin:10px 0 0;padding-left:24px}
+.lt ol li{margin-bottom:3px;text-align:justify;padding-left:4px}
+.lt ol li b{display:inline-block;min-width:0}
+.lt .acc{margin-top:16px;border-top:1px dashed #000;padding-top:10px}
+.lt .acc h4{margin:0 0 6px;font-size:13.6px;text-decoration:underline}
+.lt .acc .ln{display:flex;gap:60px;margin-top:34px}
+.lt .acc .ln div{width:220px;border-top:1px solid #000;padding-top:3px}
+.lt.ol .sg{height:72px}
+.lt.ol .sg .s,.lt.ol .sg .s img{height:66px}
+.lt.ol .sg .st,.lt.ol .sg .st img{height:84px}
+</style></head>
+<body><div class="wrap"><div class="no-print">
+<h1>Offer Letter 生成器 · JATI MESRA WANGSA SDN BHD</h1><div class="sub">填写员工资料 → 信件自动生成 → 保存 PDF（文件名 OL - 名字）</div>
+
+<div class="card">
+  <h2>员工资料</h2>
+  <div class="grid" style="grid-template-columns:2fr 1fr;margin-bottom:10px">
+    <div>
+      <label class="f">快速载入员工资料</label>
+      <div class="row">
+        <select id="empSel"><option value="">— 手动填写 / 选择员工 —</option></select>
+        <button class="btn" id="saveEmp">💾 存这个员工</button>
+        <button class="btn del" id="delEmp" title="删除这个员工">🗑</button>
+      </div>
+    </div>
+    <div><label class="f">信件日期</label><input id="lDate" type="date"></div>
+  </div>
+  <div class="grid g3"><div><label class="f">Name</label><input id="name" autocomplete="off"></div><div><label class="f">I/C No.</label><input id="ic" autocomplete="off"></div><div><label class="f">Position</label><input id="pos" autocomplete="off"></div><div><label class="f">Department</label><input id="dept" autocomplete="off"></div><div><label class="f">Commencement Date</label><input id="joined" type="date"></div><div><label class="f">Basic Salary (RM)</label><input id="salary" autocomplete="off"></div><div><label class="f">Probation (月)</label><input id="probation" autocomplete="off"></div><div style="grid-column:span 2"><label class="f">Working Hours</label><input id="hours" autocomplete="off"></div><div><label class="f">Annual Leave (天)</label><input id="al" autocomplete="off"></div><div><label class="f">Sick Leave (天)</label><input id="ml" autocomplete="off"></div><div><label class="f">Notice · 试用期内</label><input id="nProb" autocomplete="off"></div><div><label class="f">Notice · 转正后</label><input id="nConf" autocomplete="off"></div><div style="grid-column:span 2"><label class="f">Address <small>（每行一行）</small></label><textarea id="addr" rows="3"></textarea></div></div>
+</div>
+
+<div class="card">
+  <h2>签名人 <small>（存在这台电脑的浏览器，CL / OL 共用）</small></h2>
+  <div class="grid g3">
+    <div><label class="f">签名人名字</label><input id="sgName" autocomplete="off"></div>
+    <div><label class="f">职位</label><input id="sgTitle" autocomplete="off"></div>
+    <div></div>
+    <div><label class="f">签名</label><div class="up"><div class="th" id="thSig">无</div><label class="btn">上传<input type="file" accept="image/*" id="fSig"></label><button class="btn del" id="rmSig">✕</button></div></div>
+    <div><label class="f">公司印章</label><div class="up"><div class="th" id="thStamp">无</div><label class="btn">上传<input type="file" accept="image/*" id="fStamp"></label><button class="btn del" id="rmStamp">✕</button></div></div>
+  </div>
+</div>
+
+<div class="bar"><span class="t">预览</span><div class="row"><button class="btn" id="resetBtn">↺ 清空表格</button><button class="btn pri" id="printBtn">🖨 保存 PDF</button></div></div>
+</div><div class="preview"><div class="sheet lt ol" id="sheet"><div class="lh"><div class="cn">JATI MESRA WANGSA SDN BHD <small>(1261962-P)</small></div><div class="ad">No. 49A, Jalan Bunga Tanjung, 28400 Mentakab, Pahang Darul Makmur.</div><div class="ad">H/P: 017-411 1766</div></div>
+<div class="dt">Date : <span id="oDate"></span></div>
+<div class="to" id="oTo"></div>
+<p style="margin-top:14px">Dear <span id="oDear"></span>,</p>
+<p class="re">RE: LETTER OF OFFER OF EMPLOYMENT</p>
+<p class="bd" id="oBody"></p>
+<ol>
+<li><b>Position</b> : <span id="o1"></span></li>
+<li><b>Commencement Date</b> : <span id="o2"></span></li>
+<li><b>Place of Work</b> : No. 49A, Jalan Bunga Tanjung, 28400 Mentakab, Pahang Darul Makmur, or any other location as may be assigned by the Company.</li>
+<li><b>Remuneration</b> : Your basic salary shall be <b>RM <span id="o3"></span></b> per month, payable not later than the seventh (7<sup>th</sup>) day of the following month.</li>
+<li><b>Probation</b> : You will be placed on probation for a period of <span id="o4"></span>, which may be extended at the Company's discretion. Upon satisfactory completion, your confirmation will be made in writing.</li>
+<li><b>Working Hours</b> : <span id="o5"></span></li>
+<li><b>Leave</b> : You are entitled to <span id="o6"></span> days of paid annual leave and <span id="o7"></span> days of paid sick leave per calendar year, in accordance with the Employment Act 1955.</li>
+<li><b>Statutory Contributions</b> : EPF, SOCSO, EIS and PCB (Monthly Tax Deduction) shall be deducted from your salary in accordance with the prevailing laws.</li>
+<li><b>Termination</b> : During probation, either party may terminate this employment by giving <span id="o8"></span> written notice or salary in lieu of notice. Upon confirmation, the notice period shall be <span id="o9"></span> or salary in lieu of notice.</li>
+<li><b>Confidentiality</b> : You shall not, during or after your employment, disclose any confidential information relating to the Company's business, customers or affairs to any third party.</li>
+</ol>
+<p class="bd" style="margin-top:8px">Kindly sign and return the duplicate copy of this letter as a token of your acceptance of the above terms and conditions. We look forward to welcoming you to the Company.</p>
+<p style="margin-top:12px">Yours faithfully,</p>
+<p>For and on behalf of <b>JATI MESRA WANGSA SDN BHD</b></p>
+<div class="sg"><div class="s" id="oSig"></div><div class="st" id="oStamp"></div></div>
+<div class="line"><b id="oSgName"></b><br><span id="oSgTitle"></span><br>Jati Mesra Wangsa Sdn Bhd</div>
+<div class="acc"><h4>ACCEPTANCE</h4><p class="bd" style="margin-top:0" id="oAcc"></p>
+<div class="ln"><div>Signature</div><div>Date</div></div></div>
+</div></div></div><div class="toast" id="toast"></div>
+<script>(function(){
+
+var $=function(id){return document.getElementById(id)};
+var EMP_KEY='jms_employees',SIGN_KEY='jms_signer';
+function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function num(v){var n=parseFloat(String(v).replace(/,/g,''));return isNaN(n)?0:n}
+function r2(n){return Math.round((n+1e-9)*100)/100}
+function fmt(n){return r2(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function toast(t){var e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('show')},1600)}
+var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function ord(d){var s=['th','st','nd','rd'],v=d%100;return s[(v-20)%10]||s[v]||s[0]}
+function longDate(iso,sup){if(!iso)return'';var p=iso.split('-');if(p.length<3)return esc(iso);var d=+p[2];return d+(sup?'<sup>'+ord(d)+'</sup>':ord(d))+' '+MONTHS[+p[1]-1]+' '+p[0]}
+function isoToday(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function niceCase(s){if(s&&s===s.toUpperCase()&&/[A-Z]/.test(s))return s.toLowerCase().replace(/\b[a-z]/g,function(c){return c.toUpperCase()});return s}
+
+/* employee store: shared across Payslip / CL / OL; each page saves only its own fields and keeps the rest */
+function collectEmp(){var o={};FIELDS.forEach(function(f){o[f]=$(f).value});if(typeof extraCollect==='function')extraCollect(o);return o}
+function applyEmp(o){FIELDS.forEach(function(f){$(f).value=o[f]!==undefined?o[f]:(DEFAULTS[f]||'')});if(typeof extraApply==='function')extraApply(o);update()}
+function refreshSel(sel){var emps=lsGet(EMP_KEY,{}),s=$('empSel');s.innerHTML='<option value="">— 手动填写 / 选择员工 —</option>';Object.keys(emps).sort().forEach(function(n){var o=document.createElement('option');o.value=n;o.textContent=n;s.appendChild(o)});if(sel)s.value=sel}
+$('saveEmp').onclick=function(){var n=$('name').value.trim().toUpperCase();if(!n){toast('先填 Name');return}
+  var emps=lsGet(EMP_KEY,{}),cur=emps[n]||{},o=collectEmp();Object.keys(o).forEach(function(k){cur[k]=o[k]});emps[n]=cur;
+  if(lsSet(EMP_KEY,emps)){refreshSel(n);toast('已存：'+n)}else toast('存不了（浏览器不允许本地存储）')};
+$('delEmp').onclick=function(){var n=$('empSel').value;if(!n){toast('先选员工');return}if(!confirm('删除员工 '+n+'？'))return;var emps=lsGet(EMP_KEY,{});delete emps[n];lsSet(EMP_KEY,emps);refreshSel('');toast('已删除')};
+$('empSel').onchange=function(){var n=this.value;if(!n)return;var e=lsGet(EMP_KEY,{})[n];if(e){applyEmp(e);toast('已载入：'+n)}};
+$('resetBtn').onclick=function(){if(!confirm('清空表格？（已存的员工不会删除）'))return;$('empSel').value='';applyEmp(DEFAULTS)};
+
+var signer=lsGet(SIGN_KEY,{name:'',title:'',sig:'',stamp:''});
+function shrink(file,cb){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var mw=600,s=Math.min(1,mw/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/png'))};im.src=r.result};r.readAsDataURL(file)}
+function saveSigner(){if(!lsSet(SIGN_KEY,signer))toast('图片太大，存不进浏览器')}
+function paintSigner(){
+  $('thSig').innerHTML=signer.sig?'<img src="'+signer.sig+'">':'无';$('thStamp').innerHTML=signer.stamp?'<img src="'+signer.stamp+'">':'无';
+  $('oSig').innerHTML=signer.sig?'<img src="'+signer.sig+'">':'';$('oStamp').innerHTML=signer.stamp?'<img src="'+signer.stamp+'">':'';
+  $('oSgName').textContent=signer.name;$('oSgTitle').textContent=signer.title;
+}
+$('sgName').value=signer.name||'';$('sgTitle').value=signer.title||'';
+$('sgName').oninput=function(){signer.name=this.value;saveSigner();paintSigner()};
+$('sgTitle').oninput=function(){signer.title=this.value;saveSigner();paintSigner()};
+$('fSig').onchange=function(){if(this.files[0])shrink(this.files[0],function(d){signer.sig=d;saveSigner();paintSigner()});this.value=''};
+$('fStamp').onchange=function(){if(this.files[0])shrink(this.files[0],function(d){signer.stamp=d;saveSigner();paintSigner()});this.value=''};
+$('rmSig').onclick=function(){signer.sig='';saveSigner();paintSigner()};
+$('rmStamp').onclick=function(){signer.stamp='';saveSigner();paintSigner()};
+
+var FIELDS=['name','ic','pos','dept','joined','salary','probation','hours','al','ml','nProb','nConf','addr'],AUTO='jms_ol_autosave',PREFIX='OL';
+var DEFAULTS={probation:'3',hours:'Monday to Friday, 9.00 a.m. to 6.00 p.m., with one (1) hour lunch break.',al:'8',ml:'14',nProb:'two (2) weeks',nConf:'one (1) month'};
+function update(){
+  var name=$('name').value.trim().toUpperCase(),ic=$('ic').value.trim(),addr=$('addr').value.replace(/\s+$/,''),pos=niceCase($('pos').value.trim()),dept=niceCase($('dept').value.trim());
+  $('oDate').innerHTML=longDate($('lDate').value,true);
+  $('oTo').innerHTML='<b>'+esc(name)+'</b>'+(ic?'\n(IC: '+esc(ic)+')':'')+(addr?'\n'+esc(addr):'');
+  $('oDear').textContent=niceCase(name)||'Sir/Madam';
+  $('oBody').innerHTML='We are pleased to offer you employment with <b>Jati Mesra Wangsa Sdn Bhd</b> (“the Company”) as <b>'+esc(pos)+'</b> on the following terms and conditions:';
+  $('o1').innerHTML=esc(pos)+(dept?' ('+esc(dept)+' Department)':'');$('o2').innerHTML=longDate($('joined').value,true);
+  $('o3').textContent=fmt(num($('salary').value));var pm=num($('probation').value);$('o4').textContent=(pm||'')+' month'+(pm==1?'':'s');
+  $('o5').textContent=$('hours').value;$('o6').textContent=$('al').value;$('o7').textContent=$('ml').value;$('o8').textContent=$('nProb').value;$('o9').textContent=$('nConf').value;
+  $('oAcc').innerHTML='I, <b>'+esc(name)+'</b>'+(ic?' (IC No.: '+esc(ic)+')':'')+', hereby accept the above offer of employment and agree to the terms and conditions stated herein.';
+  lsSet(AUTO,collectEmp());
+}
+
+document.addEventListener('input',function(e){if(e.target.closest('.no-print')&&['sgName','sgTitle'].indexOf(e.target.id)<0)update()});
+document.addEventListener('change',function(e){if(e.target.closest('.no-print')&&e.target.id!=='empSel'&&e.target.type!=='file')update()});
+$('salary').addEventListener('blur',function(){if(this.value!=='')this.value=fmt(num(this.value))});
+$('lDate').value=isoToday();refreshSel('');applyEmp(lsGet(AUTO,null)||DEFAULTS);paintSigner();
+$('printBtn').onclick=function(){var old=document.title,n=$('name').value.trim().toUpperCase()||'NAME';document.title=PREFIX+' - '+n;window.print();setTimeout(function(){document.title=old},800)};
+
+})();</script></body></html>
