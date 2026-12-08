@@ -151,10 +151,13 @@ const EE = [["epfEe","EPF"],["socEe","SOCSO"],["eisEe","EIS"],["pcb","PCB"]];
 const ER = [["epfEr","EPF"],["socEr","SOCSO"],["eisEr","EIS"]];
 const KEY = "ljsf_payslip_form", PKEY = "ljsf_payslip_presets";
 const blank = () => { const d = new Date(); return { name: "", join: "", position: "",
-  mon: d.getMonth(), year: String(d.getFullYear()), earn: [{ n: "BASIC", a: "", s: true, fixed: true }, { n: "INCENTIVE PAY", a: "", s: true }, { n: "MEAL ALLOWANCE", a: "", s: false }], ded: [], ov: {} }; };
+  mon: d.getMonth(), year: String(d.getFullYear()), earn: [{ n: "BASIC", a: "", s: true, fixed: true }, { n: "INCENTIVE PAY", a: "", s: true }, { n: "FIXED ALLOWANCE", a: "", s: false }], ded: [], ov: {} }; };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let D = Object.assign(blank(), load(KEY, {}));
+/* MEAL ALLOWANCE → 改名 FIXED ALLOWANCE（之前存着的表格 / 员工也跟着改） */
+const fixMeal = o => { if (o && Array.isArray(o.earn)) o.earn.forEach(e => { if (e && /^\s*MEAL ALLOWANCE\s*$/i.test(e.n || "")) e.n = "FIXED ALLOWANCE"; }); return o; };
+fixMeal(D); try { const P0 = load(PKEY, null); if (P0) { (Array.isArray(P0) ? P0 : Object.values(P0)).forEach(fixMeal); store(PKEY, P0); } } catch (e) {}
 const $ = id => document.getElementById(id);
 
 function calc() {

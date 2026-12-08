@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261208125000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261208151000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1993,7 +1993,7 @@ const FORMS_TOOLS = [{
 }];
 const HTML_TOOLS = FORMS_TOOLS;
 /* Agreement 页面（从 Forms 搬出来）：跟 Costing 一样的列表 */
-const FORM_FILE_VER = "593";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
+const FORM_FILE_VER = "595";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
 const AGREE_TOOLS = [{ name: "Finpro Agreement", file: "FINPRO_AGREEMENT.html", grp: "agree_finpro" }, { name: "Future Agreement", file: "FUTURE_AGREEMENT.html", grp: "agree_future" }];
 /* 别人（例如老板）改了我建的存档 → 提醒原本建的人（同一份 10 分钟内只提醒一次） */
 const _editNoticeAt = {};
@@ -7970,8 +7970,21 @@ function AccSalaryPage({ currentUser }) {
   React.useEffect(() => { if (!canEdit || !ssFresh || !Array.isArray(ssL)) return; const s = ssL.find(x => x && x.id === "size"); if (!s || s.mv1 || (s.at || 0) > 1796371500000) return;   /* 加「移动」之后才拉的就不用移 */
     const c2 = {}; Object.keys(s.c || {}).forEach(k => { const n = parseInt(k, 10); if (!isNaN(n)) c2[n + 1] = s.c[k]; });
     saveSsL([...ssL.filter(x => x && x.id !== "size"), { ...s, c: c2, mv1: 1 }]); }, [ssL, ssFresh]);
+  /* 修：之前「PROFILE 移一格」重复做了很多次 → 栏宽全部走位。从加 PROFILE 之前的备份拿回栏宽，往右移一格（只做一次） */
+  React.useEffect(() => { if (!canEdit || !ssFresh || !Array.isArray(ssL) || isReadOnlyUser()) return; const s = ssL.find(x => x && x.id === "size"); if (s && s.pf2) return;
+    let stop = false; (async () => { try { if (await DB._rawGet("accsal_width_fix_v2")) return;
+      const rawIdx = await DB._rawGet("fullbk_index"); const idx = (rawIdx ? JSON.parse(rawIdx) : []).slice().reverse(); let old = null;
+      for (let i = 0; i < idx.length && !old; i++) { const raw = await DB._rawGet("fullbk_" + idx[i]); if (!raw) continue; const bk = JSON.parse(raw); const v = bk && bk.data && bk.data.sheet_size_acc_salary; if (!v) continue;
+        const o = (JSON.parse(v) || []).find(x => x && x.id === "size"); if (o && !o.pf1 && (o.at || 0) < 1796701200000) old = o; }
+      if (stop) return; await DB.set("accsal_width_fix_v2", JSON.stringify({ at: new Date().toISOString(), by: canonUser(currentUser || ""), found: !!old }));
+      const cur = (Array.isArray(_clMem["sheet_size_acc_salary"]) ? _clMem["sheet_size_acc_salary"] : ssL), s0 = cur.find(x => x && x.id === "size") || { id: "size", r: {} };
+      let c2 = {};
+      if (old) { let c1 = {}; Object.keys(old.c || {}).forEach(k => { const n = parseInt(k, 10); if (!isNaN(n)) c1[!old.mv1 && (old.at || 0) <= 1796371500000 ? n + 1 : n] = old.c[k]; });
+        Object.keys(c1).forEach(k => { const n = parseInt(k, 10); c2[n >= 2 ? n + 1 : n] = c1[k]; }); }
+      saveSsL([...cur.filter(x => x && x.id !== "size"), { ...s0, c: c2, mv1: 1, pf1: 1, pf2: 1, at: Date.now() }]); } catch (e) { console.warn("width fix", e); } })();
+    return () => { stop = true; }; }, [ssL, ssFresh]);
   /* 加了「PROFILE」那一栏（COMPANY 前面）→ 以前拉过的栏宽（# 后面的）往右移一格，一次就好 */
-  React.useEffect(() => { if (!canEdit || !ssFresh || !Array.isArray(ssL)) return; const s = ssL.find(x => x && x.id === "size"); if (!s || s.pf1 || (!s.mv1 && (s.at || 0) <= 1796371500000)) return;
+  React.useEffect(() => { if (!canEdit || !ssFresh || !Array.isArray(ssL)) return; const s = ssL.find(x => x && x.id === "size"); if (!s || s.pf1 || s.pf2 || (s.at || 0) > 1796701200000 || (!s.mv1 && (s.at || 0) <= 1796371500000)) return;   /* 加 PROFILE 之后才拉的就不用移 */
     const c2 = {}; Object.keys(s.c || {}).forEach(k => { const n = parseInt(k, 10); if (!isNaN(n)) c2[n >= 2 ? n + 1 : n] = s.c[k]; });
     saveSsL([...ssL.filter(x => x && x.id !== "size"), { ...s, c: c2, pf1: 1 }]); }, [ssL, ssFresh]);
   useSheetSize("sheet_size_acc_salary", tblRef, currentUser);   /* 拉格子间距：只有 Chialing */
@@ -9162,8 +9175,10 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
         h("span", { title: "按「确认更改」→ 放进这个月的 Salary Listing", style: { background: "#fff", color: "#9d174d", borderRadius: 8, padding: "2px 8px", fontWeight: 900, fontSize: 12, whiteSpace: "nowrap" } }, ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][(+stM.slice(5) || 1) - 1] + " " + stM.slice(0, 4) + " SALARY"),
         stM !== nowM && h("button", { onClick: () => setStM(nowM), style: { border: "none", background: "rgba(255,255,255,.25)", color: "#fff", borderRadius: 8, padding: "2px 8px", fontWeight: 800, fontSize: 11, cursor: "pointer" } }, "这个月"))), h("th", { style: S.th }, "Remark"), h("th", { style: S.th }, "Company"))),
       h("tbody", null, shown.length === 0 ? h("tr", null, h("td", { colSpan: 6, style: { ...S.td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "这个月份没有 / 找不到" : "还没有 — Personal Loan 的银行填 CIMB 或 AEON CREDIT 就会自动出现在这里")) :
+        (() => { const base = rows.filter(r => inMonth(r) && (!fb || r.banks.includes(fb)) && r.src !== "rencai" && (fs === "stopped" ? r.stopped : !r.stopped)).length; let rc = 0;   /* RENCAI 接着 Bank Statement 的号码 + RC（34RC、35RC…） */
+          shown.forEach(r => { r.noL = r.src === "rencai" ? (base + (++rc)) + "RC" : null; }); })(),
         shown.map((r, i) => { const m = SL_ST[r.st], hi = hiK && slNameKey(r.c.name) === hiK; return h("tr", { key: r.c.id, "data-slk": slNameKey(r.c.name), style: { ...S.tr, ...(m && r.st !== "build" ? { background: m[1] + "66" } : {}), ...(hi ? { background: "#fef08a", outline: "3px solid #f59e0b", outlineOffset: -3, animation: "slHiPulse 1s ease-in-out 4" } : {}) } },
-          h("td", { style: { ...S.td, ...S.tdNumCol, cursor: "pointer", ...(r.stopped ? { background: "#fecaca", color: "#b91c1c", fontWeight: 900 } : {}) }, title: r.stopped ? "在 STOP SALARY · 再点一次搬回来" : "点一下 = 搬去 STOP SALARY", onClick: () => setStopped(r, !r.stopped) }, i + 1),
+          h("td", { style: { ...S.td, ...S.tdNumCol, cursor: "pointer", ...(r.stopped ? { background: "#fecaca", color: "#b91c1c", fontWeight: 900 } : {}) }, title: r.stopped ? "在 STOP SALARY · 再点一次搬回来" : "点一下 = 搬去 STOP SALARY", onClick: () => setStopped(r, !r.stopped) }, r.noL || (shown.filter((y, j) => j < i && y.src !== "rencai").length + 1)),
           h("td", { style: S.td }, r.date ? tpDate(dtDMY(r.date)) : h("span", { style: { color: "#cbd5e1" } }, "—")),
           h("td", { style: { ...S.td, fontWeight: 800 } }, String(r.c.name).toUpperCase(),   /* 点名字不跳去别的页面 */ ql && r.src === "rencai" && h("span", { style: { display: "inline-block", marginLeft: 6, borderRadius: 999, padding: "2px 9px", fontSize: 11, fontWeight: 900, background: "#ffedd5", color: "#7c2d12", border: "1px solid #fdba74" } }, "👥 RENCAI"), (() => { const bp = bpOf(r.c.name); return bp ? h("span", { title: "Bank Statement 已经有几个月的 Salary", style: { display: "inline-block", marginLeft: 6, borderRadius: 999, padding: "2px 9px", fontSize: 11, fontWeight: 900, background: "#fef3c7", color: "#92400e", border: "1px solid #fcd34d" } }, "💰 " + bp.nMon + " 个月") : null; })(), r.banks.map(tag)),
           /* Bank Statement 栏拿掉了（不再连接） */
@@ -9878,7 +9893,7 @@ function useSheetSize(key, tblRef, currentUser) {
       const pv = tr.previousElementSibling; if (pv && pv.dataset && pv.dataset.rk && Math.abs(e.clientY - r.top) <= 4) return { t: "r", tr: pv };
       return null; };
     const cur = x => { tb.classList.toggle("ss-col", !!x && x.t === "c"); tb.classList.toggle("ss-row", !!x && x.t === "r"); };
-    const save = L => saveCfg([...(Array.isArray(cfgL) ? cfgL : []).filter(x => x && x.id !== "size"), { id: "size", c: L.c, r: L.r, by: canonUser(currentUser || ""), at: Date.now() }]);
+    const save = L => saveCfg([...(Array.isArray(cfgL) ? cfgL : []).filter(x => x && x.id !== "size"), { ...cfg, id: "size", c: L.c, r: L.r, by: canonUser(currentUser || ""), at: Date.now() }]);   /* 保留 pf1 那些标记（不然栏宽会一直被移） */
     const onMove = e => { if (!drag) { cur(hit(e)); return; } const L = live.current;
       if (drag.t === "c") L.c = { ...L.c, [drag.col]: Math.max(24, Math.round(drag.w + e.clientX - drag.x)) };
       else L.r = { ...L.r, [drag.rk]: Math.max(18, Math.round(drag.h + e.clientY - drag.y)) };
