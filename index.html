@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261208110500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261208111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6591,10 +6591,11 @@ function SalStatusRemind({ me }) {
 /* ---------- Bank Statement（每个 Salary 客户一份）：Charges & Fees / CHQ Date + Credited / 收回的钱 ---------- */
 const BS_FEES = ["EPF =3m", "SOCSO =3m", "EIS =3m", "TAX =3m", "CHQ FEES"];
 const bsTot = (rows, k) => (rows || []).reduce((a, x) => a + lsNum(x[k || "amount"]), 0);
+const bsCr = bs => bsTot(bs && bs.credits) + bsTot(bs && bs.opx);   /* CREDIT 总数 = 每个月的 + OVERPAY 下面填的数目 */
 const bsOpenBal = bs => lsNum(bs && bs.opening);
 /* 56+725+156 这样打 → 算出来；只准数字和 + - * / ( ) */
 const bsCalcExpr = t => { const x = String(t || "").replace(/,/g, "").replace(/\s+/g, ""); if (!x || !/^[-+*/().\d]+$/.test(x)) return null; try { const v = Function('"use strict";return (' + x + ")")(); return typeof v === "number" && isFinite(v) ? Math.round(v * 100) / 100 : null; } catch (e) { return null; } };   /* OPENING BALANCE：开户时户口里本来有的钱（算进 Balance） */
-const bsBalance = bs => { if (!bs) return null; return bsOpenBal(bs) + bsTot(bs.credits) - bsTot(bs.received); };   /* Balance 不算 Backdate（以前的 Fees EPF=3m 等也是 Backdate，不算） */
+const bsBalance = bs => { if (!bs) return null; return bsOpenBal(bs) + bsCr(bs) - bsTot(bs.received); };   /* Balance 不算 Backdate（以前的 Fees EPF=3m 等也是 Backdate，不算） */
 function BankStmtModal({ c, banks, onSave, onClose }) {
   const h = React.createElement;
   const init = c.bankStmt || {};
@@ -6614,7 +6615,7 @@ function BankStmtModal({ c, banks, onSave, onClose }) {
   const box = (title, color, kids, total) => h("div", { style: { flex: "1 1 260px", border: "1px solid #e2e8f0", borderRadius: 12, overflow: "hidden", minWidth: 0 } },
     h("div", { style: { background: color, padding: "6px 10px", fontWeight: 900, fontSize: 12.5, color: "#1e293b", display: "flex" } }, h("span", { style: { flex: 1 } }, title), total != null && h("span", null, lsFmt(total))),
     h("div", { style: { padding: 8, display: "flex", flexDirection: "column", gap: 5 } }, kids));
-  const tC = bsTot(d.credits), tF = bsTot(d.fees), tR = bsTot(d.received), bal = bsOpenBal(d) + tC - tR;
+  const tC = bsCr(d), tF = bsTot(d.fees), tR = bsTot(d.received), bal = bsOpenBal(d) + tC - tR;
   const stopAt = d.credits.findIndex(x => x.stop);
   return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 9999, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "24px 12px", overflowY: "auto" } },
     h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 18, width: "100%", maxWidth: 1000, boxShadow: "0 30px 80px -20px rgba(0,0,0,.5)" } },
@@ -7296,7 +7297,7 @@ function BsPeopleLoader() {
           const dt = bsNormDmy(x.date);
           months.push({ date: dt, amt: lsFmt(o.er + o.ee), costed: x.costed === true ? "a" : (x.costed || ""), costedAt: x.costedAt || 0, cid: x.id || ("i" + i) }); }); } catch (e) {}
       /* Bank Statement 的 Balance（黄色格子）：Credited + Fees + Backdate − Received − Boss Take − Return Salary */
-      let bal = "", cuse = "", ause = ""; try { const cu = bsCustUse(bs) - rtUseSum(rtL, p.name, "cust"), au = bsAgentUse(bs) - rtUseSum(rtL, p.name, "agent"), v = bsTot(bs.credits) - bsTot(bs.received) - rcSum(p.name) - rtUseSum(rtL, p.name, "cust") - rtUseSum(rtL, p.name, "agent") - cu - au;   /* RETURN CUSTOMER / AGENT 算进 RECEIVED（跟 Bank Statement 一样） */ if (bsTot(bs.credits)) bal = lsFmt(v); if (cu) cuse = lsFmt(cu); if (au) ause = lsFmt(au); } catch (e) {}   /* AGENT USE 也扣掉，另外一行放去 Part C */
+      let bal = "", cuse = "", ause = ""; try { const cu = bsCustUse(bs) - rtUseSum(rtL, p.name, "cust"), au = bsAgentUse(bs) - rtUseSum(rtL, p.name, "agent"), v = bsCr(bs) - bsTot(bs.received) - rcSum(p.name) - rtUseSum(rtL, p.name, "cust") - rtUseSum(rtL, p.name, "agent") - cu - au;   /* RETURN CUSTOMER / AGENT 算进 RECEIVED（跟 Bank Statement 一样） */ if (bsTot(bs.credits)) bal = lsFmt(v); if (cu) cuse = lsFmt(cu); if (au) ause = lsFmt(au); } catch (e) {}   /* AGENT USE 也扣掉，另外一行放去 Part C */
       /* Verify 的 Salary：跟 Bank Statement 最近一个月的 Salary 计算（Basic + Allowance + Commission − EPF − SOCSO − EIS − PCB，员工那边） */
       let salItems = null;
       try { const crs = (bs.credits || []).filter(x => x && x.calc); const c = crs.length ? crs[crs.length - 1].calc : (lsNum(bs.salary) ? { salary: bs.salary, ov: {}, adds: [] } : null);
@@ -7443,14 +7444,15 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
   /* Rencai：固定到 ECCRIS PW（12 行）；以前多出来的空白格子不要了（有打字的那几行会留着） */
   const XR = rencai ? "extraRows2" : "extraRows";
   const lastUsed = Object.keys(d.cells || {}).reduce((m, ck) => { const kk = parseInt(ck); return String((d.cells || {})[ck] || "").trim() && kk > m ? kk : m; }, -1);
-  const N = rencai ? Math.max(12, credits.length + 2, recv.length + 2 + RO, lastUsed + 1) + (parseInt(d[XR]) || 0)
-    : Math.max(8, credits.length + 2, recv.length + 2 + RO) + (parseInt(d.extraRows) || 0);
+  const opx = d.opx || [], opN = slStop ? credits.length + 3 + opx.length : 0;   /* STOP SALARY 了：OVERPAY 下面可以一直填数目（加进最下面 TOTAL） */
+  const N = rencai ? Math.max(12, credits.length + 2, recv.length + 2 + RO, lastUsed + 1, opN) + (parseInt(d[XR]) || 0)
+    : Math.max(8, credits.length + 2, recv.length + 2 + RO, opN) + (parseInt(d.extraRows) || 0);
   const cell = { border: "1px solid #e5e7eb", padding: "4px 8px", fontSize: 13, whiteSpace: "nowrap", height: 20 };
   const labels = ["", "Bank A/C No.", "PIN", "ONLINE ID", "PW", "EPF ID", "EPF PW", "TAX NO."];
   const FK = ["", "bankAcc", "pin", "onlineId", "pw", "epfId", "epfPw", "taxNo"];
   const bdFee = d.backdate ? bsBackdate(d.backdate).fee : 0;
   const rtInfo = (r.rtCu || 0) + (r.rtAu || 0);   /* RETURN CUSTOMER / AGENT SALARY：从 CUSTOMER / AGENT USE 扣掉，算进 RECEIVED */
-  const cuse = bsCustUse(d) - (r.rtCu || 0), ause = bsAgentUse(d) - (r.rtAu || 0), tC = bsTot(credits), tR = bsTot(recv) + rcT, bal = tC - tR - rtInfo - cuse - ause;   /* BALANCE = TOTAL − CUSTOMER USE − AGENT USE（不算 OPENING BAL） */   /* Balance 不算 Backdate（以前的 Fees 也不算） */
+  const cuse = bsCustUse(d) - (r.rtCu || 0), ause = bsAgentUse(d) - (r.rtAu || 0), tC = bsCr(d), tR = bsTot(recv) + rcT, bal = tC - tR - rtInfo - cuse - ause;   /* BALANCE = TOTAL − CUSTOMER USE − AGENT USE（不算 OPENING BAL） */   /* Balance 不算 Backdate（以前的 Fees 也不算） */
   const trs = [];
   /* 最上面：START SALARY ON 选择（选了之后字还可以手动改） */
   const ST_OPT = BS_START_OPTS, so = ST_OPT.find(o => o.k === d.startType);
@@ -7535,7 +7537,13 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
       h("td", { style: { ...cell, minWidth: 90 } }, fr(k, "e")),
       h("td", { style: { ...cell, minWidth: 100, ...(c && c.costed && c.date ? { background: c.costed === "aa" ? "#bfdbfe" : "#fef9c3" } : {}) }, title: c && c.costed ? (c.costed === "aa" ? "已经放进 PL Costing Part 的 Part A.A（+10%）· 双击换颜色" : "已经放进 PL Costing Part · 双击换颜色") : (c ? "双击换颜色（黄色 / 蓝色）" : undefined),
         onDoubleClick: c && ci <= credits.length ? () => { const cur = c.costed === true ? "a" : (c.costed || ""), nx2 = cur === "" ? "a" : cur === "a" ? "aa" : ""; setRow("credits", ci, "costed", nx2); setTimeout(() => commit(), 300); } : undefined }, k === 0 ? hdr("DATE") : slStop && ci === credits.length ? h("span", { title: "Salary Listing 已经按 STOP SALARY，不可以再加", style: { display: "block", textAlign: "right", color: "#dc2626", fontWeight: 900, fontSize: 12.5 } }, "⛔ STOP") : ci <= credits.length ? dt(c && c.date, v => setD(p => { const arr = p.credits.slice(); while (arr.length <= ci) arr.push({ id: uid() }); const o = arr[ci] || {}; arr[ci] = { ...o, date: v, ...(v !== o.date ? { costed: "", costedAt: 0 } : {}) }; return { ...p, credits: arr }; }))   /* 改日期 → 颜色清掉，要等 PL Costing 存档才变 */ : ""),
-      h("td", { style: { ...cell, minWidth: 110, color: c && c.stop ? "#dc2626" : undefined, ...(c && c.costed && c.date ? { background: c.costed === "aa" ? "#bfdbfe" : "#fef9c3" } : {}) } }, k === 0 ? h("div", { onClick: () => setBdOpen(true), title: "点进去填 BACKDATE（EPF / SOCSO / EIS × 月 × %）", style: { cursor: "pointer", textAlign: "right", fontWeight: 900, fontSize: 13, color: d.backdate ? "#6b21a8" : "#cbd5e1", whiteSpace: "nowrap" } }, d.backdate ? "BACKDATE " + lsFmt(bsBackdate(d.backdate).fee) : "＋ BACKDATE") : ci > credits.length ? "" : slStop && ci === credits.length ? (() => {
+      h("td", { style: { ...cell, minWidth: 110, color: c && c.stop ? "#dc2626" : undefined, ...(c && c.costed && c.date ? { background: c.costed === "aa" ? "#bfdbfe" : "#fef9c3" } : {}) } }, k === 0 ? h("div", { onClick: () => setBdOpen(true), title: "点进去填 BACKDATE（EPF / SOCSO / EIS × 月 × %）", style: { cursor: "pointer", textAlign: "right", fontWeight: 900, fontSize: 13, color: d.backdate ? "#6b21a8" : "#cbd5e1", whiteSpace: "nowrap" } }, d.backdate ? "BACKDATE " + lsFmt(bsBackdate(d.backdate).fee) : "＋ BACKDATE") : ci > credits.length ? (slStop && ci - credits.length - 1 <= opx.length ? (() => {   /* OVERPAY 下面：填数目 → 加进最下面 TOTAL */
+          const j = ci - credits.length - 1, v = (opx[j] || {}).amount || "";
+          const setO = nv => setD(p => { const a = (p.opx || []).slice(); while (a.length <= j) a.push({ amount: "" }); a[j] = { ...a[j], amount: nv }; while (a.length && !String((a[a.length - 1] || {}).amount || "").trim()) a.pop(); return { ...p, opx: a }; });
+          return h("input", { ...ro, className: "keep-case", value: v, placeholder: j === opx.length ? "＋" : "", title: "填数目 → 加进最下面 TOTAL",
+            onChange: e => setO(e.target.value), onFocus: ev.onFocus,
+            onBlur: e => { focus.current = false; const t = e.target.value.trim(); if (BS_NUM_RE.test(t) && t !== lsFmt(lsNum(t))) setO(lsFmt(lsNum(t))); setTimeout(() => commit(), 0); },
+            style: { ...box, width: "100%", textAlign: "right", fontWeight: 900, color: "#c2410c", fontVariantNumeric: "tabular-nums" } }); })() : "") : slStop && ci === credits.length ? (() => {
           /* STOP SALARY 了、黄色 TOTAL 是负数（多付了）→ 旁边给 Chialing 填 OVERPAY */
           const stopPill = h("span", { style: { display: "block", color: "#dc2626", fontWeight: 900, fontSize: 12.5, background: "#fee2e2", borderRadius: 6, padding: "1px 6px", textAlign: "center", whiteSpace: "nowrap" } }, "STOP SALARY");
           const ytot = tC - tR - rtInfo; if (!(ytot < -0.005) && !String(d.overpay || "").trim()) return stopPill;
@@ -7742,7 +7750,7 @@ function BankStmtPage({ clients, onOpen, onSaveStmt, store }) {
     if (only === "none" && r.bs) return false;
     return !ql || [r.c.name, r.bs && r.bs.bankAcc, r.bs && r.bs.company, r.bs && r.bs.agent].join(" ").toLowerCase().includes(ql);
   }).sort(bsCmp);
-  const sum = k => shown.reduce((a, r) => a + (r.bs ? (k === "bal" ? bsBalance(r.bs) - rcSum(r) : bsTot(r.bs[k]) + (k === "received" ? rcSum(r) : 0)) : (k === "bal" ? -rcSum(r) : k === "received" ? rcSum(r) : 0)), 0);
+  const sum = k => shown.reduce((a, r) => a + (r.bs ? (k === "bal" ? bsBalance(r.bs) - rcSum(r) : (k === "credits" ? bsCr(r.bs) : bsTot(r.bs[k])) + (k === "received" ? rcSum(r) : 0)) : (k === "bal" ? -rcSum(r) : k === "received" ? rcSum(r) : 0)), 0);
   const chip = (k, l) => h("button", { key: k, onClick: () => setOnly(k), style: { border: only === k ? "2px solid #ca8a04" : "1px solid #e2e8f0", background: only === k ? "#fef9c3" : "#fff", color: only === k ? "#713f12" : "#475569", borderRadius: 999, padding: "6px 14px", fontWeight: 800, fontSize: 12.5, cursor: "pointer" } }, l);
   const num = { ...S.td, ...S.tdNum };
   return h("div", { className: "cz-page" },
