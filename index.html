@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261209160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261209170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4518,7 +4518,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser,
     onOpen: cid => { setPage("personal"); setOpenId(cid); },
     onDone: (cid, lid, bi) => persist(clients.map(c => c.id === cid ? { ...c, loans: (c.loans || []).map(l => l.id === lid ? { ...l, banks: (l.banks || []).map((b, j) => j === bi ? { ...b, collected: true, collectedAt: today() } : b) } : l) } : c))
-  })), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, React.createElement(CelebrateWatcher, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(PlApprMap, { clients })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SimExpiryWatcher, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SalToBsSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsToSalSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AgentsLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsPeopleLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(LendingLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(CostingAutoSync, { currentUser: currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AvatarsLoader, null)), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, /*#__PURE__*/React.createElement(MissionPopups, {
+  })), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, React.createElement(CelebrateWatcher, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(PlApprMap, { clients })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(CrmPeopleLink, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SimExpiryWatcher, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(SalToBsSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsToSalSync, { currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AgentsLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(BsPeopleLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(LendingLoader, null)), React.createElement(ErrorBoundary, { silent: true }, React.createElement(CostingAutoSync, { currentUser: currentUser })), React.createElement(ErrorBoundary, { silent: true }, React.createElement(AvatarsLoader, null)), /*#__PURE__*/React.createElement(ErrorBoundary, { silent: true }, /*#__PURE__*/React.createElement(MissionPopups, {
     missions: missions,
     notices: notices,
     onClearNotice: clearNotice,
@@ -6327,6 +6327,11 @@ function LendingFeePage({ currentUser }) {
   const [busy, setBusy] = React.useState(false);
   const [pdf, setPdf] = React.useState(null);
   const frameRef = React.useRef(null);
+  /* 从 👤（名字连接）过来：打开那一份 / 开新的（名字填好）/ 搜那个名字 */
+  React.useEffect(() => { const go = () => { const f = window.__crmFocus; if (!f || f.page !== "lendingfee" || Date.now() - f.at > 60000) return;
+      if (f.lfId) { const it = (list || []).find(x => x && x.id === f.lfId); if (!it) return; window.__crmFocus = null; setQ(""); setForm(JSON.parse(JSON.stringify(it))); return; }
+      window.__crmFocus = null; if (f.newName) { setForm({ ...blank(), name: f.newName }); return; } setQ(String(f.name || "")); };
+    go(); window.addEventListener("crm-focus", go); return () => window.removeEventListener("crm-focus", go); }, [list]);
   const blank = () => ({ funder: "FINPRO", name: "", tel: "", date: today(), months: "3", interest: "30", basic: "", settlement: [{ id: uid(), desc: "", acc: "", amount: "" }], charges: [{ id: uid(), desc: "MAJIKAN & VERIFY", amount: "" }, { id: uid(), desc: "LAWYER FEES", amount: "800" }], bank: "", acct: "" });
   const submit = async () => {
     if (!form.name.trim()) { alert("请填 NAME"); return; }
@@ -6468,7 +6473,7 @@ function LendingFeePage({ currentUser }) {
         shown.map(r => h("tr", { key: r.id },
           h("td", { style: td }, h("button", { onClick: () => openPdf(r), style: { border: "none", background: "linear-gradient(135deg,#ef4444,#b91c1c)", color: "#fff", borderRadius: 999, padding: "5px 12px", fontWeight: 900, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" } }, "📄 PDF")),
           h("td", { style: { ...td, fontWeight: 800, whiteSpace: "nowrap" } }, r.agent ? tpPerson(String(r.agent).toUpperCase()) : h("span", { style: { color: "#cbd5e1" } }, "—")),
-          h("td", { style: { ...td, fontWeight: 800 } }, r.name, r.tel && h("div", { style: { fontSize: 11.5, color: "#94a3b8", fontWeight: 600 } }, lfTel(r.tel)), h("div", null, lfFunderTag(h, r.funder))),
+          h("td", { style: { ...td, fontWeight: 800 } }, r.name, cpBtn(h, r.name), r.tel && h("div", { style: { fontSize: 11.5, color: "#94a3b8", fontWeight: 600 } }, lfTel(r.tel)), h("div", null, lfFunderTag(h, r.funder))),
           h("td", { style: td }, r.date ? tpDate(dtDMY(r.date)) : "—"),
           h("td", { style: { ...td, ...S.tdNum, fontWeight: 800, ...(lfSettleDone(r) ? { color: "#b91c1c" } : {}) } }, "RM " + lsFmt(r.settleTotal != null ? r.settleTotal : (r.settlement || []).reduce((a, x) => a + lsNum(x.amount), 0))),
           h("td", { style: { ...td, ...S.tdNum, fontWeight: 900, color: lfFunderDone(r) ? "#b91c1c" : "#2563eb" } }, "RM " + lsFmt(r.calc && r.calc.tobank != null ? r.calc.tobank : lfStat(r).tobank)),
@@ -6489,7 +6494,7 @@ function LendingFeePage({ currentUser }) {
           h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap" } },
             h("div", { style: { flex: "1 1 150px" } }, lbl("AGENT"), h("input", { list: "lf-agents", value: form.agent || "", placeholder: "选 / 打 Agent", onChange: e => setForm({ ...form, agent: e.target.value.toUpperCase() }), style: { ...inp, fontWeight: 800, textTransform: "uppercase" } }),
               h("datalist", { id: "lf-agents" }, (window.CLOSING_AGENTS || []).map(a => h("option", { key: a, value: String(a).toUpperCase() })))),
-            fld("NAME", "name", { list: "lf-bsnames", autoComplete: "off", style: { ...inp, textTransform: "uppercase", fontWeight: 800 },
+            fld("NAME", "name", { list: "crm-allnames", autoComplete: "off", style: { ...inp, textTransform: "uppercase", fontWeight: 800 },
               /* 连接 Bank Statement 的名字：选了就自动填 Agent（Agent 还空的时候） */
               onChange: e => { const v = e.target.value, k = v.trim().toUpperCase().replace(/\s+/g, " "), pp = (window.__crmBsPeople || []).find(x => x.name.replace(/\s+/g, " ") === k);
                 setForm({ ...form, name: v, ...(pp && pp.agent && !String(form.agent || "").trim() ? { agent: pp.agent } : {}) }); } }, "2 1 240px"),
@@ -7526,11 +7531,11 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
       h("td", { style: { ...cell, width: 110, fontWeight: 600, ...cyan, ...(k === 7 ? { fontWeight: 900 } : {}), ...(k === 2 ? { cursor: "pointer" } : {}), ...(k === 2 && d.pinHi ? { background: "#fef08a" } : {}) },
         ...(k === 2 ? { title: "点一下 = 浅黄色（再点取消）", onClick: () => { const nx = { ...d, pinHi: !d.pinHi }; setD(nx); commit(nx); } } : {}) }, k >= 1 && k <= 7 ? labels[k] : rencai && k === 10 ? "ECCRIS ID" : rencai && k === 11 ? "ECCRIS PW" : fr(k, "a", { fontWeight: 600 })),   /* Rencai：第 9 行电话（自己填）、ECCRIS ID、ECCRIS PW */
       h("td", { style: { ...cell, minWidth: 170, fontWeight: k === 0 ? 900 : 800, ...cyan, ...(k === 2 && d.pinHi ? { background: "#fef9c3" } : {}) } },
-        k === 0 ? (onName ? h("input", { ...ro, value: nm, placeholder: "名字", list: "bs-lendnames", autoComplete: "off", onChange: e => setNm(e.target.value.toUpperCase()), onFocus: ev.onFocus,
+        k === 0 ? h(React.Fragment, null, (onName ? h("input", { ...ro, value: nm, placeholder: "名字", list: "crm-allnames", autoComplete: "off", onChange: e => setNm(e.target.value.toUpperCase()), onFocus: ev.onFocus,
           onBlur: () => { focus.current = false; if (nm.trim() !== (r.c.name || "")) {
             /* 名字连接 Lending Sheet：选了 Lending 的名字、Agent 还空 → 自动带 Agent（跟名字一起存） */
             const L = (window.__crmLending || []).find(x => slNameKey(x.name) === slNameKey(nm)), ag = L && L.agent && !String(d.agent || "").trim() ? L.agent : "";
-            if (ag) setD(p => ({ ...p, agent: ag })); onName(nm.trim(), ag); } }, style: { ...box, fontWeight: 900, ...aw(nm || "名字") } })   /* 名字要完整看到 */ : String(r.c.name || "").toUpperCase())
+            if (ag) setD(p => ({ ...p, agent: ag })); onName(nm.trim(), ag); } }, style: { ...box, fontWeight: 900, ...aw(nm || "名字") } })   /* 名字要完整看到 */ : String(r.c.name || "").toUpperCase()), (r.c.name || "").trim() ? cpBtn(h, r.c.name, { marginLeft: 2 }) : null)
         : FK[k] ? tx(d[FK[k]], v => set(FK[k], v)) : fr(k, "b")),
       h("td", { style: { ...cell, minWidth: 90, fontWeight: 900, ...(k === 0 && (d.agent || r.owner) ? { background: bsAdminColor(r.owner), color: "#1f2937" } : {}) } }, k === 0 ? (() => {
           /* Agent + C.F %（以前打成「CANDY - 16%」的自动分开显示） */
@@ -12195,6 +12200,83 @@ function costComputeMeta(tool, draft) {
     document.body.appendChild(f);
   });
 }
+/* ===== 名字连接：Lending Sheet + Bank Statement（+ Rencai）+ Agreement + PL Costing + Car Costing（09/12/2026）
+   · 打字跳出名字选（全部 5 页的名字）· 点 👤 看这个人在每一页有什么 · 一次改名字（全部跟着改）· 还没有的那页按一下开好 ===== */
+const CP_SRC = [
+  { k: "lf", lb: "Lending Sheet", page: "lendingfee", c: "#0f766e" },
+  { k: "bs", lb: "Bank Statement", page: "bankstmt", c: "#1d4ed8", store: "bank_stmt_people" },
+  { k: "rc", lb: "Rencai Bank Statement", page: "bankstmt2", c: "#7c3aed", store: "bank_stmt_people_rencai" },
+  { k: "agr", lb: "Agreement", page: "agreement", c: "#b45309", re: /AGREEMENT\.html$/i },
+  { k: "pl", lb: "PL Costing", page: "costing_pl", c: "#be123c", re: /COSTING_PART\.html$/i },
+  { k: "car", lb: "Car Costing", page: "costing_car", c: "#0369a1", re: /^CAR_SALES_QUOTATION\.html$/i }];
+const cpKey = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ").replace(/\s*\(\d+\)$/, "");
+const cpAgV = (d, k) => { const x = (d.values || []).find(v => v[0] === k); return x ? String(x[1] || "") : ""; };
+const cpDraftName = d => /AGREEMENT\.html$/i.test(d.file || "") ? (cpAgV(d, "@fName") || costKeyName(d)) : costKeyName(d);
+function cpBuild(lf, b1, b2, drafts) {
+  const m = new Map(), add = (name, k, item) => { const key = cpKey(name); if (!key || /^未命名/.test(key)) return; let o = m.get(key); if (!o) { o = { name: key, lf: [], bs: [], rc: [], agr: [], pl: [], car: [] }; m.set(key, o); } o[k].push(item); };
+  (Array.isArray(lf) ? lf : []).forEach(r => { if (r && !r.deleted) add(r.name, "lf", r); });
+  (Array.isArray(b1) ? b1 : []).forEach(p => { if (p && !p.deleted) add(p.name, "bs", p); });
+  (Array.isArray(b2) ? b2 : []).forEach(p => { if (p && !p.deleted) add(p.name, "rc", p); });
+  (Array.isArray(drafts) ? drafts : []).forEach(d => { if (!d || d.deleted) return; const s = CP_SRC.find(x => x.re && x.re.test(d.file || "")); if (s) add(cpDraftName(d), s.k, d); });
+  return m;
+}
+window.__crmOpenPerson = name => { try { window.dispatchEvent(new CustomEvent("crm-person", { detail: { name } })); } catch (e) {} };
+const cpBtn = (h, name, st) => h("button", { title: "看这个人在 Lending / Bank Statement / Agreement / PL / Car 的全部资料", onClick: e => { e.stopPropagation(); e.preventDefault(); window.__crmOpenPerson(name); },
+  style: { border: "1px solid #c7d2fe", background: "#eef2ff", color: "#4338ca", borderRadius: 7, padding: "0 5px", fontSize: 11, lineHeight: "18px", cursor: "pointer", marginLeft: 4, verticalAlign: "middle", ...(st || {}) } }, "👤");
+function CrmPeopleLink({ currentUser }) {
+  const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
+  const [lf, saveLf] = useCloudList("lending_fee"), [b1, saveB1] = useCloudList("bank_stmt_people"), [b2, saveB2] = useCloudList("bank_stmt_people_rencai"), [drafts, saveDrafts] = useCloudList("form_drafts");
+  const idx = React.useMemo(() => cpBuild(lf, b1, b2, drafts), [lf, b1, b2, drafts]);
+  React.useEffect(() => { window.__crmPeopleIdx = idx; }, [idx]);
+  const [who, setWho] = React.useState(null);
+  React.useEffect(() => { const f = e => setWho(cpKey(e.detail && e.detail.name)); window.addEventListener("crm-person", f); return () => window.removeEventListener("crm-person", f); }, []);
+  const names = React.useMemo(() => Array.from(idx.values()).sort((a, b) => a.name.localeCompare(b.name)), [idx]);
+  const dl = h("datalist", { id: "crm-allnames" }, names.map(o => h("option", { key: o.name, value: o.name }, CP_SRC.filter(s => o[s.k].length).map(s => s.lb).join(" · "))));
+  if (!who) return dl;
+  const o = idx.get(who) || { name: who, lf: [], bs: [], rc: [], agr: [], pl: [], car: [] };
+  const go = (page, extra) => { window.__crmFocus = { page, name: o.name, at: Date.now(), ...(extra || {}) }; setWho(null); try { window.__crmGoPage && window.__crmGoPage(page); } catch (e) {} setTimeout(() => { try { window.dispatchEvent(new Event("crm-focus")); } catch (e) {} }, 300); };
+  const dmy = t => { if (!t) return ""; const d = new Date(t); return isNaN(d) ? String(t).slice(0, 10) : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear(); };
+  const make = s => { if (ro) return;
+    if (s.k === "bs" || s.k === "rc") { const L = s.k === "bs" ? b1 : b2, sv = s.k === "bs" ? saveB1 : saveB2; sv([{ id: uid(), name: o.name, by: me, at: Date.now() }, ...(Array.isArray(L) ? L : [])]); go(s.page); return; }
+    window.__crmPrefillName = { name: o.name, at: Date.now() }; go(s.page, { newName: o.name }); };
+  const rename = () => { if (ro) return; const nv = cpKey(window.prompt("「" + o.name + "」改成什么名字？（Lending / Bank Statement / Rencai / Agreement / PL / Car 全部一起改）", o.name)); if (!nv || nv === o.name) return;
+    const n = CP_SRC.reduce((t, s) => t + o[s.k].length, 0);
+    if (idx.get(nv) && !window.confirm("「" + nv + "」已经有资料了，改了之后两个会变成同一个人。确定？")) return;
+    if (!window.confirm("把「" + o.name + "」改成「" + nv + "」？\n\n一共 " + n + " 份资料会一起改。")) return;
+    const k = o.name, at = Date.now(), up = r => ({ ...r, name: nv, updatedAt: at, updatedBy: me });
+    if (o.lf.length) saveLf((lf || []).map(r => r && !r.deleted && cpKey(r.name) === k ? up(r) : r));
+    if (o.bs.length) saveB1((b1 || []).map(p => p && !p.deleted && cpKey(p.name) === k ? up(p) : p));
+    if (o.rc.length) saveB2((b2 || []).map(p => p && !p.deleted && cpKey(p.name) === k ? up(p) : p));
+    if (o.agr.length + o.pl.length + o.car.length) { const ids = new Set([...o.agr, ...o.pl, ...o.car].map(d => d.id));
+      const nx = (drafts || []).map(d => { if (!d || !ids.has(d.id)) return d; const y = { ...d, at, title: cpKey(d.title) === k ? nv : d.title };
+        if (d.meta) y.meta = { ...d.meta, client: cpKey(d.meta.client) === k || !d.meta.client ? nv : d.meta.client };
+        if (d.native && d.native.data) y.native = { ...d.native, data: { ...d.native.data, clientName: nv } };
+        if (Array.isArray(d.values)) y.values = d.values.map(v => Array.isArray(v) && typeof v[1] === "string" && cpKey(v[1]) === k ? [v[0], nv, ...v.slice(2)] : v);
+        return y; });
+      window.__crmSysWrite = true; try { saveDrafts(nx); } finally { window.__crmSysWrite = false; } }
+    setWho(nv); };
+  const row = (s, it) => {
+    let main = "", sub = "", extra = {};
+    if (s.k === "lf") { main = (it.funder || "") + " · " + (it.date ? dmy(it.date) : ""); sub = "Agent " + (it.agent || "—") + (it.basic ? " · Basic RM " + lsFmt(lsNum(it.basic)) : ""); extra = { lfId: it.id }; }
+    else if (s.k === "bs" || s.k === "rc") { const bs = it.bankStmt || {}; main = bs.ended ? "已 END" : "进行中"; sub = "Admin " + String(it.by || it.owner || "—").toUpperCase() + (bs.agent ? " · Agent " + bs.agent : "") + (bs.company ? " · " + bs.company : ""); }
+    else { const mt = it.meta || {}; main = (it.form || it.file || "").replace(/\.html$/i, "").replace(/_/g, " ") + " · " + dmy(it.createdAt || it.at); sub = "Admin " + String(it.by || "—").toUpperCase() + (mt.agent ? " · Agent " + mt.agent : "") + (mt.balance != null && mt.balance !== "" ? " · Balance RM " + lsFmt(lsNum(mt.balance)) : "") + (it.bad ? " · 跑了" : "") + (it.closing ? " · Closing" : ""); extra = { draftId: it.id }; }
+    return h("div", { key: it.id || Math.random(), style: { display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: 9, background: "#f8fafc", marginTop: 4 } },
+      h("div", { style: { flex: 1, minWidth: 0 } }, h("div", { style: { fontWeight: 800, fontSize: 12.5 } }, main), h("div", { style: { fontSize: 11.5, color: "#64748b" } }, sub)),
+      h("button", { onClick: () => go(s.page, extra), style: { border: "1px solid " + s.c, color: s.c, background: "#fff", borderRadius: 8, padding: "3px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer" } }, "打开 →")); };
+  return h(React.Fragment, null, dl,
+    h("div", { onClick: () => setWho(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 10050, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 12px", overflowY: "auto" } },
+      h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 16, padding: "16px 20px", maxWidth: 620, width: "100%", boxShadow: "0 30px 80px -20px rgba(0,0,0,.5)" } },
+        h("div", { style: { display: "flex", alignItems: "center", gap: 8, marginBottom: 6 } },
+          h("div", { style: { flex: 1, fontWeight: 900, fontSize: 17 } }, "👤 " + o.name),
+          !ro && h("button", { onClick: rename, style: { border: "1px solid #fcd34d", background: "#fffbeb", color: "#92400e", borderRadius: 9, padding: "5px 10px", fontWeight: 800, fontSize: 12.5, cursor: "pointer" } }, "✎ 改名字（全部一起改）"),
+          h("button", { onClick: () => setWho(null), style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 9, padding: "4px 10px", cursor: "pointer", fontWeight: 800 } }, "✕")),
+        CP_SRC.map(s => h("div", { key: s.k, style: { borderTop: "1px solid #eef2f7", padding: "8px 0" } },
+          h("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
+            h("span", { style: { fontWeight: 900, color: s.c, fontSize: 13.5, flex: 1 } }, s.lb + "（" + o[s.k].length + "）"),
+            !o[s.k].length && !ro && h("button", { onClick: () => make(s), style: { border: "1px dashed " + s.c, background: "#fff", color: s.c, borderRadius: 8, padding: "3px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer" } }, "＋ 开一个")),
+          o[s.k].length ? o[s.k].map(it => row(s, it)) : h("div", { style: { fontSize: 12, color: "#94a3b8", marginTop: 2 } }, "还没有"))),
+        !ro && CP_SRC.some(s => !o[s.k].length && s.k !== "rc") && h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 6 } }, "按「＋ 开一个」：Bank Statement 直接开好；Lending / Agreement / PL / Car 会打开新表格，名字已经填好，填完资料按保存。"))));
+}
 function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen }) {
   const h = React.createElement;
   const me = canonUser(currentUser || "");
@@ -12343,7 +12425,7 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
           return h("tr", { key: d.id, className: isBad ? "cz-bad" : (isDone || closed) ? "cz-done" : undefined, title: isBad ? "跑了 · 钱收不回 · " + String(d.bad.by || "").toUpperCase() + " · " + new Date(d.bad.at || 0).toLocaleDateString("en-GB") : isDone ? "DONE（" + carDoneType(d).toUpperCase() + "）· " + String(d.done.by || "").toUpperCase() + " · " + new Date(d.done.at || 0).toLocaleDateString("en-GB") : closed ? "已付清 · CLOSING" : undefined },
             h("td", { style: { ...td, ...bg, ...bg } }, h("button", { onClick: () => onOpen(t, d), style: { border: "none", background: "linear-gradient(135deg,#ef4444,#b91c1c)", color: "#fff", borderRadius: 999, padding: "5px 12px", fontWeight: 900, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" } }, "📄 PDF")),
             h("td", { style: { ...td, ...bg, fontWeight: 700 } }, m.agent || "—"),
-            h("td", { style: { ...td, ...bg, fontWeight: 900, cursor: "pointer" }, onClick: () => onOpen(t, d) }, m.client || d.title || "—", tools.length > 1 && (() => { const k = /FUTURE/i.test(d.file) ? ["FUTURE", "#ea580c"] : /FINPRO/i.test(d.file) ? ["FINPRO", "#2563eb"] : /^PL_/i.test(d.file) ? ["PL", "#7c3aed"] : [t.name, "#64748b"]; return h("div", null, h("span", { style: { display: "inline-block", marginTop: 3, borderRadius: 999, padding: "1px 9px", fontSize: 10.5, fontWeight: 900, color: "#fff", background: k[1], letterSpacing: .3 } }, k[0])); })()),
+            h("td", { style: { ...td, ...bg, fontWeight: 900, cursor: "pointer" }, onClick: () => onOpen(t, d) }, m.client || d.title || "—", cpBtn(h, cpDraftName(d) || m.client || d.title), tools.length > 1 && (() => { const k = /FUTURE/i.test(d.file) ? ["FUTURE", "#ea580c"] : /FINPRO/i.test(d.file) ? ["FINPRO", "#2563eb"] : /^PL_/i.test(d.file) ? ["PL", "#7c3aed"] : [t.name, "#64748b"]; return h("div", null, h("span", { style: { display: "inline-block", marginTop: 3, borderRadius: 999, padding: "1px 9px", fontSize: 10.5, fontWeight: 900, color: "#fff", background: k[1], letterSpacing: .3 } }, k[0])); })()),
             /* DATE：默认 = 开这份 Costing 的日期（旧的用最后存档日期）；Admin 可以点一下改 */
             (() => { const ymd = d.date || (() => { const x = new Date(d.c0 || d.at || 0); return isNaN(x) || !(d.c0 || d.at) ? "" : x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); })();
               const show = ymd ? ymd.split("-").reverse().join("/") : "—";
@@ -12474,6 +12556,13 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     } catch (e) { console.error(e); }
   };
   const [open, setOpen] = React.useState(null); // { tool, draft }
+  /* 从 👤（名字连接）过来：打开那一份存档 / 开新的表格（名字等下自动填） */
+  React.useEffect(() => { if (!tools || !tools.length) return; const go = () => { const f = window.__crmFocus; if (!f || Date.now() - f.at > 60000 || !["agreement", "costing_pl", "costing_car"].includes(f.page)) return;
+      const files = tools.map(t => t.file);
+      if (f.draftId) { const d = (drafts || []).find(x => x && x.id === f.draftId); if (!d || !files.includes(d.file)) return; window.__crmFocus = null; setOpen({ tool: tools.find(t => t.file === d.file) || { name: d.form, file: d.file }, draft: d }); return; }
+      const want = f.page === "agreement" ? /AGREEMENT/i : f.page === "costing_car" ? /CAR_SALES/i : /COSTING_PART/i; if (!files.some(x => want.test(x))) return;
+      window.__crmFocus = null; const ts = tools.filter(t => want.test(t.file)); if (f.newName && ts.length === 1) setOpen({ tool: ts[0], draft: null }); else if (!f.newName) setQ(String(f.name || "")); };
+    go(); window.addEventListener("crm-focus", go); return () => window.removeEventListener("crm-focus", go); }, [drafts, tools]);
   const [ask, setAsk] = React.useState(false);
   const [msg, setMsg] = React.useState("");
   const [q, setQ] = React.useState("");
@@ -12490,6 +12579,14 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
   const onFrameLoad = () => {
     const d = doc(); if (!d) return;
     hideInnerSave(d);
+    try {   /* 名字连接：Agreement / PL / Car 的名字格子 → 打字跳出 Lending / Bank Statement / Agreement / PL / Car 的名字；从 👤 开新的 → 名字自动填好 */
+      const els = Array.from(d.querySelectorAll("#fName, #clientName, .q-name"));
+      if (els.length && window.__crmPeopleIdx) { let dl = d.getElementById("crm-allnames"); if (!dl) { dl = d.createElement("datalist"); dl.id = "crm-allnames"; d.body.appendChild(dl); }
+        dl.innerHTML = ""; Array.from(window.__crmPeopleIdx.keys()).sort().forEach(n => { const op = d.createElement("option"); op.value = n; dl.appendChild(op); });
+        els.forEach(el => { el.setAttribute("list", "crm-allnames"); el.setAttribute("autocomplete", "off"); }); }
+      const pf = window.__crmPrefillName; if (pf && Date.now() - pf.at < 120000 && open && !open.draft && els.length) { window.__crmPrefillName = null; const el = els[0];
+        if (!String(el.value || "").trim()) { el.value = pf.name; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); } }
+    } catch (e) {}
     const ltrKind = f => /_Confirmation_Letter\.html$/i.test(f) ? "CL" : /_OL\.html$|_Letter_of_Offer\.html$|Offer/i.test(f) ? "OF" : /_BL\.html$|Bank_?Letter/i.test(f) ? "BL" : "";
     if (open && ltrKind(open.tool.file || "")) try {   /* CL / OF / BL：PRINT / Save PDF 文件名 = CL 名字 / OF 名字 / BL 名字 */
       const w = frameRef.current.contentWindow, op = w.print.bind(w), kd = ltrKind(open.tool.file || "");
