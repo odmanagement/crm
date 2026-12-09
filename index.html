@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261209154500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261209155500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6698,9 +6698,17 @@ function bsCalcOut(c) {
   const adj = (c.adds || []).reduce((a, x) => a + (x.sign === "-" ? -1 : 1) * lsNum(x.amount), 0);
   return { rate, auto, v, er, ee: ee2, adj, gross: w, net: Math.round((w - ee2 + adj) * 100) / 100 };
 }
-function BsSalaryCalc({ init, name, onSave, onClose, onDelete }) {
+function BsSalaryCalc({ init, name, slYm, onSave, onClose, onDelete }) {
   const h = React.createElement;
   const [c, setC] = React.useState(() => ({ salary: "", bonus: "", commission: "", epfRate: "", ov: {}, adds: [], ...(init || {}) }));
+  /* TAX：Salary Listing 有这个人的 PCB → 自动带进来（那个月的；没有就用最近一个月的）。自己改过 TAX 就不动 */
+  const [salL] = useCloudList("acc_salary");
+  const slPcb = React.useMemo(() => { const k = slNameKey(name); if (!k || !Array.isArray(salL)) return null;
+    const rs = salL.filter(x => x && x.ym && slNameKey(x.name) === k && lsNum(x.pcb) > 0).sort((a, b) => String(b.ym).localeCompare(String(a.ym)));
+    const r = (slYm && rs.find(x => x.ym === slYm)) || rs[0]; return r ? { ym: r.ym, pcb: lsFmt(lsNum(r.pcb)) } : null; }, [salL, name, slYm]);
+  const pcbDone = React.useRef(false);
+  React.useEffect(() => { if (pcbDone.current || !slPcb) return; pcbDone.current = true;
+    setC(p => (p.ov && p.ov.taxEe !== undefined && p.ov.taxEe !== "") ? p : { ...p, ov: { ...(p.ov || {}), taxEe: slPcb.pcb }, taxSl: slPcb.ym }); }, [slPcb]);
   const out = bsCalcOut(c);
   const f2 = x => lsFmt(x);
   const [cp, setCp] = React.useState("");
@@ -6737,7 +6745,7 @@ function BsSalaryCalc({ init, name, onSave, onClose, onDelete }) {
             h("button", { onClick: () => setC(p => ({ ...p, adds: p.adds.filter(y => y.id !== x.id) })), style: { border: "none", background: "none", color: "#dc2626", cursor: "pointer", fontSize: 16 } }, "×"))))),
         h("tr", null, td(h("button", { onClick: () => setC(p => ({ ...p, adds: [...(p.adds || []), { id: uid(), desc: "", sign: "+", amount: "" }] })), style: { border: "1px dashed #a5b4fc", background: "#fff", color: "#4f46e5", borderRadius: 8, padding: "4px 12px", fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "+ Add"), { colSpan: 4, style: { padding: "8px 0" } })),
         h("tr", { style: { borderTop: "1px solid #e5e7eb" } }, lbl("Total:"), td(cv("ter", f2(out.er))), td(cv("tee", f2(out.ee))), td(cv("tst", f2(out.er + out.ee)))))),
-      h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 8 } }, "Tax 按 PCB 自动算（单身、无其他扣除）。格子可以手动改（改过的变橙色，按 ↺ 回自动）。保存后 Credited 格子 = Net Salary。"),
+      h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 8 } }, "Tax 按 PCB 自动算（单身、无其他扣除）。格子可以手动改（改过的变橙色，按 ↺ 回自动）。保存后 Credited 格子 = Net Salary。", c.taxSl && c.ov && c.ov.taxEe ? h("span", { style: { color: "#b45309", fontWeight: 800 } }, " · Tax 用 Salary Listing " + c.taxSl + " 的 PCB") : null),
       h("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 } },
         onDelete && h("button", { onClick: () => { if (window.confirm("删除这一行（日期 + 数目 + 计算）？")) { onDelete(); onClose(); } }, style: { marginRight: "auto", border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 10, padding: "9px 16px", fontWeight: 800, cursor: "pointer" } }, "🗑 删除"),
         h("button", { onClick: onClose, style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 10, padding: "9px 18px", fontWeight: 800, cursor: "pointer" } }, "取消"),
@@ -7681,7 +7689,8 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
             h("td", { style: { padding: "6px 8px", borderBottom: "1px solid #f1f5f9", fontSize: 13 } }, au.k === "rt" ? "Return Salary" : (x.method || "Cash")),
             h("td", { style: { padding: "6px 8px", borderBottom: "1px solid #f1f5f9", fontSize: 13, textAlign: "right", fontWeight: 800 } }, lsFmt(lsNum(x.amount))))),
             h("tr", null, h("td", { colSpan: 2, style: { padding: "8px", fontWeight: 900, textAlign: "right" } }, "TOTAL"), h("td", { style: { padding: "8px", fontWeight: 900, textAlign: "right", color: "#0369a1" } }, lsFmt(rcT))))))); })(),
-    calcAt >= 0 && h(BsSalaryCalc, { name: r.c.name, init: (() => { const cc = (d.credits[calcAt] || {}).calc; const sal = d.salary && /^[\d,]+(\.\d+)?$/.test(String(d.salary).trim()) ? lsFmt(lsNum(d.salary)) : ""; const nv = k => { const t = String((d.cells || {})[k] || "").trim(); return BS_NUM_RE.test(t) && lsNum(t) > 0 ? lsFmt(lsNum(t)) : ""; }, alw = nv("1_d"), cms = nv("2_d");   /* SALARY 下面的 ALLOWANCE / COMMISSION → 自动填进来 */
+    calcAt >= 0 && h(BsSalaryCalc, { name: r.c.name, slYm: (() => { const cr = d.credits[calcAt] || {}; if (cr.sl) return cr.sl;   /* 这一行是哪个月的工资（发薪日期的上一个月） */
+        const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(String(cr.date || "").trim()); if (!m) return ""; let y = +m[3]; if (y < 100) y += 2000; let mo = +m[2] - 1; if (mo < 1) { mo = 12; y--; } return y + "-" + String(mo).padStart(2, "0"); })(), init: (() => { const cc = (d.credits[calcAt] || {}).calc; const sal = d.salary && /^[\d,]+(\.\d+)?$/.test(String(d.salary).trim()) ? lsFmt(lsNum(d.salary)) : ""; const nv = k => { const t = String((d.cells || {})[k] || "").trim(); return BS_NUM_RE.test(t) && lsNum(t) > 0 ? lsFmt(lsNum(t)) : ""; }, alw = nv("1_d"), cms = nv("2_d");   /* SALARY 下面的 ALLOWANCE / COMMISSION → 自动填进来 */
       /* SALARY 那格不是数目（例如写了字）→ 用上一个月 Salary 计算的 SALARY，不会变 0 */
       const prevC = d.credits.slice(0, calcAt).reverse().find(x => x && x.calc && lsNum(x.calc.salary) > 0), prevSal = prevC ? prevC.calc.salary : "";
       const sal2 = sal || prevSal;
