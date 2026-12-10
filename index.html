@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210173000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8562,12 +8562,12 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const [ed, setEd] = React.useState(null);   /* 新增 / 改一笔 */
   const N = v => lsNum(v || 0), RM = n => (n < 0 ? "-RM " : "RM ") + lsFmt(Math.abs(n));
   /* 余额：照日期由旧到新算 */
-  const asc = tx.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (a.at || 0) - (b.at || 0));
+  const asc = tx.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (a.at || 0) - (b.at || 0) || (a.seq || 0) - (b.seq || 0));   /* 同一天：照 Bank Statement 上面的次序 */
   const bal = {}; let run = N(info.opening); asc.forEach(x => { run = Math.round((run + N(x.in) - N(x.out)) * 100) / 100; bal[x.id] = run; });
   const curBal = run;
   const years = Array.from(new Set([nowY, ...tx.map(x => String(x.date || "").slice(0, 4)).filter(Boolean)])).sort().reverse();
   const ql = q.trim().toLowerCase();
-  const rows = asc.slice().reverse().filter(x => (!yr || String(x.date || "").startsWith(yr)) && (!mo || String(x.date || "").slice(5, 7) === mo) && (!ql || [x.remark, x.from].join(" ").toLowerCase().includes(ql)));
+  const rows = asc.slice().filter(x => (!yr || String(x.date || "").startsWith(yr)) && (!mo || String(x.date || "").slice(5, 7) === mo) && (!ql || [x.remark, x.from].join(" ").toLowerCase().includes(ql)));
   const totIn = rows.reduce((t, x) => t + N(x.in), 0), totOut = rows.reduce((t, x) => t + N(x.out), 0);
   const saveInfo = v => { if (ro) return; const cur = Array.isArray(infoL) ? infoL : []; saveInfoL([...cur.filter(x => x && x.id !== "info"), { ...v, id: "info", by: me, at: Date.now() }]); };
   const upd = (id, p) => { if (ro) return; saveTx(tx.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x)); };
@@ -8678,7 +8678,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
        以前一样的只留一笔 → 余额差了。现在：已经有几笔就跳过几笔，多出来的照加 */
     const cnt = (arr, f) => arr.reduce((m, x) => (m[f(x)] = (m[f(x)] || 0) + 1, m), {});
     const have = cnt(tx, sig), have2 = cnt(tx.filter(t => !t.imp), sig2); let dup = 0; const batch = "imp" + Date.now(), add = [];
-    recs.forEach(r => { const rec = { id: uid(), ...r, receipt: [], by: me, at: Date.now(), imp: batch }, k = sig(rec), k2 = sig2(rec);
+    const at0 = Date.now(); recs.forEach((r, ri) => { const rec = { id: uid(), ...r, receipt: [], by: me, at: at0, seq: ri, imp: batch }, k = sig(rec), k2 = sig2(rec);
       if (have[k] > 0) { have[k]--; dup++; return; } if (have2[k2] > 0) { have2[k2]--; dup++; return; } add.push(rec); });
     if (!add.length) { setYr(""); setMo("");
       const same = tx.filter(t => recs.some(r => r.date === t.date && (r.in || "") === (t.in || "") && (r.out || "") === (t.out || "")));
