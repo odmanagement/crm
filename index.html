@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4447,7 +4447,7 @@ function CRM({ onLogout, currentUser }) {
     currentUser: currentUser,
     tools: COSTING_TOOLS.filter(t => t.grp === page && !(FORMS_HIDDEN[String(window.__crmUser || "").toLowerCase()] || []).includes(t.file)),
     noLib: true
-  }) : page === "costing_house" ? React.createElement(AccountBlankPage, { title: "House Costing" }) : page === "creditcard" ? React.createElement(CreditCardPage, { currentUser }) : page === "odpayment" ? /*#__PURE__*/React.createElement(ODPaymentPage, {
+  }) : page === "costing_house" ? React.createElement(HouseCostingPage, { clients, onSaveClient: updateClient }) : page === "creditcard" ? React.createElement(CreditCardPage, { currentUser }) : page === "odpayment" ? /*#__PURE__*/React.createElement(ODPaymentPage, {
     currentUser: currentUser
   }) : page === "lendingfee" ? /*#__PURE__*/React.createElement(LendingFeePage, {
     currentUser: currentUser
@@ -8196,7 +8196,9 @@ function CommissionPage({ currentUser, clients }) {
   /* ADMIN / SUBMIT 分开打勾（10/12/2026）：paid = ADMIN；subPaid = SUBMIT（以前只有 paid → SUBMIT 也当作一样） */
   const aPaid = c => !!c.paid, sPaid = c => !!(Object.prototype.hasOwnProperty.call(c, "subPaid") ? c.subPaid : c.paid);
   const setCm = (id, p) => { const cur = Array.isArray(cm) ? cm : [], o = cur.find(x => x && x.id === id) || { id }; saveCm([...cur.filter(x => x && x.id !== id), { ...o, ...p, id, by: me, at: Date.now() }]); };
-  rows.forEach(r => { const o = cmOf(r.id).date; if (o) { r.date0 = r.date; r.date = o; } });   /* 日期自己改过 → 用改的（月份 / 排序都跟着） */
+  rows.forEach(r => { const o = cmOf(r.id).date; if (o) { r.date0 = r.date; r.date = o; } });
+  /* 10/12/2026：Referral JOJO（MONEY）03/12/2026 → 30/11/2026（算 11 月） */
+  rows.forEach(r => { if (r.type === "REFERRAL" && String(r.agent || "").trim().toUpperCase() === "JOJO" && r.date === "2026-12-03" && !cmOf(r.id).date) { r.date0 = r.date; r.date = "2026-11-30"; } });   /* 日期自己改过 → 用改的（月份 / 排序都跟着） */
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
   const ql = q.trim().toLowerCase();
   const starAuto = (() => { const m = {}; (clients || []).forEach(c => { if (c && c.name) m[slNameKey(c.name)] = c; });
@@ -8791,6 +8793,60 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
           h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#64748b", margin: "12px 0 4px" } }, "Receipt / 收据"),
           h(LfPhotos, { ids: ed.receipt || [], compact: true, onChange: v => setEd(p => ({ ...p, receipt: v })) }),
           h("div", { style: { display: "flex", gap: 8, marginTop: 16 } }, h("button", { onClick: submit, style: { ...btn("linear-gradient(135deg,#6366f1,#4f46e5)", "#fff", "#4f46e5"), flex: 1, padding: 11 } }, "保存"), h("button", { onClick: () => setEd(null), style: { ...btn("#fff", "#334155", "#e2e8f0"), padding: 11 } }, "取消"))))));
+}
+/* ===== SALES → House Costing（10/12/2026）：House Loan 一 Disbursed 就自动出现
+   栏：AGENT · NAME · BASE · DISBURSED DATE · DISBURSED BANK & AMOUNT · STAFF · CUST COM · AGENT COM
+   点一行 → 打开那个 House Loan 的 Calculation（Lucas Costing / Agent Costing，跟 House Loan 里面同一份，改了两边一样） */
+function HouseCostingPage({ clients, onSaveClient }) {
+  const h = React.createElement;
+  const [q, setQ] = React.useState(""), [open, setOpen] = React.useState(null), [ym, setYm] = React.useState("all");
+  const isoD = v => { if (!v) return ""; const s = String(v); if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10); const d = new Date(v); return isNaN(d) ? "" : d.toISOString().slice(0, 10); };
+  const dmy = s => s ? s.split("-").reverse().join("/") : "—";
+  const rows = [];
+  (clients || []).forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "house") return;
+    const dbs = (l.banks || []).filter(b => b && b.status === "disbursed");
+    if (!dbs.length && l.stage !== "disbursed") return;
+    const date = isoD(dbs.map(b => b.disbursedAt || b.approvedAt || b.date).filter(Boolean).sort()[0] || l.date);
+    const ac = (l.calcs || [])[1] || {};
+    rows.push({ id: l.id, c, l, agent: l.agent || "", name: c.name || "", base: l.base || "", date, banks: (dbs.length ? dbs : (l.banks || []).filter(b => b && b.status === "approved")).map(b => ({ bank: b.bank || "", amt: b.amount || "" })),
+      staff: l.hlStaff || "", cust: ac.cname || "", agc: ac.agent || "" }); }));
+  rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.name).localeCompare(String(b.name)));
+  const yms = Array.from(new Set(rows.map(r => String(r.date).slice(0, 7)).filter(Boolean))).sort().reverse();
+  const ql = q.trim().toLowerCase();
+  const vis = rows.filter(r => (ym === "all" || String(r.date).slice(0, 7) === ym) && (!ql || [r.agent, r.name, r.base, r.staff, r.banks.map(b => b.bank).join(" ")].join(" ").toLowerCase().includes(ql)));
+  const th = { padding: "10px 12px", background: "#db2777", color: "#fff", fontWeight: 900, fontSize: 12, textAlign: "left", whiteSpace: "nowrap", position: "sticky", top: 0, zIndex: 1 };
+  const td = { padding: "10px 12px", borderBottom: "1px solid #f1f5f9", fontSize: 13, fontWeight: 700, verticalAlign: "middle" };
+  const sel = open ? rows.find(r => r.id === open) : null;
+  const upLoan = (r, nl) => onSaveClient && onSaveClient({ ...r.c, loans: (r.c.loans || []).map(x => x.id === nl.id ? nl : x) });
+  return h("div", { style: { padding: "6px 2px" } },
+    h("div", { style: { display: "flex", gap: 10, alignItems: "center", marginBottom: 12, flexWrap: "wrap" } },
+      h("div", { style: { fontWeight: 900, fontSize: 18, color: "#0f172a" } }, "🏠 House Costing"),
+      h("span", { style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, vis.length + " 个 · House Loan Disbursed 自动出现"),
+      h("select", { value: ym, onChange: e => setYm(e.target.value), style: { marginLeft: "auto", border: "1px solid #e2e8f0", borderRadius: 10, padding: "7px 10px", fontWeight: 800, fontFamily: "inherit" } },
+        h("option", { value: "all" }, "全部月份"), yms.map(m => h("option", { key: m, value: m }, m.split("-").reverse().join("/")))),
+      h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "Search name / agent / bank", style: { border: "1px solid #e2e8f0", borderRadius: 10, padding: "8px 12px", minWidth: 240, fontFamily: "inherit" } })),
+    h("div", { style: { background: "#fff", borderRadius: 14, overflow: "auto", border: "1px solid #eef0f4", maxHeight: "calc(100vh - 220px)" } },
+      h("table", { style: { width: "100%", borderCollapse: "collapse", minWidth: 1100 } },
+        h("thead", null, h("tr", null, ["#", "AGENT", "NAME", "BASE", "DISBURSED DATE", "DISBURSED BANK & AMOUNT", "STAFF", "CUST COM", "AGENT COM"].map((x, i) => h("th", { key: i, style: { ...th, ...(i >= 7 ? { textAlign: "right" } : {}) } }, x)))),
+        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan 有银行 Disbursed 就会自动出现）")) :
+          vis.map((r, i) => h("tr", { key: r.id, onClick: () => setOpen(r.id), title: "点一下看 Calculation", style: { cursor: "pointer" }, onMouseEnter: e => e.currentTarget.style.background = "#fdf2f8", onMouseLeave: e => e.currentTarget.style.background = "" },
+            h("td", { style: { ...td, color: "#94a3b8" } }, i + 1),
+            h("td", { style: td }, String(r.agent || "—").toUpperCase()),
+            h("td", { style: { ...td, fontWeight: 900 } }, String(r.name || "—").toUpperCase()),
+            h("td", { style: td }, r.base ? basePill(r.base) : "—"),
+            h("td", { style: { ...td, whiteSpace: "nowrap" } }, dmy(r.date)),
+            h("td", { style: td }, r.banks.length ? r.banks.map((b, k) => h("div", { key: k, style: { whiteSpace: "nowrap" } }, h("b", null, String(b.bank || "—").toUpperCase()), b.amt ? h("span", { style: { color: "#0f766e", marginLeft: 8 } }, "RM " + b.amt) : null)) : "—"),
+            h("td", { style: td }, r.staff ? h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, czAvatar(r.staff, 22), String(r.staff).toUpperCase()) : "—"),
+            h("td", { style: { ...td, textAlign: "right", color: "#1d4ed8", fontVariantNumeric: "tabular-nums" } }, r.cust || "—"),
+            h("td", { style: { ...td, textAlign: "right", color: "#7c3aed", fontVariantNumeric: "tabular-nums" } }, r.agc || "—")))))),
+    sel && h("div", { onClick: () => setOpen(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 9999, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 16px", overflow: "auto" } },
+      h("div", { onClick: e => e.stopPropagation(), style: { background: "#f8fafc", borderRadius: 16, padding: 18, width: "min(900px,100%)", boxShadow: "0 20px 60px rgba(0,0,0,.3)" } },
+        h("div", { style: { display: "flex", alignItems: "center", gap: 10 } },
+          h("div", { style: { fontWeight: 900, fontSize: 17 } }, "🏠 " + String(sel.name).toUpperCase()),
+          h("span", { style: { fontSize: 12, fontWeight: 800, color: "#64748b" } }, String(sel.agent || "").toUpperCase() + (sel.date ? " · DISBURSED " + dmy(sel.date) : "")),
+          h("button", { onClick: () => setOpen(null), style: { marginLeft: "auto", border: "none", background: "#e2e8f0", borderRadius: 8, padding: "5px 12px", fontWeight: 900, cursor: "pointer" } }, "✕")),
+        h(CalcSection, { loan: sel.l, clientName: sel.name, onUpdate: nl => upLoan(sel, nl) }),
+        h("div", { style: { fontSize: 11.5, color: "#94a3b8", fontWeight: 700, marginTop: 8 } }, "跟 House Loan 里面的 Calculation 是同一份：这里改，House Loan 那边也一起改"))));
 }
 function AccountBlankPage({ title }) {
   const h = React.createElement;
