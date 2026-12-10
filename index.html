@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210174000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8616,7 +8616,8 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
     for (let p = 1; p <= doc.numPages; p++) { const pg = await doc.getPage(p); const tc = await pg.getTextContent();
       const its = tc.items.filter(t => String(t.str).trim()).map(t => ({ s: String(t.str).trim(), x: t.transform[4], w: t.width || 0, y: Math.round(t.transform[5]) }));
       const byY = []; its.sort((a, b) => b.y - a.y || a.x - b.x).forEach(t => { const L = byY.find(l => Math.abs(l.y - t.y) <= 3); if (L) L.t.push(t); else byY.push({ y: t.y, t: [t], p }); });
-      byY.forEach(L => { L.t.sort((a, b) => a.x - b.x); lines.push(L); }); }
+      byY.forEach(L => { L.t.sort((a, b) => a.x - b.x);   /* OCBC：数目 / 日期一个字一个字拆开（"43" "," "102" "." "05"）→ 靠在一起的合回一个 */
+        const mg = []; L.t.forEach(t => { const pv = mg[mg.length - 1]; if (pv && t.x - (pv.x + pv.w) < 1.2 && /^[\d.,]+$/.test(t.s) && /[\d.,]$/.test(pv.s)) { pv.s += t.s; pv.w = t.x + t.w - pv.x; } else mg.push({ ...t }); }); L.t = mg; lines.push(L); }); }
     const all = lines.map(L => L.t.map(t => t.s).join(" ")).join("\n");
     const yrs = (all.match(/\b20\d{2}\b/g) || []).reduce((m, y) => (m[y] = (m[y] || 0) + 1, m), {}); const yGuess = Object.keys(yrs).sort((a, b) => yrs[b] - yrs[a])[0] || String(new Date().getFullYear());
     const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -8638,7 +8639,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
     const recs = []; let cur = null, lastD = null;   /* 同一天下面几行没写日期（像 Google Sheet 那种）→ 用上面那一行的日期 */
     lines.forEach(L => { const txt = L.t.map(t => t.s).join(" "); let dt = dateOf(txt);
       if (dt) lastD = dt.d;
-      else if (lastD && /[A-Za-z]{3,}/.test(txt) && !/balance|baki|total|jumlah|page|halaman|statement/i.test(txt) && L.t.some(t => AMT.test(t.s.replace(/\s/g, "")) || AMT.test(t.s))) dt = { d: lastD, n: 0 };
+      else if (lastD && /[A-Za-z]{3,}/.test(txt) && !/balance|baki|total|jumlah|page|halaman|statement|%|rate/i.test(txt) && L.t.some(t => (AMT.test(t.s.replace(/\s/g, "")) || AMT.test(t.s)) && (!cx || Math.min(Math.abs(t.x + t.w / 2 - cx.d), Math.abs(t.x + t.w / 2 - cx.c)) < 60))) dt = { d: lastD, n: 0 };
       const amts = L.t.filter(t => AMT.test(t.s.replace(/\s/g, "")) || AMT.test(t.s));
       if (dt && amts.length) { const words = L.t.filter(t => !amts.includes(t)).map(t => t.s).join(" ").slice(dt.n).trim();
         if (/opening balance|b\/f|brought forward|baki awal|beginning balance/i.test(words)) { const b = amtV(amts[amts.length - 1].s); if (b != null) prevBal = b; return; }
@@ -8655,7 +8656,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         cur = { date: dt.d, remark: words.replace(/\s+/g, " "), in: inV ? lsFmt(inV) : "", out: outV ? lsFmt(outV) : "", from: "" }; recs.push(cur); }
       else if (cur && !dt && !amts.length && txt.length < 80 && !/page|balance|statement|total|baki|halaman/i.test(txt)) { const t2 = txt.trim();
         /* 下面几行：像名字的（有字母、两个字以上、不是编号）→ From Who；编号放进备注 */
-        const isName = /[A-Za-z]{2,}.*\s+.*[A-Za-z]{2,}/.test(t2) && !/^(transfer (from|to)|duitnow|ibg|instant|fpx|jompay|ref|payment)/i.test(t2) && !/\d{5,}/.test(t2) && !/^[A-Z]{2,4}\d{3,}/.test(t2) && !/^PV\d/i.test(t2);
+        const isName = /[A-Za-z]{2,}.*\s+.*[A-Za-z]{2,}/.test(t2) && !/member of|ocbc group|www|https?\s*:/i.test(t2) && !/^(transfer (from|to)|duitnow|ibg|instant|fpx|jompay|ref|payment)/i.test(t2) && !/\d{5,}/.test(t2) && !/^[A-Z]{2,4}\d{3,}/.test(t2) && !/^PV\d/i.test(t2);
         if (!cur.from && isName) cur.from = t2;
         else if (!cur.from && cur.remark.length < 60 && /\d/.test(t2) && t2.split(/\s+/).length <= 2 && !cur._ref) { cur.remark = (cur.remark + " · " + t2).trim(); cur._ref = 1; } }
       else if (dt && !amts.length) cur = null; });
