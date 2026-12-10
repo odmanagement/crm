@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261209171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210111800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -11262,6 +11262,13 @@ const BANK_SOP = [
     banker: "WEIHAO", phone: "016-7757686",
     steps: ["Banker：WEIHAO（016-7757686）"], dont: [],
     forms: [] },
+  { id: "hlb_nicky", bank: "HONG LEONG BANK · NICKY", color: "#c8102e", bg: "#fff1f2",
+    title: "Hong Leong Personal Loan / Financing-i（HLB / HLB Islamic）",
+    banker: "NICKY", phone: "012-798 0476", email: "Nickylohyh@hlbb.hongleong.com.my",
+    steps: ["Customer WhatsApp 联系 Banker Nicky（+60 12-798 0476）", "把下面的照片发给 Nicky，说：\"I would like to apply for a Personal Loan.\"（我想申请 Personal Loan）", "Banker 会跟客户拿个人资料和文件，照 Banker 的指示给", "Banker 要文件时，客户回：\"Could you please email me the list of required documents?\"（请用 Email 发文件清单）", "年利率从 3.40% 起（促销 2026年7月1日 – 9月30日）"],
+    dont: ["只说想申请 Personal Loan ⚠️", "不能提 Outsource Agency 或任何 Outsource 安排 ⚠️", "资料和文件一定要真实、准确 ⚠️"],
+    photo: "SOP_HLB_PL_PHOTO.jpg", msg: "📌 PERSONAL LOAN APPLICATION INSTRUCTIONS\n📌 个人贷款申请指示\n\nPlease follow the steps below to apply for a Personal Loan.\n请按照以下步骤申请 Personal Loan（个人贷款）。\n\n1️⃣ Contact the Banker | 联系 Banker\n\nFirst, contact the banker via WhatsApp:\n首先，通过 WhatsApp 联系以下 Banker：\n\n📱 Nicky\n+60 12-798 0476\n\n2️⃣ Send the Photo | 发送照片\n\nAfter contacting the banker, send him the photo provided above and inform him:\n联系 Banker 后，把以上的照片发给他，并告诉他：\n\n\"I would like to apply for a Personal Loan.\"\n「我想申请 Personal Loan（个人贷款）。」\n\n3️⃣ Provide the Required Documents | 提供所需资料\n\nThe banker will contact you to request your personal information and supporting documents. Please provide the required information accordingly.\n\n之后 Banker 会向你索取个人资料及相关文件，请按照 Banker 的指示提供所需资料。\n\n4️⃣ Request via Email | 要求通过 Email 发送\n\nIf the banker asks you for documents, please reply:\n如果 Banker 向你索取文件，请回复：\n\n\"Could you please email me the list of required documents?\"\n\n「请问可以通过 Email 把所需要的文件清单发给我吗？」\n\n⚠️ IMPORTANT REMINDER | 重要提醒\n\n- Only mention that you would like to apply for a Personal Loan.\n  只需告诉 Banker 自己想申请 Personal Loan。\n\n- Do not mention our outsource agency or any outsource-related arrangements.\n  不要向 Banker 提及我们的 Outsource Agency 或任何 Outsource 相关安排。\n\n- Please communicate with the banker directly and follow the normal loan application process.\n  请直接与 Banker 沟通，并按照正常贷款申请流程进行。\n\n- Ensure all information and documents provided are genuine and accurate.\n  请确保所提供的资料及文件真实、准确。\n\nThank you for your cooperation! 🙏\n谢谢配合！🙏",
+    forms: [] },
   { id: "rhb_richard", bank: "RHB BANK · RICHARD", color: "#0b5cab", bg: "#eff6ff",
     title: "RHB · Thumbprint（按手印）",
     banker: "RICHARD",
@@ -11318,6 +11325,14 @@ function BankSopPage() {
           s.dont.length > 0 && sec("THING ❌ DO", "#dc2626"),
           s.dont.length > 0 && h("div", { style: { background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 12, padding: "10px 14px" } },
             h("ol", { style: { margin: 0, paddingLeft: 20, display: "grid", gap: 4 } }, s.dont.map((x, i) => h("li", { key: i, style: { fontSize: 13.5, fontWeight: 800, color: "#b91c1c" } }, x)))),
+          (s.photo || s.msg) && sec("发给客户"),
+          (s.photo || s.msg) && h("div", { style: { display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: "10px 12px" } },
+            s.photo && h("a", { href: s.photo, target: "_blank", rel: "noopener", title: "打开大图（可以长按 / 右键存起来发给客户）" }, h("img", { src: s.photo, alt: "", style: { width: 260, maxWidth: "100%", borderRadius: 10, border: "1px solid #e2e8f0", display: "block" } })),
+            h("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+              s.photo && h("a", { href: s.photo, download: s.photo, style: { textDecoration: "none", background: s.color, color: "#fff", borderRadius: 9, padding: "7px 12px", fontWeight: 900, fontSize: 12.5, textAlign: "center" } }, "⬇ 下载照片"),
+              s.msg && h("button", { onClick: () => { try { navigator.clipboard.writeText(s.msg).then(() => { setDone(s.id + "_msg"); setTimeout(() => setDone(""), 1500); }); } catch (e) { window.prompt("复制这段：", s.msg); } },
+                style: { border: "1px solid " + s.color, background: done === s.id + "_msg" ? "#dcfce7" : "#fff", color: s.color, borderRadius: 9, padding: "7px 12px", fontWeight: 900, fontSize: 12.5, cursor: "pointer" } }, done === s.id + "_msg" ? "✓ 复制了" : "📋 复制给客户的指示（中英）"),
+              s.email && h("div", { style: { fontSize: 12, fontWeight: 700, color: "#475569" } }, "✉ " + s.email))),
           s.forms.length > 0 && sec("FORM 表格"),
           s.forms.map((f, i) => h("div", { key: i, style: { display: "flex", alignItems: "center", gap: 10, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: "10px 12px", flexWrap: "wrap" } },
             h("span", { style: { flex: "none", width: 36, height: 42, borderRadius: 6, background: "#dc2626", color: "#fff", fontSize: 10, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" } }, "PDF"),
@@ -15686,9 +15701,13 @@ function LoanBlock({
       status: "submitted",
       amount: "",
       date: today(),
-      dis: ""
+      dis: "",
+      by: canonUser(window.__crmUser || ""), at: Date.now()   /* 谁加的（右键看） */
     }]
   });
+  /* 右键银行那一行 → 看谁 key / 改的 */
+  const [bkCtx, setBkCtx] = React.useState(null);
+  React.useEffect(() => { if (!bkCtx) return; const f = () => setBkCtx(null); window.addEventListener("click", f); window.addEventListener("scroll", f, true); return () => { window.removeEventListener("click", f); window.removeEventListener("scroll", f, true); }; }, [bkCtx]);
   // Personal：没有日期的银行自动填当天
   React.useEffect(() => {
     if (isPLike(loan.type) && banks.some(b => !b.date || b.dis === "dis" || b.dis === "non")) onUpdate({ ...loan, banks: banks.map(b => {
@@ -15700,11 +15719,14 @@ function LoanBlock({
   }, [loan.id, banks.length]);
   /* Car Loan 选 Pending Sign → 自动 STOP SALARY（Salary Status / Salary Listing / Bank Statement） */
   const carPend = (k, v) => { if (k === "dis" && (v === "pendsign" || v === "pendinv" || v === "penddisb") && loan.type === "car") setTimeout(() => { try { window.__crmCarPendSign && window.__crmCarPendSign(clientName, v); } catch (e) {} }, 300); };
+  const bkLogF = { bank: "BANK", type: "TYPE", officer: "BANKER", status: "STATUS", amount: "AMOUNT", dis: "COLLECT", date: "DATE", rmk: "REMARK" };
   const setBank = (i, k, v) => (carPend(k, v), onUpdate({
     ...loan,
     banks: banks.map((b, j) => j === i ? {
       ...b,
       [k]: v,
+      updBy: canonUser(window.__crmUser || ""), updAt: Date.now(),
+      log: [...(b.log || []), { u: canonUser(window.__crmUser || ""), t: Date.now(), k, v: String(v == null ? "" : v).slice(0, 60) }].filter((x, n, a) => !(n < a.length - 1 && a[n + 1].k === x.k && a[n + 1].u === x.u && a[n + 1].t - x.t < 60000)).slice(-15),   /* 同一个人 1 分钟内连续打同一格 → 只留最后一次 */
       ...(k === "status" && (v === "approved" || v === "disbursed") && !b.approvedAt ? { approvedAt: today() } : {}), ...(k === "status" && v === "disbursed" && !b.disbursedAt ? { disbursedAt: today() } : {}),
       ...(k === "dis" && v === "collect" && !b.collectAt ? { collectAt: today() } : {})
     } : b)
@@ -15881,9 +15903,18 @@ function LoanBlock({
     size: 13
   }), " Add Bank"))), bankView.length === 0 && /*#__PURE__*/React.createElement("div", {
     style: S.fuEmpty
-  }, "No banks yet — tap Add Bank"), bankView.map(({ b, i }, vi) => /*#__PURE__*/React.createElement("div", {
+  }, "No banks yet — tap Add Bank"), bkCtx && (() => { const b = banks[bkCtx.i] || {}, dt = t => { const d = new Date(t); return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    return React.createElement("div", { onClick: e => e.stopPropagation(), style: { position: "fixed", left: Math.min(bkCtx.x, window.innerWidth - 300), top: Math.min(bkCtx.y, window.innerHeight - 260), zIndex: 10060, width: 290, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 18px 40px -12px rgba(15,23,42,.4)", padding: "10px 12px", fontSize: 12.5 } },
+      React.createElement("div", { style: { fontWeight: 900, marginBottom: 6 } }, "🏦 " + String(b.bank || "—").toUpperCase() + " · 谁 key 的"),
+      React.createElement("div", { style: { fontWeight: 700 } }, "加的人：", React.createElement("b", null, b.by ? String(b.by).toUpperCase() : "以前加的，没有记录"), b.at ? "（" + dt(b.at) + "）" : ""),
+      b.updBy && React.createElement("div", { style: { fontWeight: 700, marginTop: 2 } }, "最后改：", React.createElement("b", null, String(b.updBy).toUpperCase()), "（" + dt(b.updAt) + "）"),
+      (b.log || []).length > 0 && React.createElement("div", { style: { marginTop: 6, borderTop: "1px dashed #e2e8f0", paddingTop: 6, maxHeight: 150, overflowY: "auto" } }, (b.log || []).slice().reverse().map((x, n) => React.createElement("div", { key: n, style: { color: "#475569", lineHeight: 1.5 } }, dt(x.t) + " · ", React.createElement("b", null, String(x.u || "").toUpperCase()), " 改 " + (bkLogF[x.k] || String(x.k).toUpperCase()) + " → " + (x.v || "（空）")))),
+      !(b.log || []).length && !b.updBy && React.createElement("div", { style: { color: "#94a3b8", marginTop: 4 } }, "从现在起，谁改了都会记录在这里")); })(),
+  bankView.map(({ b, i }, vi) => /*#__PURE__*/React.createElement("div", {
     key: i >= 0 ? "r" + i : "v" + b.bank,
-    className: "bank-wrap"
+    className: "bank-wrap",
+    onContextMenu: i >= 0 ? (e => { e.preventDefault(); e.stopPropagation(); setBkCtx({ i, x: e.clientX, y: e.clientY }); }) : undefined,
+    title: i >= 0 ? "右键 = 看谁 key 的" : undefined
   }, /*#__PURE__*/React.createElement("div", {
     className: isPLike(loan.type) ? "bank-row-p" : "",
     title: b._v ? "还没填 — 直接填就会记录" : undefined,
