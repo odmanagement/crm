@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210112500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210113000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -15908,11 +15908,11 @@ function LoanBlock({
     style: S.fuEmpty
   }, "No banks yet — tap Add Bank"), bkCtx && (() => { const b = banks[bkCtx.i] || {}, dt = t => { const d = new Date(t); return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
     return React.createElement("div", { onClick: e => e.stopPropagation(), style: { position: "fixed", left: Math.min(bkCtx.x, window.innerWidth - 300), top: Math.min(bkCtx.y, window.innerHeight - 260), zIndex: 10060, width: 290, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 18px 40px -12px rgba(15,23,42,.4)", padding: "10px 12px", fontSize: 12.5 } },
-      React.createElement("div", { style: { fontWeight: 900, marginBottom: 6 } }, "🏦 " + String(b.bank || "—").toUpperCase() + " · 谁 key 的"),
-      React.createElement("div", { style: { fontWeight: 700 } }, "加的人：", React.createElement("b", null, b.by ? String(b.by).toUpperCase() : "以前加的，没有记录"), b.at ? "（" + dt(b.at) + "）" : ""),
-      b.updBy && React.createElement("div", { style: { fontWeight: 700, marginTop: 2 } }, "最后改：", React.createElement("b", null, String(b.updBy).toUpperCase()), "（" + dt(b.updAt) + "）"),
-      (b.log || []).length > 0 && React.createElement("div", { style: { marginTop: 6, borderTop: "1px dashed #e2e8f0", paddingTop: 6, maxHeight: 150, overflowY: "auto" } }, (b.log || []).slice().reverse().map((x, n) => React.createElement("div", { key: n, style: { color: "#475569", lineHeight: 1.5 } }, dt(x.t) + " · ", React.createElement("b", null, String(x.u || "").toUpperCase()), " 改 " + (bkLogF[x.k] || String(x.k).toUpperCase()) + " → " + (x.v || "（空）")))),
-      !(b.log || []).length && !b.updBy && React.createElement("div", { style: { color: "#94a3b8", marginTop: 4 } }, "从现在起，谁改了都会记录在这里")); })(),
+      React.createElement("div", { style: { fontWeight: 900, marginBottom: 6 } }, "🏦 " + String(b.bank || "—").toUpperCase()),
+      React.createElement("div", { style: { fontWeight: 700 } }, "加的人：", React.createElement("b", null, b.by ? String(b.by).toUpperCase() : "—"), b.at ? "（" + dt(b.at) + "）" : ""),
+      React.createElement("div", { style: { fontWeight: 700, marginTop: 4 } }, "之前记录：", !(b.log || []).length ? React.createElement("span", { style: { color: "#94a3b8" } }, "—") : null),
+      (b.log || []).length > 0 && React.createElement("div", { style: { margin: "2px 0 0 8px", maxHeight: 150, overflowY: "auto" } }, (b.log || []).slice().reverse().map((x, n) => React.createElement("div", { key: n, style: { color: "#475569", lineHeight: 1.5 } }, dt(x.t) + " · ", React.createElement("b", null, String(x.u || "").toUpperCase()), " 改 " + (bkLogF[x.k] || String(x.k).toUpperCase()) + " → " + (x.v || "（空）")))),
+      React.createElement("div", { style: { fontWeight: 700, marginTop: 4 } }, "最后改：", React.createElement("b", null, b.updBy ? String(b.updBy).toUpperCase() : "—"), b.updAt ? "（" + dt(b.updAt) + "）" : "")); })(),
   bankView.map(({ b, i }, vi) => /*#__PURE__*/React.createElement("div", {
     key: i >= 0 ? "r" + i : "v" + b.bank,
     className: "bank-wrap",
