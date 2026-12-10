@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210173500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210174000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8600,7 +8600,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         return [ty, rf.trim()].filter(Boolean).join(" · "); };
       /* 已经有的（日期 + 数目 + 来自谁一样）→ 不重复加 */
       const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), have = tx.reduce((m, x) => (m[sig(x)] = (m[sig(x)] || 0) + 1, m), {});   /* 用数量算重复（同一天同数目可以有两笔） */
-      let dup = 0; const batch = "imp" + Date.now(), add = []; arr.slice(start).forEach(r => { if (!r) return; const d = toIso(r[cD]); const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
+      let dup = 0, lastD = ""; const batch = "imp" + Date.now(), add = []; arr.slice(start).forEach(r => { if (!r) return; let d = toIso(r[cD]); if (d) lastD = d; else if (String(r[cD] == null ? "" : r[cD]).trim() === "") d = lastD;   /* 同一天下面几行没写日期 → 用上面的日期 */ const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
         const rec = { id: uid(), date: d, remark: rmkOf(r), in: i ? lsFmt(Math.abs(i)) : "", out: o ? lsFmt(Math.abs(o)) : "", from: cF >= 0 ? String(r[cF] || "").trim() : "", receipt: [], by: me, at: Date.now(), imp: batch };
         if (have[sig(rec)] > 0) { have[sig(rec)]--; dup++; return; } add.push(rec); });
       if (!add.length && dup) { alert("这 " + dup + " 笔已经导入过了，没有新的"); return; }
@@ -8634,12 +8634,14 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
     let cx = null; for (const L of lines) { const tx = L.t.map(t => ({ s: t.s.toLowerCase(), c: t.x + t.w / 2 }));
       const fd = re => (tx.find(t => re.test(t.s)) || {}).c; const dx = fd(/^(debit|withdrawals?|keluar|dr|payment|money out|out)\b/), crx = fd(/^(credit|deposits?|masuk|cr|kredit|money in|in)\b/), bx = fd(/^(balance|baki)\b/);
       if (dx != null && crx != null) { cx = { d: dx, c: crx, b: bx }; break; } }
-    let prevBal = null; { const ob = /(opening|beginning|balance b\/?f|brought forward|baki awal|previous balance)[^\d-]*(-?[\d,]+\.\d{2})/i.exec(all); if (ob) prevBal = amtV(ob[2]); }
-    const recs = []; let cur = null;
-    lines.forEach(L => { const txt = L.t.map(t => t.s).join(" "); const dt = dateOf(txt);
+    let prevBal = null; { const ob = /(opening balance|beginning balance|balance b\/?f|brought forward|baki awal|previous balance)[^\d-]*(-?[\d,]+\.\d{2})/i.exec(all); if (ob) prevBal = amtV(ob[2]); }
+    const recs = []; let cur = null, lastD = null;   /* 同一天下面几行没写日期（像 Google Sheet 那种）→ 用上面那一行的日期 */
+    lines.forEach(L => { const txt = L.t.map(t => t.s).join(" "); let dt = dateOf(txt);
+      if (dt) lastD = dt.d;
+      else if (lastD && /[A-Za-z]{3,}/.test(txt) && !/balance|baki|total|jumlah|page|halaman|statement/i.test(txt) && L.t.some(t => AMT.test(t.s.replace(/\s/g, "")) || AMT.test(t.s))) dt = { d: lastD, n: 0 };
       const amts = L.t.filter(t => AMT.test(t.s.replace(/\s/g, "")) || AMT.test(t.s));
       if (dt && amts.length) { const words = L.t.filter(t => !amts.includes(t)).map(t => t.s).join(" ").slice(dt.n).trim();
-        if (/opening|b\/f|brought forward|baki awal|beginning/i.test(words)) { const b = amtV(amts[amts.length - 1].s); if (b != null) prevBal = b; return; }
+        if (/opening balance|b\/f|brought forward|baki awal|beginning balance/i.test(words)) { const b = amtV(amts[amts.length - 1].s); if (b != null) prevBal = b; return; }
         if (/ending balance|closing balance|baki akhir|balance c\/f|carried forward/i.test(words)) { cur = null; return; }
         let inV = 0, outV = 0, bal = null;
         if (cx) { amts.forEach(a => { const c = a.x + a.w / 2, v = Math.abs(amtV(a.s) || 0); const ds = [["d", Math.abs(c - cx.d)], ["c", Math.abs(c - cx.c)], ["b", cx.b != null ? Math.abs(c - cx.b) : 1e9]].sort((p, q) => p[1] - q[1])[0][0];
