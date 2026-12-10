@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8193,6 +8193,8 @@ function CommissionPage({ currentUser, clients }) {
     const kind = /FUTURE/i.test(d.file) ? "FUTURE" : /FINPRO/i.test(d.file) ? "FINPRO" : "PL";
     rows.push({ id: "pl:" + d.id, type: kind, name: (m && m.client) || d.title || "", agent: (m && m.agent) || "", admin: canonUser(d.by || ""), date: iso(cl.at) || date0, amt: (m && m.subtotal) || 0 }); });
   const cmOf = id => (Array.isArray(cm) ? cm : []).find(x => x && x.id === id) || {};
+  /* ADMIN / SUBMIT 分开打勾（10/12/2026）：paid = ADMIN；subPaid = SUBMIT（以前只有 paid → SUBMIT 也当作一样） */
+  const aPaid = c => !!c.paid, sPaid = c => !!(Object.prototype.hasOwnProperty.call(c, "subPaid") ? c.subPaid : c.paid);
   const setCm = (id, p) => { const cur = Array.isArray(cm) ? cm : [], o = cur.find(x => x && x.id === id) || { id }; saveCm([...cur.filter(x => x && x.id !== id), { ...o, ...p, id, by: me, at: Date.now() }]); };
   rows.forEach(r => { const o = cmOf(r.id).date; if (o) { r.date0 = r.date; r.date = o; } });   /* 日期自己改过 → 用改的（月份 / 排序都跟着） */
   const yms = Array.from(new Set(rows.map(r => String(r.date || "").slice(0, 7)).filter(Boolean))).sort().reverse();
@@ -8203,7 +8205,7 @@ function CommissionPage({ currentUser, clients }) {
   /* 手动调整：SUBMIT 选单（存在 commission_list 的 subBy；"none" = 没有） */
   const starOf = r => { if (r.stage === "DISBURSED") return ""; const o = cmOf(r.id).subBy;   /* House Disbursed：没有 SUBMIT */ if (o === "none") return ""; if (o) return o; return starAuto(r); };
   const vis = rows.filter(r => (ym === "all" || String(r.date || "").slice(0, 7) === ym) && (!typeF || (typeF === "PL" ? ["PL", "FINPRO", "FUTURE"].includes(r.type) : r.type === typeF)) && (!admF || r.admin === admF || starOf(r) === admF)
-    && (!paidF || (paidF === "paid" ? !!cmOf(r.id).paid : !cmOf(r.id).paid)) && (!ql || [r.name, r.agent, r.admin, r.bank].join(" ").toLowerCase().includes(ql)))
+    && (!paidF || (() => { const c = cmOf(r.id), ps = [r.admin ? aPaid(c) : null, starOf(r) ? sPaid(c) : null].filter(x => x !== null); return paidF === "paid" ? ps.some(x => x) : ps.some(x => !x) || !ps.length; })()) && (!ql || [r.name, r.agent, r.admin, r.bank].join(" ").toLowerCase().includes(ql)))
     .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(a.name).localeCompare(String(b.name)));
   const admins = Array.from(new Set(rows.map(r => r.admin).concat(rows.map(r => starOf(r))).filter(Boolean))).sort();
   const TY = { CLOSING: ["✅ CLOSING", "#15803d", "#dcfce7"], REFERRAL: ["🧧 REFERRAL", "#b91c1c", "#fee2e2"], HOUSE: ["🏠 HOUSE", "#0f766e", "#ccfbf1"], FINPRO: ["💼 FINPRO", "#1d4ed8", "#dbeafe"], FUTURE: ["💼 FUTURE", "#c2410c", "#ffedd5"], PL: ["💼 PL", "#6d28d9", "#ede9fe"], CAR: ["🚗 CAR", "#a21caf", "#fae8ff"] };
@@ -8213,7 +8215,7 @@ function CommissionPage({ currentUser, clients }) {
   /* SUBMIT commission = Loan 的 ★ 是谁（客户名字对 Loan 的 ★ staff）→ 那个 staff 拿 SUBMIT（自动 200.00，可以改） */
   const subOf = r => { if (!starOf(r)) return ""; const c = cmOf(r.id); return c.subAmt == null || c.subAmt === "" ? COMM_DEF : c.subAmt; };
   const rowTot = r => (r.admin ? lsNum(amtOf(r.id)) : 0) + lsNum(subOf(r) || 0);   /* 没有 ADMIN 的（House Approved）只算 SUBMIT */
-  const totC = vis.reduce((t, r) => t + rowTot(r), 0), totP = vis.filter(r => cmOf(r.id).paid).reduce((t, r) => t + rowTot(r), 0);
+  const totC = vis.reduce((t, r) => t + rowTot(r), 0), totP = vis.reduce((t, r) => { const c = cmOf(r.id); return t + (r.admin && aPaid(c) ? lsNum(amtOf(r.id)) : 0) + (sPaid(c) ? lsNum(subOf(r) || 0) : 0); }, 0);
   const byAdm = {}; const addA = (a, v, cnt) => { a = a || "—"; byAdm[a] = byAdm[a] || { n: 0, c: 0 }; if (cnt) byAdm[a].n++; byAdm[a].c += v; };
   vis.forEach(r => { if (r.admin) addA(r.admin, lsNum(amtOf(r.id)), 1); const sb = subOf(r); if (sb) addA(starOf(r), lsNum(sb), r.admin !== starOf(r)); });
   /* 点 staff → 那个月的 Salary 单：NAME - AGENT / PERSONAL / HOUSE / CAR / SUBMIT → COMMISSION + ALLOWANCE + NETT SALARY = TOTAL */
@@ -8276,10 +8278,10 @@ function CommissionPage({ currentUser, clients }) {
       h("table", { style: { width: "100%", borderCollapse: "collapse" } },
         h("thead", null, h("tr", null, ["#", "种类", "DATE", "NAME", "AGENT", "ADMIN", "COMMISSION (RM)", "SUBMIT", "COMMISSION (RM)", "确认支付"].map((x, i) => h("th", { key: i, style: { ...th, ...(i === 6 || i === 8 ? { textAlign: "right" } : i === 9 ? { textAlign: "center" } : {}) } }, x)))),
         h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 10, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan Approved / PL Costing Balance 没欠 / Car Costing 按了 DONE 会自动出现）")) :
-          (() => { let n = 0; return vis.flatMap(r => { const c = cmOf(r.id), ty = TY[r.type] || [r.type, "#334155", "#f1f5f9"], bg = c.paid ? { background: "#f0fdf4" } : {};
+          (() => { let n = 0; return vis.flatMap(r => { const c = cmOf(r.id), ty = TY[r.type] || [r.type, "#334155", "#f1f5f9"];
             /* ADMIN commission 一行、SUBMIT commission 一行（分开） */
             const hasA = !!r.admin && !(admF && r.admin !== admF), hasS = !!starOf(r) && (!admF || starOf(r) === admF);
-            const mk = md => h("tr", { key: r.id + ":" + md },
+            const mk = md => { const pd = md === "s" ? sPaid(c) : aPaid(c), bg = pd ? { background: "#f0fdf4" } : {}; return h("tr", { key: r.id + ":" + md },
               h("td", { style: { ...td, ...bg, color: "#94a3b8", fontWeight: 800 } }, ++n),
               h("td", { style: { ...td, ...bg } }, h("span", { style: { background: ty[2], color: ty[1], borderRadius: 999, padding: "2px 9px", fontWeight: 900, fontSize: 11 } }, ty[0])),
               h("td", { style: { ...td, ...bg, fontWeight: 800, whiteSpace: "nowrap" } }, true ? (r.date ? r.date.split("-").reverse().join("/") : "—") :   /* 日期锁死（之前调过的照样用调过的） */   /* 打勾确认支付了 → 日期锁死 */
@@ -8303,7 +8305,10 @@ function CommissionPage({ currentUser, clients }) {
                 onBlur: e => { const t = e.target.value.trim(), v = t ? lsFmt(lsNum(t)) : ""; if ((v || COMM_DEF) !== subOf(r) || (!v && c.subAmt)) setCm(r.id, { subAmt: v }); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
                 style: { width: 110, textAlign: "right", border: "1px solid #c4b5fd", borderRadius: 8, padding: "5px 8px", fontWeight: 900, fontFamily: "inherit", fontSize: 13, color: "#6d28d9", background: "#fff" } }) : null),
               /* 打勾 = 确认支付 */
-              h("td", { style: { ...td, ...bg, textAlign: "center" } }, h("button", { disabled: ro || me !== "sam", title: me !== "sam" ? "只有 SAM 可以按确认支付" : c.paid ? "已确认支付（按一下取消）" : "按一下 = 确认支付", onClick: () => { if (me !== "sam") return; setCm(r.id, { paid: c.paid ? null : { by: me, at: Date.now() } }); },   /* 现在开始只有 Sam 可以按确认支付 */ style: { width: 26, height: 26, borderRadius: 7, border: "2px solid " + (c.paid ? "#16a34a" : "#cbd5e1"), background: c.paid ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro || me !== "sam" ? "default" : "pointer", padding: 0 } }, c.paid ? "✓" : ""))); return [hasA || !hasS ? mk("a") : null, hasS ? mk("s") : null].filter(Boolean); }); })()))),
+              h("td", { style: { ...td, ...bg, textAlign: "center" } }, h("button", { disabled: ro || me !== "sam", title: me !== "sam" ? "只有 SAM 可以按确认支付" : pd ? "已确认支付（按一下取消）" : "按一下 = 确认支付", onClick: () => { if (me !== "sam") return; const nv = pd ? null : { by: me, at: Date.now() };
+                  setCm(r.id, md === "s" ? { subPaid: nv } : { paid: nv, ...(Object.prototype.hasOwnProperty.call(c, "subPaid") ? {} : { subPaid: c.paid || null }) }); },   /* ADMIN / SUBMIT 各自打勾 */   /* 现在开始只有 Sam 可以按确认支付 */ style: { width: 26, height: 26, borderRadius: 7, border: "2px solid " + (pd ? "#16a34a" : "#cbd5e1"), background: pd ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro || me !== "sam" ? "default" : "pointer", padding: 0 } }, pd ? "✓" : ""))); };
+            const okP = md => !paidF || (paidF === "paid" ? (md === "s" ? sPaid(c) : aPaid(c)) : !(md === "s" ? sPaid(c) : aPaid(c)));
+            return [(hasA || !hasS) && okP("a") ? mk("a") : null, hasS && okP("s") ? mk("s") : null].filter(Boolean); }); })()))),
     h("div", { style: { marginTop: 8, fontSize: 11.5, color: "#94a3b8", fontWeight: 700 } }, "PL Costing：Balance 旁边打勾 Closing 才出现；Car Costing：DONE 那格选了就出现。"));
 }
 /* ===== ACCOUNT → Car Rental：名字 · 每月供期 · 平台 · Model · 老板租出去多少（每月）· 赚多少 ===== */
@@ -8590,10 +8595,10 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       const rmkOf = r => { let s = cR >= 0 ? String(r[cR] || "").trim() : ""; if (!ocbc) return s; const ty = s.split(/\s+Branch:|\s+Ordering Bank:|\s+Reference:|\s+Desc:/)[0].trim(), rf = (/Reference:\s*(.*?)(\s+Desc:|$)/.exec(s) || [])[1] || "";
         return [ty, rf.trim()].filter(Boolean).join(" · "); };
       /* 已经有的（日期 + 数目 + 来自谁一样）→ 不重复加 */
-      const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), have = new Set(tx.map(sig));
+      const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), have = tx.reduce((m, x) => (m[sig(x)] = (m[sig(x)] || 0) + 1, m), {});   /* 用数量算重复（同一天同数目可以有两笔） */
       let dup = 0; const batch = "imp" + Date.now(), add = []; arr.slice(start).forEach(r => { if (!r) return; const d = toIso(r[cD]); const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
         const rec = { id: uid(), date: d, remark: rmkOf(r), in: i ? lsFmt(Math.abs(i)) : "", out: o ? lsFmt(Math.abs(o)) : "", from: cF >= 0 ? String(r[cF] || "").trim() : "", receipt: [], by: me, at: Date.now(), imp: batch };
-        if (have.has(sig(rec))) { dup++; return; } have.add(sig(rec)); add.push(rec); });
+        if (have[sig(rec)] > 0) { have[sig(rec)]--; dup++; return; } add.push(rec); });
       if (!add.length && dup) { alert("这 " + dup + " 笔已经导入过了，没有新的"); return; }
       if (!add.length) { alert("读不到资料。\n\nExcel 第一行要有标题：Date · Remark · Money In · Money Out · From Who\n（找到的标题：" + (hi >= 0 ? arr[hi].filter(Boolean).join(" | ") : "没有") + "）"); return; }
       if (!window.confirm("导入 " + add.length + " 笔？" + (dup ? "（" + dup + " 笔已经有了，不重复加）" : "") + "\n第一笔：" + add[0].date.split("-").reverse().join("/") + " · " + (add[0].remark || "") + " · " + (add[0].in ? "IN " + add[0].in : "OUT " + add[0].out))) return; saveTx([...tx, ...add]); setYr(""); setMo(""); } catch (e) { alert("导入失败：" + e.message); } };
@@ -8667,8 +8672,12 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
     if (!recs.length) { alert("这个 PDF 读不到交易（可能是扫描图片的 PDF）。\n请把这个 PDF 发给我看格式，或改用 Excel / CSV 导入。"); return; }
     recs.forEach(r => delete r._ref);
     const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), sig2 = x => [x.date, x.in || "", x.out || ""].join("|");
-    const have = new Set(tx.map(sig)), have2 = new Set(tx.map(sig2)); let dup = 0; const batch = "imp" + Date.now(), add = [];
-    recs.forEach(r => { const rec = { id: uid(), ...r, receipt: [], by: me, at: Date.now(), imp: batch }; if (have.has(sig(rec)) || have2.has(sig2(rec)) && tx.some(t => sig2(t) === sig2(rec) && !t.imp)) { dup++; return; } have.add(sig(rec)); add.push(rec); });
+    /* 重复：用「数量」算（10/12/2026 修）—— 同一天、同数目、同一个人可以有两笔真的交易（例：15/09 两笔 36,000 给 E2 AUTO），
+       以前一样的只留一笔 → 余额差了。现在：已经有几笔就跳过几笔，多出来的照加 */
+    const cnt = (arr, f) => arr.reduce((m, x) => (m[f(x)] = (m[f(x)] || 0) + 1, m), {});
+    const have = cnt(tx, sig), have2 = cnt(tx.filter(t => !t.imp), sig2); let dup = 0; const batch = "imp" + Date.now(), add = [];
+    recs.forEach(r => { const rec = { id: uid(), ...r, receipt: [], by: me, at: Date.now(), imp: batch }, k = sig(rec), k2 = sig2(rec);
+      if (have[k] > 0) { have[k]--; dup++; return; } if (have2[k2] > 0) { have2[k2]--; dup++; return; } add.push(rec); });
     if (!add.length) { setYr(""); setMo("");
       const same = tx.filter(t => recs.some(r => r.date === t.date && (r.in || "") === (t.in || "") && (r.out || "") === (t.out || "")));
       if (!window.confirm("系统觉得这 " + dup + " 笔已经有了（同一天 + 同金额）：\n" + same.slice(0, 6).map(t => "· " + String(t.date || "").split("-").reverse().join("/") + " " + (t.in ? "IN " + t.in : "OUT " + t.out) + " " + (t.remark || "")).join("\n") + "\n\n现在里面一共 " + tx.length + " 笔。\n按「确定」= 还是要加进去\n按「取消」= 不加")) return;
