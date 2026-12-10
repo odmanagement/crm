@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210180000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8645,7 +8645,9 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         if (/opening balance|b\/f|brought forward|baki awal|beginning balance/i.test(words)) { const b = amtV(amts[amts.length - 1].s); if (b != null) prevBal = b; return; }
         if (/ending balance|closing balance|baki akhir|balance c\/f|carried forward/i.test(words)) { cur = null; return; }
         let inV = 0, outV = 0, bal = null;
-        if (cx) { amts.forEach(a => { const c = a.x + a.w / 2, v = Math.abs(amtV(a.s) || 0); const ds = [["d", Math.abs(c - cx.d)], ["c", Math.abs(c - cx.c)], ["b", cx.b != null ? Math.abs(c - cx.b) : 1e9]].sort((p, q) => p[1] - q[1])[0][0];
+        if (cx && amts.length >= 3) { const t3 = amts.slice().sort((p, q) => p.x - q.x).slice(-3);   /* Debit · Credit · Balance 三个都有（0.00 也写）→ 照左到右分（10/12/2026：44,412.65 太靠 Balance 被当成余额） */
+          outV = Math.abs(amtV(t3[0].s) || 0); inV = Math.abs(amtV(t3[1].s) || 0); bal = amtV(t3[2].s); }
+        else if (cx) { amts.forEach(a => { const c = a.x + a.w / 2, v = Math.abs(amtV(a.s) || 0); const ds = [["d", Math.abs(c - cx.d)], ["c", Math.abs(c - cx.c)], ["b", cx.b != null ? Math.abs(c - cx.b) : 1e9]].sort((p, q) => p[1] - q[1])[0][0];
           if (ds === "d") outV = v; else if (ds === "c") inV = v; else bal = amtV(a.s); }); }
         else { const vs = amts.map(a => ({ v: amtV(a.s), s: a.s })); if (vs.length >= 2) bal = vs[vs.length - 1].v; const a = vs.length >= 2 ? vs[vs.length - 2] : vs[0], v = Math.abs(a.v || 0);
           if (/CR$/i.test(a.s)) inV = v; else if (/DR$|-$/i.test(a.s)) outV = v;
@@ -8678,6 +8680,8 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         recs.forEach(r => { r.in = isIn ? r.amt : ""; r.out = isIn ? "" : r.amt; delete r.amt; }); } }
     if (!recs.length) { alert("这个 PDF 读不到交易（可能是扫描图片的 PDF）。\n请把这个 PDF 发给我看格式，或改用 Excel / CSV 导入。"); return; }
     recs.forEach(r => delete r._ref);
+    /* 网上下载的 Transaction History 是新的在上面（07/12 → 01/12）→ 倒过来，变成跟月结单一样旧 → 新（余额才一行一行对） */
+    if (recs.length > 1 && String(recs[0].date) > String(recs[recs.length - 1].date)) recs.reverse();
     const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), sig2 = x => [x.date, x.in || "", x.out || ""].join("|");
     /* 重复：用「数量」算（10/12/2026 修）—— 同一天、同数目、同一个人可以有两笔真的交易（例：15/09 两笔 36,000 给 E2 AUTO），
        以前一样的只留一笔 → 余额差了。现在：已经有几笔就跳过几笔，多出来的照加 */
