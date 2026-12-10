@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210180500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210181000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8548,11 +8548,18 @@ function CarRentalPage({ currentUser }) {
 /* ===== ACCOUNT → 公司银行流水（Bank Statement / 银行流水）：账号资料 + 收 / 出 + 余额 + 收据 ===== */
 const LEDGER_INFO_FIELDS = [["accName", "Account Name"], ["bank", "Bank Name"], ["accNo", "Account Number"]];
 const LEDGER_LOGIN_FIELDS = [["branch", "Branch / 分行"], ["companyId", "Company ID / 公司 ID"], ["loginId", "User ID / 登入账号"], ["pw", "Password / 密码"], ["phone", "Phone Number / 电话号码"], ["director", "Director Name / 董事名字"], ["ic", "IC Number / 身份证号"], ["gmail", "Gmail Account / Gmail 账号"], ["device", "Device / 设备"]];
+/* 公司流水的固定规则（10/12/2026）：Motors Concept → 转去 DAUS AUTOMOTIVE 的全部 = BROKER FEE */
+const LEDGER_RULES = { acc_motorsconcept: [{ test: x => /DAUS\s*AUTOMOTIVE/i.test((x.from || "") + " " + (x.remark || "")) || /^AUTOMOTIVE SDN/i.test(String(x.from || "").trim()), set: { remark: "BROKER FEE", from: "DAUS AUTOMOTIVE SDN BHD" } }] };
+const ledgerRule = (store, x) => { const rs = LEDGER_RULES[store] || []; for (const r of rs) if (r.test(x)) return r.set; return null; };
 function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
   const [txL, saveTx] = useCloudList(store + "_tx");
   const [infoL, saveInfoL] = useCloudList(store + "_info");
   const tx = Array.isArray(txL) ? txL.filter(x => x && x.id) : [];
+  /* 规则自动套上去（旧的也改；原本的备注留在 remark0） */
+  React.useEffect(() => { if (ro || !Array.isArray(txL) || !LEDGER_RULES[store]) return; let ch = false;
+    const nx = txL.map(x => { if (!x || !x.id) return x; const st = ledgerRule(store, x); if (!st || Object.keys(st).every(k => x[k] === st[k])) return x; ch = true; return { ...x, ...st, remark0: x.remark0 || x.remark || "", from0: x.from0 || x.from || "" }; });
+    if (ch) saveTx(nx); }, [txL]);
   const info = { ...(defInfo || {}), ...((Array.isArray(infoL) && infoL.find(x => x && x.id === "info")) || {}) };
   const [edInfo, setEdInfo] = React.useState(null), [showPw, setShowPw] = React.useState(false), [loginOpen, setLoginOpen] = React.useState(false);
   const [cp, setCp] = React.useState("");
@@ -8599,7 +8606,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       const rmkOf = r => { let s = cR >= 0 ? String(r[cR] || "").trim() : ""; if (!ocbc) return s; const ty = s.split(/\s+Branch:|\s+Ordering Bank:|\s+Reference:|\s+Desc:/)[0].trim(), rf = (/Reference:\s*(.*?)(\s+Desc:|$)/.exec(s) || [])[1] || "";
         return [ty, rf.trim()].filter(Boolean).join(" · "); };
       /* 已经有的（日期 + 数目 + 来自谁一样）→ 不重复加 */
-      const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), have = tx.reduce((m, x) => (m[sig(x)] = (m[sig(x)] || 0) + 1, m), {});   /* 用数量算重复（同一天同数目可以有两笔） */
+      const sig = x => [x.date, x.in || "", x.out || "", String(x.from0 || x.from || "").toUpperCase()].join("|"), have = tx.reduce((m, x) => (m[sig(x)] = (m[sig(x)] || 0) + 1, m), {});   /* 用数量算重复（同一天同数目可以有两笔） */
       let dup = 0, lastD = ""; const batch = "imp" + Date.now(), add = []; arr.slice(start).forEach(r => { if (!r) return; let d = toIso(r[cD]); if (d) lastD = d; else if (String(r[cD] == null ? "" : r[cD]).trim() === "") d = lastD;   /* 同一天下面几行没写日期 → 用上面的日期 */ const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
         const rec = { id: uid(), date: d, remark: rmkOf(r), in: i ? lsFmt(Math.abs(i)) : "", out: o ? lsFmt(Math.abs(o)) : "", from: cF >= 0 ? String(r[cF] || "").trim() : "", receipt: [], by: me, at: Date.now(), imp: batch };
         if (have[sig(rec)] > 0) { have[sig(rec)]--; dup++; return; } add.push(rec); });
@@ -8682,7 +8689,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
     recs.forEach(r => delete r._ref);
     /* 网上下载的 Transaction History 是新的在上面（07/12 → 01/12）→ 倒过来，变成跟月结单一样旧 → 新（余额才一行一行对） */
     if (recs.length > 1 && String(recs[0].date) > String(recs[recs.length - 1].date)) recs.reverse();
-    const sig = x => [x.date, x.in || "", x.out || "", String(x.from || "").toUpperCase()].join("|"), sig2 = x => [x.date, x.in || "", x.out || ""].join("|");
+    const sig = x => [x.date, x.in || "", x.out || "", String(x.from0 || x.from || "").toUpperCase()].join("|"), sig2 = x => [x.date, x.in || "", x.out || ""].join("|");
     /* 重复：用「数量」算（10/12/2026 修）—— 同一天、同数目、同一个人可以有两笔真的交易（例：15/09 两笔 36,000 给 E2 AUTO），
        以前一样的只留一笔 → 余额差了。现在：已经有几笔就跳过几笔，多出来的照加 */
     const cnt = (arr, f) => arr.reduce((m, x) => (m[f(x)] = (m[f(x)] || 0) + 1, m), {});
