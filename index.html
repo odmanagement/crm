@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210121000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210122000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -12365,8 +12365,8 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
     const rec = { ...base, ...old, closing: on ? { by: me, at: Date.now() } : null, id: d.id, at: Date.now(), by: me };
     const next = [...cur.filter(x => x.id !== d.id), rec]; extRef.current = next; costClosedSync(next); saveExt(next); };
   const withExt = d => { const e = (ext || []).find(x => x.id === d.id); if (!e) return d; const o = { ...d }; EXT_KEYS.forEach(k => { if (k in e) o[k] = e[k]; }); return o; };
-  /* Car Costing DONE 锁死后：资料不能动，但 Commission + Admin 打勾还可以（Admin / 老板） */
-  const canCA = d => draftCanEdit(d, me) || (carDoneFull(d.done) && !d.closing && (lfCanEdit(d.by, me) || isMissionBoss(me) || (Array.isArray(d.editors) && d.editors.some(u => sameUser(u, me)))));
+  /* Car Costing DONE / PL Closing（Balance 旁边打勾）锁死后：资料不能改、不能删，但 Commission + Admin 打勾 + 跑了还可以（Admin / 老板） */
+  const canCA = d => draftCanEdit(d, me) || ((carDoneFull(d.done) || !!d.closing) && (lfCanEdit(d.by, me) || isMissionBoss(me) || (Array.isArray(d.editors) && d.editors.some(u => sameUser(u, me)))));
   const patchD = (d, p, force) => { if (!draftCanEdit(d, me) && !(force && canCA(d))) return;
     const cur = Array.isArray(extRef.current) ? extRef.current : [], old = cur.find(x => x.id === d.id) || { id: d.id };
     const base = {}; EXT_KEYS.forEach(k => { if (d[k] !== undefined) base[k] = d[k]; });
@@ -12489,9 +12489,9 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
               : String(d.by || "—").toUpperCase(),
               h("button", { disabled: !canCA(d), onClick: () => { patchD(d, { chk: d.chk ? null : { by: me, at: Date.now() } }, true); monetSfx("save"); }, title: d.chk ? "✓ " + String(d.chk.by || "").toUpperCase() + " · " + new Date(d.chk.at || 0).toLocaleDateString("en-GB") + (canCA(d) ? "（按一下取消）" : "") : (canCA(d) ? "按一下打勾" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以打勾"),
                 style: { marginLeft: 6, width: 22, height: 22, borderRadius: 6, border: "2px solid " + (d.chk ? "#16a34a" : "#cbd5e1"), background: d.chk ? "#16a34a" : "#fff", color: "#fff", fontSize: 13, fontWeight: 900, lineHeight: "16px", padding: 0, cursor: canCA(d) ? "pointer" : "default", display: "inline-flex", alignItems: "center", justifyContent: "center" } }, d.chk ? "✓" : ""))),
-            !hasCar && h("td", { style: { ...td, ...bg, whiteSpace: "nowrap" } }, h("button", { disabled: !can,
-              onClick: () => { if (!d.bad && !window.confirm("「" + (m.client || d.title || "") + "」跑了、钱收不回？\n整行会变红色，名字也会从所有选单拿掉（再按一次可以取消）")) return; patchD(d, { bad: d.bad ? null : { by: me, at: Date.now() } }); monetSfx("save"); },
-              title: d.bad ? "跑了 · " + String(d.bad.by || "").toUpperCase() + " · " + new Date(d.bad.at || 0).toLocaleDateString("en-GB") + (can ? "（按一下取消）" : "") : (can ? "跑了、钱收不回 → 按一下" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以按"),
+            !hasCar && h("td", { style: { ...td, ...bg, whiteSpace: "nowrap" } }, h("button", { disabled: !canCA(d),
+              onClick: () => { if (!d.bad && !window.confirm("「" + (m.client || d.title || "") + "」跑了、钱收不回？\n整行会变红色，名字也会从所有选单拿掉（再按一次可以取消）")) return; patchD(d, { bad: d.bad ? null : { by: me, at: Date.now() } }, true); monetSfx("save"); },
+              title: d.bad ? "跑了 · " + String(d.bad.by || "").toUpperCase() + " · " + new Date(d.bad.at || 0).toLocaleDateString("en-GB") + (canCA(d) ? "（按一下取消）" : "") : (canCA(d) ? "跑了、钱收不回 → 按一下" : "只有 Admin（" + String(d.by || "").toUpperCase() + "）可以按"),
               style: { border: "2px solid " + (d.bad ? "#dc2626" : "#fecaca"), borderRadius: 999, padding: "4px 12px", fontWeight: 900, fontSize: 11.5, fontFamily: "inherit", cursor: can ? "pointer" : "default", background: d.bad ? "#dc2626" : "#fff", color: d.bad ? "#fff" : "#f87171" } }, d.bad ? "🚫 跑了" : "跑了?")));
         })))));
 }
@@ -15926,7 +15926,7 @@ function LoanBlock({
   }), " Add Bank"))), bankView.length === 0 && /*#__PURE__*/React.createElement("div", {
     style: S.fuEmpty
   }, "No banks yet — tap Add Bank"), bkCtx && (() => { const b = banks[bkCtx.i] || {}, dt = t => { const d = new Date(t); return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
-    return React.createElement("div", { onClick: e => e.stopPropagation(), style: { position: "fixed", left: Math.min(bkCtx.x, window.innerWidth - 300), top: Math.min(bkCtx.y, window.innerHeight - 260), zIndex: 10060, width: 290, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 18px 40px -12px rgba(15,23,42,.4)", padding: "10px 12px", fontSize: 12.5 } },
+    return React.createElement("div", { onClick: e => { e.stopPropagation(); setBkCtx(null); }, title: "点一下关掉", style: { cursor: "pointer", position: "fixed", left: Math.min(bkCtx.x, window.innerWidth - 300), top: Math.min(bkCtx.y, window.innerHeight - 260), zIndex: 10060, width: 290, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 18px 40px -12px rgba(15,23,42,.4)", padding: "10px 12px", fontSize: 12.5 } },
       React.createElement("div", { style: { fontWeight: 900, marginBottom: 6 } }, "🏦 " + String(b.bank || "—").toUpperCase()),
       React.createElement("div", { style: { fontWeight: 700 } }, "加的人：", React.createElement("b", null, b.by ? String(b.by).toUpperCase() : "—"), b.at ? "（" + dt(b.at) + "）" : ""),
       React.createElement("div", { style: { fontWeight: 700, marginTop: 4 } }, "之前记录：", !(b.log || []).length ? React.createElement("span", { style: { color: "#94a3b8" } }, "—") : null),
