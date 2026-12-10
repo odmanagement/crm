@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210173000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210173500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8567,7 +8567,9 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const curBal = run;
   const years = Array.from(new Set([nowY, ...tx.map(x => String(x.date || "").slice(0, 4)).filter(Boolean)])).sort().reverse();
   const ql = q.trim().toLowerCase();
-  const rows = asc.slice().filter(x => (!yr || String(x.date || "").startsWith(yr)) && (!mo || String(x.date || "").slice(5, 7) === mo) && (!ql || [x.remark, x.from].join(" ").toLowerCase().includes(ql)));
+  /* 新的日期在上面；同一天里面照 Bank Statement 的次序（上 → 下） */
+  const ordIx = new Map(asc.map((x, i) => [x.id, i]));
+  const rows = asc.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || ordIx.get(a.id) - ordIx.get(b.id)).filter(x => (!yr || String(x.date || "").startsWith(yr)) && (!mo || String(x.date || "").slice(5, 7) === mo) && (!ql || [x.remark, x.from].join(" ").toLowerCase().includes(ql)));
   const totIn = rows.reduce((t, x) => t + N(x.in), 0), totOut = rows.reduce((t, x) => t + N(x.out), 0);
   const saveInfo = v => { if (ro) return; const cur = Array.isArray(infoL) ? infoL : []; saveInfoL([...cur.filter(x => x && x.id !== "info"), { ...v, id: "info", by: me, at: Date.now() }]); };
   const upd = (id, p) => { if (ro) return; saveTx(tx.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x)); };
