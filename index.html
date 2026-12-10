@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210114000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210121000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7840,6 +7840,9 @@ function AccSalaryPage({ currentUser }) {
     saveRaw(cur); };
   const seededDone = React.useRef(false);
   const [sq, setSq] = React.useState("");
+  const [coF, setCoF] = React.useState("");   /* 选公司（A-Z）→ 只看这间公司 */
+  const [msel, setMsel] = React.useState([]), mdrag = React.useRef(null);   /* 多选几行（拉 # 那格 / Shift / Ctrl）→ 右键一次改全部 */
+  React.useEffect(() => { const up = () => { mdrag.current = null; }; window.addEventListener("mouseup", up); return () => window.removeEventListener("mouseup", up); }, []);
   /* 字颜色 / Highlight（像 Google Sheet）：按「🎨 颜色」再点格子，或直接右键点格子 */
   const [paint, setPaint] = React.useState(false), [pop, setPop] = React.useState(null);
   const seeded = React.useRef(false);
@@ -7912,7 +7915,7 @@ function AccSalaryPage({ currentUser }) {
   const allRows = allRows0.some(x => typeof x.sord === "number") ? allRows0.map((x, i) => [x, typeof x.sord === "number" ? x.sord : i + 0.5]).sort((a, b) => a[1] - b[1]).map(a => a[0]) : allRows0;
   const [mvDrag, setMvDrag] = React.useState(null);
   const [selRow, setSelRow] = React.useState(null);
-  React.useEffect(() => { if (document.getElementById("sl-sel-css")) return; const st = document.createElement("style"); st.id = "sl-sel-css"; st.textContent = "tr.sl-sel>td{box-shadow:inset 0 0 0 9999px rgba(250,204,21,.38)!important}tr.sl-sel>td:first-child{border-left:3px solid #eab308!important}"; document.head.appendChild(st); }, []);   /* 点一下 → 整行 highlight（再点一下取消） */
+  React.useEffect(() => { if (document.getElementById("sl-sel-css")) return; const st = document.createElement("style"); st.id = "sl-sel-css"; st.textContent = "tr.sl-sel>td{box-shadow:inset 0 0 0 9999px rgba(250,204,21,.38)!important}tr.sl-sel>td:first-child{border-left:3px solid #eab308!important}tr.sl-msel>td{box-shadow:inset 0 0 0 9999px rgba(59,130,246,.22)!important}tr.sl-msel>td:first-child{border-left:3px solid #2563eb!important}"; document.head.appendChild(st); }, []);   /* 点一下 → 整行 highlight（再点一下取消） */
   const moveTo = (id, toIdx) => { const arr = allRows.slice(), i = arr.findIndex(x => x.id === id); if (i < 0) return; const [x] = arr.splice(i, 1); arr.splice(Math.max(0, Math.min(arr.length, toIdx)), 0, x);
     const ord = new Map(arr.map((y, k) => [y.id, k])); save(items.map(y => ord.has(y.id) ? { ...y, sord: ord.get(y.id) } : y)); };
   const moveBy = (id, d) => { const i = allRows.findIndex(x => x.id === id); if (i + d < 0 || i + d >= allRows.length) return; moveTo(id, i + d); };
@@ -7920,7 +7923,7 @@ function AccSalaryPage({ currentUser }) {
     let next = items.map(x => { const y = accFill(x); if (y !== x) ch = true; return y; });
     const dd = accDedupe(next); if (dd) { next = dd; ch = true; }   /* 重复的人 → 合并 */
     if (ch) { const n0 = Date.now(), G = (window.__accFillGuard = (window.__accFillGuard || []).filter(x => n0 - x < 60000)); if (G.length >= 6) return; G.push(n0); saveRaw(next); } }, [list, accFresh]);   /* 保险：一分钟内改太多次就先停 */
-  const rows = allRows.filter(x => !sql || [x.name, x.profile, x.company, x.agent, x.lbl, x.acc].join(" ").toLowerCase().includes(sql));
+  const rows = allRows.filter(x => (!sql || [x.name, x.profile, x.company, x.agent, x.lbl, x.acc].join(" ").toLowerCase().includes(sql)) && (!coF || String(x.company || "").trim().toUpperCase() === coF));
   /* ALLOWANCE / COMM 改了 → NET 跟着加减（自动算的 NET 本来就会重算；自己打的 NET 就加上差额） */
   /* PCB 改了 → NET 扣掉差额（PCB 多 100，NET 少 100）；自己改的 PCB 以后不会被自动算盖掉 */
   const netAdj = (x, k, v) => { if (k !== "alw" && k !== "comm" && k !== "pcb" && k !== "eis") return {}; const d = lsNum(v) - lsNum(x[k]); if (Math.abs(d) < 0.005) return k === "pcb" ? { autoPcb: 0 } : {};
@@ -8007,16 +8010,17 @@ function AccSalaryPage({ currentUser }) {
     saveSsL([...ssL.filter(x => x && x.id !== "size"), { ...s, c: c2, pf1: 1 }]); }, [ssL, ssFresh]);
   useSheetSize("sheet_size_acc_salary", tblRef, currentUser);   /* 拉格子间距：只有 Chialing */
   const cs = (x, f) => { const t = (x.sty || {})[f]; if (!t) return {}; return { ...(t.c ? { color: t.c } : {}), ...(t.bg ? { background: t.bg === "none" ? "#fff" : t.bg } : {}), ...(t.b ? { fontWeight: 900 } : {}), ...(t.s ? { textDecoration: "line-through" } : {}) }; };
-  const pe = (x, f) => !canEdit ? {} : { onContextMenu: e => { e.preventDefault(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); },
+  const pe = (x, f) => !canEdit ? {} : { onContextMenu: e => { e.preventDefault(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY, ids: msel.length > 1 && msel.includes(x.id) ? msel.slice() : null }); },
     onClickCapture: paint ? e => { e.preventDefault(); e.stopPropagation(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); } : undefined };
-  const setSty = (id, f, patch, whole) => save(items.map(x0 => { if (x0.id !== id) return x0; const x = accFillView(x0), st = { ...(x.sty || {}) };   /* 先照 10 月补好颜色（styInit），之后不会再被 10 月的颜色盖回去 */
+  const setSty = (id, f, patch, whole) => { const ids = pop && pop.ids && pop.ids.includes(id) ? pop.ids : [id];   /* 多选了几行 → 一起改 */
+    return save(items.map(x0 => { if (!ids.includes(x0.id)) return x0; const x = accFillView(x0), st = { ...(x.sty || {}) };   /* 先照 10 月补好颜色（styInit），之后不会再被 10 月的颜色盖回去 */
     const fs = whole ? FLDS : [f], ex = {};
     /* 名字那格的底色以前存在 nameBg → 选「无」/ 清除也要一起拿掉 */
     if ("bg" in patch && fs.includes("name") && x.nameBg) ex.nameBg = "";
     /* 整行有颜色（蓝色 / 其他）→ 选黑色要真的存黑色，不然还是跟整行的颜色 */
     const rowC = x.color || x.blue; if ("c" in patch && !patch.c && rowC) patch = { ...patch, c: "#000000" };
     fs.forEach(ff => { const n = { ...(st[ff] || {}), ...patch }; Object.keys(n).forEach(k => { if (!n[k]) delete n[k]; }); if (Object.keys(n).length) st[ff] = n; else delete st[ff]; });
-    return { ...x, ...ex, sty: st, styInit: 1, updBy: currentUser, updAt: Date.now() }; }));
+    return { ...x, ...ex, sty: st, styInit: 1, updBy: currentUser, updAt: Date.now() }; })); };
   const P = pop && items.find(x => x.id === pop.id), PS = P ? ((P.sty || {})[pop.f] || {}) : {};
   const TXT = ["#000000", "#dc2626", "#2563eb", "#16a34a", "#9333ea", "#ea580c", "#d61fd6", "#64748b"];
   const HL = ["#ffff00", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#fed7aa", "#e9d5ff", "#fecaca", "#e5e7eb"];
@@ -8032,7 +8036,9 @@ function AccSalaryPage({ currentUser }) {
         (canEdit || isMissionBoss(currentUser)) ? h("select", { value: payYm, onChange: e => setPayYm(e.target.value), style: { border: "none", background: "transparent", fontWeight: 900, fontSize: 12, color: "#92400e", cursor: "pointer", fontFamily: "inherit" } },
           [-2, -1, 0, 1].map(n => accYmShift(defYm, n)).concat(payYm).filter((v, i, a) => a.indexOf(v) === i).sort().map(v => h("option", { key: v, value: v }, ymLabel(v))))
           : h("span", null, ymLabel(payYm)), "工资"),
-      h("div", { style: { ...S.searchWrap, flex: 1, marginBottom: 0, minWidth: 200 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search name / company / agent", value: sq, onChange: e => setSq(e.target.value) })),
+      h("div", { style: { ...S.searchWrap, flex: 1, marginBottom: 0, minWidth: 200 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search name / company / agent", value: sq, onChange: e => setSq(e.target.value) }),
+        h("select", { value: coF, onChange: e => setCoF(e.target.value), title: "选公司 → 只看这间公司", style: { border: "1px solid #c7d2fe", borderRadius: 9, padding: "5px 8px", fontWeight: 800, fontSize: 12.5, color: coF ? "#4338ca" : "#64748b", background: coF ? "#eef2ff" : "#fff", maxWidth: 260 } },
+          h("option", { value: "" }, "🏢 全部公司"), Array.from(new Set(allRows.map(x => String(x.company || "").trim().toUpperCase()).filter(Boolean))).sort((a, b) => a.localeCompare(b)).map(c => h("option", { key: c, value: c }, c)))),
       !canEdit && h("span", { style: { background: "#f1f5f9", color: "#64748b", borderRadius: 999, padding: "6px 12px", fontWeight: 800, fontSize: 12 } }, "👁 只能看 · 只有 CHIALING / SAM 可以改"),
       canEdit && h("button", { onClick: e => { e.stopPropagation(); setPaint(v => !v); setPop(null); }, title: "打开后点格子 = 换字颜色 / Highlight（也可以直接右键点格子）", style: { border: paint ? "2px solid #7c3aed" : "1px solid #e2e8f0", background: paint ? "#f3e8ff" : "#fff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, paint ? "🎨 颜色模式（开）" : "🎨 颜色"),
       endedRows.length > 0 && h("span", { title: "Bank Statement 已经 END / Salary Status STOP SALARY：" + endedRows.map(x => x.name + (isStopped(x) ? "（STOP）" : "（END）")).join("、") + "（取消就会回来）", style: { border: "1px solid #c4b5fd", background: "#f5f3ff", color: "#6d28d9", borderRadius: 999, padding: "7px 12px", fontWeight: 900, fontSize: 12.5, cursor: "help" } }, "🟣 已 END / ⛔ STOP 不显示 " + endedRows.length + " 人"),
@@ -8057,7 +8063,12 @@ function AccSalaryPage({ currentUser }) {
             style: { ...th, position: "relative", ...(i === 0 ? { width: 74 } : i === 1 ? { width: 34 } : {}) } }, t, before.length > 0 && arrow(before, "left"), after.length > 0 && arrow(after, "right")); }))),
         h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 30, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, "载入中…")) :
           rows.length === 0 ? h("tr", null, h("td", { colSpan: 30, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 24 } }, ymLabel(ym) + " 还没有资料 — 按「加一个人」或「复制上个月名单」")) :
-          rows.map((x, i) => h("tr", { key: x.id, "data-rk": x.id, className: selRow === x.id ? "sl-sel" : undefined, onClickCapture: () => setSelRow(r => r === x.id ? r : x.id),
+          rows.map((x, i) => h("tr", { key: x.id, "data-rk": x.id, className: [selRow === x.id ? "sl-sel" : "", msel.includes(x.id) ? "sl-msel" : ""].join(" ").trim() || undefined,
+            onMouseEnter: () => { const m = mdrag.current; if (!m) return; m.moved = true; const a = Math.min(m.i, i), b = Math.max(m.i, i); setMsel(rows.slice(a, b + 1).map(y => y.id)); },
+            onClickCapture: e => { if (e.shiftKey && selRow) { const a = rows.findIndex(y => y.id === selRow); if (a >= 0) { e.preventDefault(); e.stopPropagation(); const lo = Math.min(a, i), hi = Math.max(a, i); setMsel(rows.slice(lo, hi + 1).map(y => y.id)); return; } }
+              if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); setMsel(m => { const b = m.length ? m : (selRow ? [selRow] : []); return b.includes(x.id) ? b.filter(y => y !== x.id) : [...b, x.id]; }); return; }
+              if (mdrag.current && mdrag.current.moved) { e.preventDefault(); e.stopPropagation(); return; }
+              if (msel.length && !msel.includes(x.id)) setMsel([]); setSelRow(r => r === x.id ? r : x.id); },
             onDragOver: mvDrag ? e => e.preventDefault() : undefined, onDrop: mvDrag ? e => { e.preventDefault(); if (mvDrag !== x.id) moveTo(mvDrag, allRows.findIndex(y => y.id === x.id)); setMvDrag(null); } : undefined,
             style: { ...(x.color ? { color: x.color } : x.blue ? { color: "#1d4ed8" } : {}), ...(mvDrag === x.id ? { opacity: .4 } : mvDrag ? { outline: "1px dashed #a78bfa" } : {}) } },
             /* 移动：拖上拖下 / ▲▼（搜索中不能移动） */
@@ -8066,8 +8077,9 @@ function AccSalaryPage({ currentUser }) {
               h("button", { key: "u", title: "往上", disabled: !!sql, onClick: () => moveBy(x.id, -1), style: { border: "none", background: "none", cursor: "pointer", padding: "0 2px", color: "#64748b", fontSize: 12 } }, "▲"),
               h("button", { key: "n", title: "往下", disabled: !!sql, onClick: () => moveBy(x.id, 1), style: { border: "none", background: "none", cursor: "pointer", padding: "0 2px", color: "#64748b", fontSize: 12 } }, "▼")]),
             (() => { const canChk = SAL_CHECK_USERS.some(u => sameUser(u, currentUser)) || isMissionBoss(currentUser);
-              return h("td", { title: (x.slChk ? "✓ 已 check（" + String(x.slChkBy || "").toUpperCase() + "）" + (canChk ? " · 再按一下取消" : "") : canChk ? "按一下打勾 = check 好了" : "") + " · RECEIPT 上传了 PDF / 照片 → NET 自动跳去 Bank Statement / Rencai",
-                onClick: canChk ? () => { if (x.slChk && !window.confirm("取消打勾？（已经跳过去 Bank Statement / Rencai 的不会自动删）")) return; saveRaw(items.map(y => y.id === x.id ? { ...y, slChk: !x.slChk, slChkBy: !x.slChk ? canonUser(currentUser) : null, slChkAt: !x.slChk ? Date.now() : null } : y)); } : undefined,
+              return h("td", { onMouseDown: e => { if (e.button !== 0) return; e.preventDefault(); mdrag.current = { i, moved: false }; },
+                title: "按住这格往上 / 往下拉 = 选几行，再右键一次改颜色 · " + (x.slChk ? "✓ 已 check（" + String(x.slChkBy || "").toUpperCase() + "）" + (canChk ? " · 再按一下取消" : "") : canChk ? "按一下打勾 = check 好了" : "") + " · RECEIPT 上传了 PDF / 照片 → NET 自动跳去 Bank Statement / Rencai",
+                onClick: canChk ? () => { if (msel.length > 1 && msel.includes(x.id)) return; if (x.slChk && !window.confirm("取消打勾？（已经跳过去 Bank Statement / Rencai 的不会自动删）")) return; saveRaw(items.map(y => y.id === x.id ? { ...y, slChk: !x.slChk, slChkBy: !x.slChk ? canonUser(currentUser) : null, slChkAt: !x.slChk ? Date.now() : null } : y)); } : undefined,
                 style: { ...td, textAlign: "center", fontWeight: 800, whiteSpace: "nowrap", cursor: canChk ? "pointer" : "default", ...(x.slChk ? { background: "#dcfce7", color: "#15803d" } : {}) } }, x.slChk ? "✓ " : "", x.lbl === "RC" ? (i + 1) + "RC" : (x.lbl || i + 1)); })(),   /* RC 接着号码：38RC、39RC… */
             h("td", { ...pe(x, "profile"), style: { ...td, minWidth: "calc(" + (Math.max(7, ...rows.map(y => String(y.profile || "").length)) + 1) + "ch + 12px)", ...cs(x, "profile") } }, text(x, "profile", 90)),
             h("td", { ...pe(x, "company"), style: { ...td, minWidth: "calc(" + (Math.max(8, ...rows.map(y => String(y.company || "").length)) + 1) + "ch + 12px)", ...cs(x, "company") } }, text(x, "company", 90)),
@@ -8094,6 +8106,7 @@ function AccSalaryPage({ currentUser }) {
       h("button", { onClick: () => { saveHid(Array.from(new Set([...hid, hidMenu.k]))); setHidMenu(null); }, style: { display: "block", width: "100%", textAlign: "left", border: "none", background: "#fff", padding: "8px 12px", borderRadius: 8, cursor: "pointer", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" } }, "🙈 隐藏这一栏「" + (hidMenu.t || ACC_COLT[hidMenu.k] || hidMenu.k) + "」"),
       hidUser.length > 0 && h("button", { onClick: () => { saveHid([]); setHidMenu(null); }, style: { display: "block", width: "100%", textAlign: "left", border: "none", background: "#fff", padding: "8px 12px", borderRadius: 8, cursor: "pointer", fontWeight: 800, fontSize: 13, whiteSpace: "nowrap" } }, "👁 全部显示（" + hid.length + "）")),
     pop && P && h("div", { onClick: e => e.stopPropagation(), style: { position: "fixed", left: Math.min(pop.x, window.innerWidth - 290), top: Math.min(pop.y + 8, window.innerHeight - 250), zIndex: 9999, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, boxShadow: "0 12px 32px rgba(0,0,0,.2)", padding: 12, width: 270, fontSize: 12, fontWeight: 800, color: "#334155" } },
+      pop.ids && h("div", { style: { marginBottom: 8, background: "#eff6ff", color: "#1d4ed8", borderRadius: 8, padding: "4px 8px", fontWeight: 900 } }, "已选 " + pop.ids.length + " 行 · 一起改"),
       h("div", { style: { marginBottom: 6 } }, "字颜色"),
       h("div", { style: { display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 10 } },
         TXT.map(c => h("button", { key: c, onClick: () => setSty(P.id, pop.f, { c: c === "#000000" ? "" : c }, whole), style: { width: 24, height: 24, borderRadius: 6, border: (PS.c || "#000000") === c ? "2px solid #111" : "1px solid #cbd5e1", background: "#fff", color: c, fontWeight: 900, cursor: "pointer", padding: 0 } }, "A")),
