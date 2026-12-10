@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261210144500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261210150500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7901,7 +7901,7 @@ function AccSalaryPage({ currentUser }) {
     /* NET 一直自动算（10/12/2026）：Salary + ALW + COMM − EPF − SOCSO − EIS − PCB
        EPF / SOCSO / EIS 那几栏是「公司 + 员工」加起来 → 只扣员工那份（照这个 Salary 的比例分）；NETT SALARY（不扣）那种 = Salary + ALW + COMM */
     { const alw = lsNum(y.alw), cm = lsNum(y.comm), gross = sal + alw + cm;
-      if (gross > 0 && !(x.noDed && String(x.net || "").trim() && !(x.autoNet && String(x.net || "").trim() === x.autoNetV))) { try { let ded = 0;   /* NETT SALARY 那种自己打过 NET 的不动 */
+      if (gross > 0 && !x.manNet && !(x.noDed && String(x.net || "").trim() && !(x.autoNet && String(x.net || "").trim() === x.autoNetV))) { try { let ded = 0;   /* NETT SALARY 那种自己打过 NET 的不动 */
         if (!x.noDed) { const o = bsCalcOut({ salary: sal > 0 ? sal : gross, ov: {}, adds: [] }), part = (tot, er, ee) => { const T = er + ee; return T > 0 ? tot * ee / T : 0; };
           ded = part(lsNum(y.epf), o.v("epfEr"), o.v("epfEe")) + part(lsNum(y.socso), o.v("socEr"), o.v("socEe")) + part(lsNum(y.eis), o.v("eisEr"), o.v("eisEe")) + lsNum(y.pcb); }
         const nv = lsFmt(Math.round((gross - ded) * 100) / 100);
@@ -7933,7 +7933,7 @@ function AccSalaryPage({ currentUser }) {
     if (k === "pcb") return cur ? { net: lsFmt(lsNum(cur) - d), autoNet: 0, autoPcb: 0 } : { autoPcb: 0 };
     if (!cur || (x.autoNet && cur === x.autoNetV && String(x.ym || "") > ACC_REF_YM)) return {};
     return { net: lsFmt(lsNum(cur) + d), autoNet: 0 }; };
-  const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, ...netAdj(x, k, v), [k]: v, ...(k === "company" || k === "agent" ? { ["man_" + k]: 1 } : {}), updBy: currentUser, updAt: Date.now() } : x));
+  const upd = (id, k, v) => save(items.map(x => x.id === id ? { ...x, ...netAdj(x, k, v), [k]: v, ...(k === "company" || k === "agent" ? { ["man_" + k]: 1 } : {}), ...(k === "net" ? { manNet: String(v || "").trim() ? 1 : 0, autoNet: 0 } : {}), updBy: currentUser, updAt: Date.now() } : x));
   const add = () => save([...items, { id: uid(), ym, company: "", name: "", agent: "", by: currentUser, at: Date.now() }]);
   const copyPrev = () => { const [y, m] = ym.split("-").map(Number), d = new Date(y, m - 2, 1), pv = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
     const src = items.filter(x => x.ym === pv && !(x.name && endYm[slNameKey(x.name)])); if (!src.length) { window.alert(ymLabel(pv) + " 没有资料"); return; }   /* END 了的人不复制 */
