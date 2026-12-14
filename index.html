@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261214164000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261214170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14388,12 +14388,12 @@ function VerifyPage({
   const [openId, setOpenId] = useState(null);
   const [adding, setAdding] = useState(false);
   /* 只有建立的人（Staff）可以更改 */
-  const canEditV = v => !!v && (sameUser(v.staff, currentUser) || sameUser(v.createdBy, currentUser) || VERIFY_FULL.some(u => sameUser(u, currentUser)));
+  const canEditV = v => !!v && (ownBoss() || sameUser(v.staff, currentUser) || sameUser(v.createdBy, currentUser) || VERIFY_FULL.some(u => sameUser(u, currentUser)));
   /* Mark Verified / Failed / Reopen：每个人都可以按（只能看的 admin 账号除外）；资料还是只有建立的人可以改 */
   const canVerifyV = v => !!v && !READONLY_USERS.includes(canonUser(currentUser));
   const save = v => {
     const old = verifications.find(x => x.id === v.id);
-    if (old && !canEditV(old)) return;
+    if (old && !canEditV(old)) { ownToast(old.createdBy || old.staff || old.owner); return; }
     onSave(old ? verifications.map(x => x.id === v.id ? v : x) : [v, ...verifications]);
     if (old && ((old.remark || "") !== (v.remark || "") || (old.base || "") !== (v.base || "")) && v.clientId && onSyncRemark) onSyncRemark(v);
   };
@@ -14695,6 +14695,11 @@ function VField({
   onChange
 }) {
   const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value || "");
+  const dRef = React.useRef(null);
+  const latest = React.useRef({}); latest.current = { value, onChange };
+  const commit = () => { const d = dRef.current; dRef.current = null; const L = latest.current; if (d != null && d !== (L.value || "")) L.onChange(d); };
+  useEffect(() => () => commit(), []);
   const ref = React.useRef(null);
   const resize = el => {
     if (el) {
@@ -14712,13 +14717,13 @@ function VField({
     return /*#__PURE__*/React.createElement("textarea", {
       ref: ref,
       rows: 1,
-      value: value || "",
+      value: draft,
       placeholder: "—",
       onChange: e => {
-        onChange(e.target.value);
+        setDraft(e.target.value); dRef.current = e.target.value;
         resize(e.target);
       },
-      onBlur: () => setEditing(false),
+      onBlur: () => { commit(); setEditing(false); },
       style: S.vFieldInput
     });
   }
@@ -14727,7 +14732,7 @@ function VField({
       ...S.vFieldText,
       ...(value ? {} : S.vFieldEmpty)
     },
-    onClick: () => setEditing(true),
+    onClick: () => { setDraft(value || ""); dRef.current = null; setEditing(true); },
     title: "Tap to edit"
   }, value || "—");
 }
