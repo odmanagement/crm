@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261214175000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261214180000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7617,7 +7617,9 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
   if (cuse || ause) trs.push(h("tr", { key: "bl" },
     h("td", { colSpan: 9, style: { ...cell, textAlign: "right", fontWeight: 900, color: "#1d4ed8", fontSize: 11.5 } }, "BALANCE"),
     h("td", { style: { ...cell, fontWeight: 900, background: "#dbeafe", color: "#1d4ed8", textAlign: "center" }, title: "TOTAL − CUSTOMER USE − AGENT USE" }, lsFmt(bal)),
-    h("td", { colSpan: 2, style: { ...cell, fontWeight: 800 } }, fr("bl", "note", { fontWeight: 800 }, "")))); /* 后面可以打字（备注） */
+    ...(bsOpenBal(d) ? [h("td", { style: { ...cell, textAlign: "right", fontWeight: 900, fontSize: 11, color: "#0f766e", whiteSpace: "nowrap" } }, "BALANCE + OPENING BAL"),   /* TOTAL + OPENING 搬上来：用 BALANCE + OPENING BAL */
+      h("td", { style: { ...cell, fontWeight: 900, background: "#ccfbf1", color: "#0f766e", textAlign: "center", whiteSpace: "nowrap" }, title: "BALANCE " + lsFmt(bal) + " + OPENING BAL " + lsFmt(bsOpenBal(d)) + "（只是显示，PL Costing 不跟这个）" }, lsFmt(bal + bsOpenBal(d)))]
+      : [h("td", { colSpan: 2, style: { ...cell, fontWeight: 800 } }, fr("bl", "note", { fontWeight: 800 }, ""))]))); /* 后面可以打字（备注） */
   trs.push(h("tr", { key: "t", style: { background: "#f8fafc" } },
     h("td", { colSpan: 6, style: cell }),
     h("td", { style: { ...cell, fontWeight: 900, textAlign: "right" } }, lsFmt(tC)),
@@ -7625,7 +7627,7 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
       return h("td", { style: { ...cell, fontWeight: 900, textAlign: "right" }, title: infoT ? "RECEIVED " + lsFmt(tR) + " + RETURN CUSTOMER / AGENT SALARY " + lsFmt(infoT) : undefined }, lsFmt(tR + infoT)); })(),
     h("td", { style: { ...cell, textAlign: "right", fontWeight: 900, fontSize: 11.5, color: "#a16207" } }, "TOTAL"),
     h("td", { style: { ...cell, fontWeight: 900, background: "#fde047", textAlign: "center" }, title: opClr ? "OVERPAY 已经还了 → 清零" : "TOTAL = CREDIT − RECEIVED（包括 RETURN CUSTOMER / AGENT SALARY，不算 OPENING BAL）" }, lsFmt(opClr ? 0 : tC - tR - rtInfo)),
-    ...(bsOpenBal(d) ? [h("td", { style: { ...cell, textAlign: "right", fontWeight: 900, fontSize: 11, color: "#0f766e", whiteSpace: "nowrap" } }, "TOTAL + OPENING BAL"),
+    ...(bsOpenBal(d) && !(cuse || ause) ? [h("td", { style: { ...cell, textAlign: "right", fontWeight: 900, fontSize: 11, color: "#0f766e", whiteSpace: "nowrap" } }, "TOTAL + OPENING BAL"),
       h("td", { style: { ...cell, fontWeight: 900, background: "#ccfbf1", color: "#0f766e", textAlign: "center", whiteSpace: "nowrap" }, title: "TOTAL + OPENING BAL " + lsFmt(bsOpenBal(d)) + "（只是显示，PL Costing 不跟这个）" }, lsFmt((opClr ? 0 : tC - tR - rtInfo) + bsOpenBal(d)))]
       : [h("td", { style: cell }), h("td", { style: cell })])));   /* 右下角不用再显示 AGENT USE（上面已经有一行） */
   /* ===== 像 Google Sheets：右键格子 → 换字颜色 / 底色 / 粗体 / 划线（跟着格子的位置，存在 bankStmt.sty） ===== */
