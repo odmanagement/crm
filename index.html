@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261214113000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261214113500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6460,7 +6460,7 @@ function LendingFeePage({ currentUser }) {
         if (pays.length && tbEl) {
           const tb = lsNum(tbEl.textContent), remain = lfTbRemain(n, tb), ord = k => ["1ST", "2ND", "3RD"][k] || (k + 1) + "TH";
           const row = (label, amt, col) => '<div class="totrow lf-tb" style="border:none;"><div class="tlbl" style="text-align:left; padding-left:14px; font-weight:normal;">' + label + '</div><div class="pamt" style="' + (col ? "color:" + col + ";" : "") + '">' + amt + '</div></div>';
-          let html = pays.map((p, k) => row("↳ " + ord(k) + " PAYMENT" + (p.date ? " (" + dtDMY(p.date) + (p.time ? " " + p.time : "") + ")" : ""), lsFmt(p.amount))).join("");
+          let html = pays.map((p, k) => row("↳ " + ord(k) + " PAYMENT" + (p.date ? " (" + dtDMY(p.date) + (p.time ? " " + p.time : "") + ")" : ""), lsFmt(p.amount) + '<span style="font-size:11px;margin-left:3px;">✅</span>')).join("");   /* 已经给了的 payment → ✅ */
           if (Math.abs(remain) >= 0.005) html += row("↳ BALANCE" + (n.toBankSkip ? " (SKIP)" : n.toBankDate ? " (" + dtDMY(n.toBankDate) + ")" : ""), lsFmt(remain), "#c00");
           d.querySelectorAll(".lf-tb").forEach(x => x.remove());
           tbEl.parentElement.insertAdjacentHTML("afterend", html);
