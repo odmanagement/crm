@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261214170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261214171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8611,7 +8611,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         return [ty, rf.trim()].filter(Boolean).join(" · "); };
       /* 已经有的（日期 + 数目 + 来自谁一样）→ 不重复加 */
       const sig = x => [x.date, x.in || "", x.out || "", String(x.from0 || x.from || "").toUpperCase()].join("|"), have = tx.reduce((m, x) => (m[sig(x)] = (m[sig(x)] || 0) + 1, m), {});   /* 用数量算重复（同一天同数目可以有两笔） */
-      let dup = 0, lastD = ""; const batch = "imp" + Date.now(), add = []; arr.slice(start).forEach(r => { if (!r) return; let d = toIso(r[cD]); if (d) lastD = d; else if (String(r[cD] == null ? "" : r[cD]).trim() === "") d = lastD;   /* 同一天下面几行没写日期 → 用上面的日期 */ const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
+      let dup = 0, lastD = ""; const batch = "imp" + Date.now(), add = []; arr.slice(start).forEach(r => { if (!r) return; let d = toIso(r[cD]); if (d && typeof r[cD] === "number" && lastD) { const [y, mo, dd] = d.split("-"); const alt = +dd <= 12 && mo !== dd ? y + "-" + dd + "-" + mo : ""; if (alt && d < lastD && alt >= lastD) d = alt; else if (alt && alt >= lastD && Math.abs(new Date(alt) - new Date(lastD)) < Math.abs(new Date(d) - new Date(lastD))) d = alt; }   /* Excel 把 5/11 当成 5月11号（美国格式）→ 换回 5/11 = 11月5号 */ if (d) lastD = d; else if (String(r[cD] == null ? "" : r[cD]).trim() === "") d = lastD;   /* 同一天下面几行没写日期 → 用上面的日期 */ const i = cI >= 0 ? N(r[cI]) : 0, o = cO >= 0 ? N(r[cO]) : 0; if (!d || (!i && !o)) return;
         const rec = { id: uid(), date: d, remark: rmkOf(r), in: i ? lsFmt(Math.abs(i)) : "", out: o ? lsFmt(Math.abs(o)) : "", from: cF >= 0 ? String(r[cF] || "").trim() : "", receipt: [], by: me, at: Date.now(), imp: batch };
         if (have[sig(rec)] > 0) { have[sig(rec)]--; dup++; return; } add.push(rec); });
       if (!add.length && dup) { alert("这 " + dup + " 笔已经导入过了，没有新的"); return; }
