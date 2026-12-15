@@ -95,7 +95,7 @@ sup{font-size:.62em;line-height:0}
 </div>
 
 <div class="card"><h2>员工签收 <small>员工签名 + 签收日期（跟员工资料一起存）</small></h2><div class="grid g3">
- <div><label class="f">员工签名 <small>（上传照片 / 截图，会自动去白底）</small></label><div class="up"><div class="th" id="thEsig">无</div><label class="btn">上传<input type="file" accept="image/*" id="fEsig"></label><button class="btn del" id="rmEsig">✕</button></div></div>
+ <div><label class="f">员工签名 <small>（上传、按「粘贴」或直接 Ctrl+V；自动去白底）</small></label><div class="up"><div class="th" id="thEsig">无</div><label class="btn">上传<input type="file" accept="image/*" id="fEsig"></label><button class="btn" id="pEsig">📋 粘贴</button><button class="btn del" id="rmEsig">✕</button></div></div>
  <div><label class="f">签收日期 <small>（空白 = 留横线给员工手写）</small></label><input id="accDate" type="date"></div>
 </div></div>
 <div class="card"><h2>公司资料 &amp; 签名人 <small>填一次就记住（存在这台电脑）</small></h2>
@@ -175,6 +175,10 @@ function clean(file,cb){var r=new FileReader();r.onload=function(){var im=new Im
   var d=x.getImageData(0,0,c.width,c.height),p=d.data,L=[];for(var i=0;i<p.length;i+=16)L.push((p[i]+p[i+1]+p[i+2])/3);L.sort(function(a,b){return a-b});var bg=L[Math.floor(L.length*.6)],th=bg-35;for(var i=0;i<p.length;i+=4){var l=(p[i]+p[i+1]+p[i+2])/3,a=Math.max(0,Math.min(255,(th-l)*4));p[i]=Math.min(p[i],60);p[i+1]=Math.min(p[i+1],60);p[i+2]=Math.min(p[i+2],80);p[i+3]=a}x.putImageData(d,0,0);var x0=c.width,y0=c.height,x1=0,y1=0;for(var yy=0;yy<c.height;yy++)for(var xx=0;xx<c.width;xx++)if(p[(yy*c.width+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}if(x1>x0&&y1>y0){var c2=document.createElement('canvas');c2.width=x1-x0+6;c2.height=y1-y0+6;c2.getContext('2d').drawImage(c,x0-3,y0-3,c2.width,c2.height,0,0,c2.width,c2.height);c=c2}cb(c.toDataURL('image/png'))};im.src=r.result};r.readAsDataURL(file)}
 $('fEsig').onchange=function(){if(this.files[0])clean(this.files[0],function(d){esig=d;update()});this.value=''};
 $('rmEsig').onclick=function(){esig='';update()};
+function useBlob(b){clean(b,function(d){esig=d;update();toast('签名已贴上')})}
+document.addEventListener('paste',function(e){var it=(e.clipboardData||{}).items||[];for(var i=0;i<it.length;i++){if(it[i].type.indexOf('image')===0){e.preventDefault();useBlob(it[i].getAsFile());return}}});
+$('pEsig').onclick=function(){if(!navigator.clipboard||!navigator.clipboard.read){toast('这个浏览器请直接按 Ctrl+V');return}
+  navigator.clipboard.read().then(function(items){for(var i=0;i<items.length;i++){var t=items[i].types.filter(function(x){return x.indexOf('image')===0})[0];if(t){items[i].getType(t).then(useBlob);return}}toast('剪贴板里没有图片')}).catch(function(){toast('不能读取剪贴板，请直接按 Ctrl+V')})};
 function setAll(cls,t){Array.prototype.forEach.call(document.querySelectorAll('.'+cls),function(e){e.textContent=t})}
 function update(){
   saveCo();
