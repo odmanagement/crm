@@ -122,4 +122,148 @@ try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d)Object.keys(d).fo
 try{const c=JSON.parse(localStorage.getItem(CO)||'null');if(c&&$('cA1'))Object.keys(c).forEach(i=>$(i).value=c[i]);}catch(e){}
 function printPDF(){const old=document.title;document.title='BL - '+(v('fName').toUpperCase()||'EMPLOYEE');window.print();setTimeout(()=>document.title=old,500);}
 fillSel();IDS.forEach(i=>{if(DEF[i])$(i).value=DEF[i];});if($('fDate'))$('fDate').value=todayISO();render();
-</script></body></html>
+</script><script>
+(function(){
+if(window.__esgLoaded)return;window.__esgLoaded=true;
+var D=document;
+function el(t,a,h){var e=D.createElement(t);for(var k in a)e.setAttribute(k,a[k]);if(h!=null)e.innerHTML=h;return e}
+function g(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function s(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function esc(t){return String(t||'').replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+var MO=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function ord(d){var x=['th','st','nd','rd'],v=d%100;return x[(v-20)%10]||x[v]||x[0]}
+function ld(v){var p=(v||'').split('-');return p.length===3?(+p[2])+ord(+p[2])+' '+MO[+p[1]-1]+' '+p[0]:''}
+
+/* ---------- styles + UI ---------- */
+var css='@media print{.esg-ui{display:none!important}}'+
+'.esg-ui{font-family:-apple-system,"Segoe UI",Roboto,Arial,"Microsoft YaHei",sans-serif;font-size:13px;color:#1f2a3a}'+
+'.esg-btn{position:fixed;right:18px;bottom:18px;z-index:99999;background:#1d3557;color:#fff;border:none;border-radius:22px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)}'+
+'.esg-pn{position:fixed;right:18px;bottom:66px;z-index:99999;width:300px;background:#fff;border:1px solid #dfe5ee;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:14px;display:none}'+
+'.esg-pn h4{margin:0 0 4px;font-size:14px;color:#1d3557}.esg-pn .who{font-size:12px;color:#6b7686;margin-bottom:10px}'+
+'.esg-pn .th{height:70px;border:1px dashed #cfd7e3;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#f8fafc;color:#9aa3b2;font-size:12px;overflow:hidden;margin-bottom:8px}'+
+'.esg-pn .th img{max-width:100%;max-height:100%}'+
+'.esg-pn .row{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}'+
+'.esg-pn button,.esg-pn label.b{border:1px solid #cfd7e3;background:#fff;border-radius:7px;padding:6px 10px;font-size:12.5px;cursor:pointer;color:#1f2a3a}'+
+'.esg-pn input[type=date]{padding:6px 8px;border:1px solid #cfd7e3;border-radius:7px;font-size:13px;width:100%;box-sizing:border-box}'+
+'.esg-pn .lb{font-size:11px;color:#6b7686;margin:4px 0 3px}'+
+'.esg-pn .hint{font-size:11px;color:#8a93a3;margin-top:8px;line-height:1.5}'+
+'.esg-tt{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d3557;color:#fff;padding:8px 14px;border-radius:8px;font-size:13px;z-index:100000;opacity:0;transition:.25s;pointer-events:none}';
+D.head.appendChild(el('style',{},css));
+var btn=el('button',{'class':'esg-ui esg-btn',type:'button'},'✍ 员工签名');
+var pn=el('div',{'class':'esg-ui esg-pn'},
+ '<h4>员工签收</h4><div class="who" id="esgWho"></div>'+
+ '<div class="th" id="esgTh">无签名</div>'+
+ '<div class="row"><label class="b">上传<input type="file" accept="image/*" id="esgFile" style="display:none"></label><button type="button" id="esgPaste">📋 粘贴</button><button type="button" id="esgRm" style="color:#c0392b">✕ 删除</button></div>'+
+ '<div class="lb">签收日期（空白 = 留横线手写）</div><input type="date" id="esgDate">'+
+ '<label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:12.5px"><input type="checkbox" id="esgShow" checked> 信里显示员工签名 / 签收栏</label>'+
+ '<div class="hint">也可以复制签名图片后直接按 Ctrl+V。白底会自动去掉，按员工名字自动记住。</div>');
+var tt=el('div',{'class':'esg-ui esg-tt'},'');
+D.body.appendChild(btn);D.body.appendChild(pn);D.body.appendChild(tt);
+btn.onclick=function(){pn.style.display=pn.style.display==='block'?'none':'block'};
+function toast(t){tt.textContent=t;tt.style.opacity=1;clearTimeout(tt._t);tt._t=setTimeout(function(){tt.style.opacity=0},1700)}
+var $=function(i){return D.getElementById(i)};
+
+/* ---------- find name / IC inputs ---------- */
+function lbl(i){var t=(i.id||'')+' '+(i.name||'')+' '+(i.placeholder||'');
+  if(i.id){var l=D.querySelector('label[for="'+i.id+'"]');if(l)t+=' '+l.textContent}
+  var p=i.closest('label');if(p)t+=' '+p.textContent;
+  var pr=i.previousElementSibling;if(pr&&/LABEL|SPAN|DIV/.test(pr.tagName))t+=' '+pr.textContent;
+  var par=i.parentElement;if(par){var l2=par.querySelector('label');if(l2)t+=' '+l2.textContent}
+  return t}
+function findIn(re,bad){var a=D.querySelectorAll('input');for(var k=0;k<a.length;k++){var i=a[k];if(i.closest('.esg-ui'))continue;var ty=(i.type||'text').toLowerCase();if(ty!=='text'&&ty!=='search')continue;var t=lbl(i);if(re.test(t)&&!bad.test(t))return i}return null}
+var BAD=/company|co[_ ]?name|sign|bank|file|ref|position|dept|depart|contact|title|father|mother|spouse|designation|pos\b|职位|公司|签名/i;
+var nameEl=$('fName')||$('name')||$('empName')||$('eName')||findIn(/name|nama|名字|姓名/i,BAD);
+var icEl=$('fIC')||$('ic')||$('fIc')||findIn(/\bic\b|nric|i\/c|身份证/i,/bank|company|tax|epf|socso/i);
+function NM(){return nameEl?(nameEl.value||'').trim().toUpperCase():'(default)'}
+function IC(){return icEl?(icEl.value||'').trim():''}
+
+/* ---------- storage ---------- */
+var FK='esg::'+(location.pathname.split('/').pop()||D.title);
+var cur=null,sig='',dt='';
+function load(){var a=g(FK,{})[cur]||{};sig=a.sig||'';dt=a.date||'';$('esgDate').value=dt}
+function save(){var a=g(FK,{});if(sig||dt)a[cur]={sig:sig,date:dt};else delete a[cur];if(!s(FK,a))toast('图片太大，存不进浏览器')}
+$('esgShow').checked=g(FK+'::show',true);
+$('esgShow').onchange=function(){s(FK+'::show',this.checked);place()};
+
+/* ---------- image cleaning ---------- */
+function clean(file,cb){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var k=Math.min(1,520/im.width),c=D.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));var x=c.getContext('2d');x.drawImage(im,0,0,c.width,c.height);
+  var d=x.getImageData(0,0,c.width,c.height),p=d.data,L=[];for(var i=0;i<p.length;i+=16)L.push((p[i]+p[i+1]+p[i+2])/3);L.sort(function(a,b){return a-b});var th=L[Math.floor(L.length*.6)]-35;
+  for(var i=0;i<p.length;i+=4){var l=(p[i]+p[i+1]+p[i+2])/3;if(p[i+3]<20){p[i+3]=0;continue}p[i+3]=Math.max(0,Math.min(255,(th-l)*4));p[i]=Math.min(p[i],60);p[i+1]=Math.min(p[i+1],60);p[i+2]=Math.min(p[i+2],80)}x.putImageData(d,0,0);
+  var x0=c.width,y0=c.height,x1=0,y1=0;for(var yy=0;yy<c.height;yy++)for(var xx=0;xx<c.width;xx++)if(p[(yy*c.width+xx)*4+3]>40){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}
+  if(x1>x0&&y1>y0){var c2=D.createElement('canvas');c2.width=x1-x0+6;c2.height=y1-y0+6;c2.getContext('2d').drawImage(c,x0-3,y0-3,c2.width,c2.height,0,0,c2.width,c2.height);c=c2}cb(c.toDataURL('image/png'))};im.src=r.result};r.readAsDataURL(file)}
+function use(b){clean(b,function(d){sig=d;save();paint();toast('签名已贴上')})}
+$('esgFile').onchange=function(){if(this.files[0])use(this.files[0]);this.value=''};
+$('esgRm').onclick=function(){sig='';save();paint()};
+$('esgDate').onchange=function(){dt=this.value;save();paint()};
+D.addEventListener('paste',function(e){var it=(e.clipboardData||{}).items||[];for(var i=0;i<it.length;i++){if(it[i].type.indexOf('image')===0){e.preventDefault();e.stopPropagation();use(it[i].getAsFile());return}}},true);
+$('esgPaste').onclick=function(){if(!navigator.clipboard||!navigator.clipboard.read){toast('请直接按 Ctrl+V');return}
+  navigator.clipboard.read().then(function(items){for(var i=0;i<items.length;i++){var t=items[i].types.filter(function(x){return x.indexOf('image')===0})[0];if(t){items[i].getType(t).then(use);return}}toast('剪贴板里没有图片')}).catch(function(){toast('不能读取剪贴板，请直接按 Ctrl+V')})};
+
+/* ---------- locate the letter page ---------- */
+function vis(e){var st=getComputedStyle(e);return st.display!=='none'&&st.visibility!=='hidden'}
+function isUI(e){return !!(e.closest('.esg-ui,.no-print,.noprint,.np,.controls,.panel,.form,form,.card,.toolbar,.bar,aside,nav'))}
+function findSheet(){var best=null,ba=1e18,all=D.querySelectorAll('div,section,article,main');
+  for(var i=0;i<all.length;i++){var e=all[i];if(e.closest('.esg-ui'))continue;var r=e.getBoundingClientRect();if(r.width<560||r.width>1000||r.height<700)continue;if(!vis(e))continue;
+    if(!/[A-Za-z]{3}/.test(e.textContent||''))continue;var ar=r.width*r.height;if(ar<=ba*1.02){best=e;ba=Math.min(ar,ba)}}
+  return best}
+function ownText(e){var t='';for(var n=e.firstChild;n;n=n.nextSibling)if(n.nodeType===3)t+=n.nodeValue;return t.replace(/\s+/g,' ').trim()}
+function leaves(root){var out=[],w=D.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);while(w.nextNode()){var e=w.currentNode;if(e.closest('.esg-ui,.esg-ov'))continue;if(!vis(e))continue;var t=ownText(e);if(t)out.push([e,t])}return out}
+
+var ov=null,blk=null;
+function ensure(sheet){if(getComputedStyle(sheet).position==='static')sheet.style.position='relative';
+  if(!ov||ov.parentNode!==sheet){if(ov&&ov.parentNode)ov.parentNode.removeChild(ov);ov=el('div',{'class':'esg-ov',style:'position:absolute;left:0;top:0;width:0;height:0;z-index:50;pointer-events:none'});sheet.appendChild(ov)}}
+function charLeft(e,re){var n=null;for(var c=e.firstChild;c;c=c.nextSibling)if(c.nodeType===3&&re.test(c.nodeValue)){n=c;break}if(!n)return null;var m=n.nodeValue.search(re);var rg=D.createRange();rg.setStart(n,m);rg.setEnd(n,m+1);var r=rg.getBoundingClientRect();return r.left}
+
+function place(){
+  var sheet=findSheet();if(!sheet)return;ensure(sheet);
+  var show=$('esgShow').checked,R=sheet.getBoundingClientRect(),sc=R.width/(sheet.offsetWidth||R.width)||1;
+  function X(v){return (v-R.left)/sc}function Y(v){return (v-R.top)/sc}
+  var L=leaves(sheet),ai=-1;
+  for(var i=0;i<L.length;i++)if(/accept|acknowledg/i.test(L[i][1]))ai=i;
+  var sEl=null,dEl=null;
+  if(ai>=0){for(var j=ai;j<L.length;j++){if(/^\s*(employee'?s?\s+)?signature\b|^\s*signed\s+by\b/i.test(L[j][1]))sEl=L[j];else if(sEl&&/^\s*date\b/i.test(L[j][1])&&!dEl)dEl=L[j]}}
+  var h='';
+  if(sEl){ /* existing acceptance section */
+    if(blk&&blk.parentNode){blk.parentNode.removeChild(blk);blk=null}
+    if(show&&sig){var r=sEl[0].getBoundingClientRect(),t=sEl[1],x,y;
+      if(/[_.…]{3,}/.test(t)){x=charLeft(sEl[0],/[_.…]/)||r.left+70;y=r.bottom-3}
+      else if(/:/.test(t)&&t.length>11){x=charLeft(sEl[0],/:/)+12;y=r.bottom-3}
+      else{x=r.left+4;y=r.top-1}
+      if(/:\s*$/.test(t)){x=r.right+6;y=r.bottom-2}
+      h+='<img src="'+sig+'" style="position:absolute;left:'+X(x)+'px;top:'+(Y(y)-42)+'px;height:44px;max-width:180px;object-fit:contain;object-position:left bottom">'}
+    if(show&&dt&&dEl){var r2=dEl[0].getBoundingClientRect(),t2=dEl[1],x2,y2;
+      if(/[_.…]{3,}/.test(t2)){x2=charLeft(dEl[0],/[_.…]/)||r2.left+40;y2=r2.bottom-4}
+      else if(/:\s*$/.test(t2)){x2=r2.right+6;y2=r2.bottom-4}
+      else{x2=r2.left+4;y2=r2.top-3}
+      h+='<div style="position:absolute;left:'+X(x2)+'px;top:'+(Y(y2)-15)+'px;font-size:10.5pt;line-height:15px;white-space:nowrap;background:transparent">'+esc(ld(dt))+'</div>'}
+    ov.innerHTML=h;
+  } else { /* add acknowledgement block at bottom */
+    ov.innerHTML='';
+    if(!blk){blk=el('div',{'class':'esg-ov esg-blk',style:'position:absolute;z-index:40;font-size:9.2pt;line-height:1.35;color:#000'});sheet.appendChild(blk)}
+    blk.style.display=show?'':'none';if(!show)return;
+    var maxB=0,minL=1e9,ftTop=null,H=sheet.offsetHeight,W=sheet.offsetWidth;var rMaxB=0;
+    for(var k=0;k<L.length;k++){var e=L[k][0];if(e.closest('.esg-blk'))continue;var rr=e.getBoundingClientRect();if(rr.width<1||rr.height<1)continue;
+      var b=Y(rr.bottom),tp=Y(rr.top),lf=X(rr.left);
+      if(tp>H-110&&(/foot|ft\b|ftw/i.test(e.className+' '+(e.parentElement?e.parentElement.className:''))||getComputedStyle(e).position==='absolute'||tp>H-70)){ftTop=ftTop===null?tp:Math.min(ftTop,tp);continue}
+      if(b>maxB)maxB=b;if(X(rr.right)>W*0.52&&b>rMaxB)rMaxB=b;if(lf>15&&lf<minL&&L[k][1].length>25)minL=lf}
+    var imgs=sheet.querySelectorAll('img');for(var q=0;q<imgs.length;q++){var im=imgs[q];if(im.closest('.esg-ov'))continue;var ri=im.getBoundingClientRect();if(ri.width<2)continue;var bi=Y(ri.bottom);if(bi<H-90&&bi>maxB)maxB=bi;if(X(ri.right)>W*0.5&&bi>rMaxB)rMaxB=bi}
+    if(minL>W/2||minL===1e9)minL=W*0.11;
+    var BH=96,limit=(ftTop!==null?ftTop-8:H-40)-BH,top=maxB+18;if(top>limit)top=Math.max(maxB+4,limit);
+    var side=(maxB+18+BH>limit+BH)||(top<maxB+18);var sw=side?' style="width:150px"':' style="width:200px"',dw=side?' style="width:110px"':' style="width:170px"',gap=side?18:46;
+    if(side){top=Math.min(limit+20,Math.max(rMaxB+12,limit-30));blk.style.left=(W*0.5)+'px'}else blk.style.left=minL+'px';
+    blk.style.right=Math.max(30,minL)+'px';blk.style.top=top+'px';
+    var nm=NM()==='(default)'?'':NM(),ic=IC();
+    blk.innerHTML='<div style="border-top:.8pt dashed #444;padding-top:5px;font-weight:bold;font-size:8.6pt;letter-spacing:1pt">EMPLOYEE ACKNOWLEDGEMENT</div>'+
+      '<div style="margin-top:2px">I, <b>'+esc(nm)+'</b>'+(ic?' (NRIC No.: '+esc(ic)+')':'')+', hereby acknowledge receipt of this letter.</div>'+
+      '<div style="display:flex;gap:'+gap+'px;margin-top:2px"><div'+sw+'><div style="height:36px;position:relative">'+(sig?'<img src="'+sig+'" style="position:absolute;left:6px;bottom:-4px;max-height:42px;max-width:'+(side?140:190)+'px">':'')+'</div><div style="border-top:.8pt solid #000;padding-top:1px;font-size:8.5pt">Signature</div></div>'+
+      '<div'+dw+'><div style="height:36px;display:flex;align-items:flex-end;padding-left:4px">'+esc(ld(dt))+'</div><div style="border-top:.8pt solid #000;padding-top:1px;font-size:8.5pt">Date</div></div></div>';
+  }
+}
+function paint(){$('esgTh').innerHTML=sig?'<img src="'+sig+'">':'无签名';$('esgWho').textContent='员工：'+(NM()==='(default)'?'（这份没有名字栏）':(NM()||'（先在上面填名字）'));place()}
+setInterval(function(){var n=NM();if(n!==cur){cur=n;load()}paint()},600);
+window.addEventListener('beforeprint',function(){paint()});
+cur=NM();load();setTimeout(paint,300);
+})();
+
+</script>
+</body></html>
