@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261215125000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261215143000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7329,7 +7329,7 @@ function BsPeopleLoader() {
           const dt = bsNormDmy(x.date);
           months.push({ date: dt, amt: lsFmt(o.er + o.ee), costed: x.costed === true ? "a" : (x.costed || ""), costedAt: x.costedAt || 0, cid: x.id || ("i" + i) }); }); } catch (e) {}
       /* Bank Statement 的 Balance（黄色格子）：Credited + Fees + Backdate − Received − Boss Take − Return Salary */
-      let bal = "", cuse = "", ause = ""; try { const cu = bsCustUse(bs) - rtUseSum(rtL, p.name, "cust"), au = bsAgentUse(bs) - rtUseSum(rtL, p.name, "agent"), v = (bs.opPaid ? 0 : bsCr(bs) - bsTot(bs.received) - rcSum(p.name) - rtUseSum(rtL, p.name, "cust") - rtUseSum(rtL, p.name, "agent")) - cu - au;   /* RETURN CUSTOMER / AGENT 算进 RECEIVED（跟 Bank Statement 一样） */ if (bsTot(bs.credits)) bal = lsFmt(v); if (cu) cuse = lsFmt(cu); if (au) ause = lsFmt(au); } catch (e) {}   /* AGENT USE 也扣掉，另外一行放去 Part C */
+      let bal = "", balOp = "", cuse = "", ause = ""; try { const cu = bsCustUse(bs) - rtUseSum(rtL, p.name, "cust"), au = bsAgentUse(bs) - rtUseSum(rtL, p.name, "agent"), v = (bs.opPaid ? 0 : bsCr(bs) - bsTot(bs.received) - rcSum(p.name) - rtUseSum(rtL, p.name, "cust") - rtUseSum(rtL, p.name, "agent")) - cu - au;   /* RETURN CUSTOMER / AGENT 算进 RECEIVED（跟 Bank Statement 一样） */ if (bsTot(bs.credits)) { bal = lsFmt(v); balOp = lsFmt(v + bsOpenBal(bs)); } if (cu) cuse = lsFmt(cu); if (au) ause = lsFmt(au); } catch (e) {}   /* AGENT USE 也扣掉，另外一行放去 Part C */
       /* Verify 的 Salary：跟 Bank Statement 最近一个月的 Salary 计算（Basic + Allowance + Commission − EPF − SOCSO − EIS − PCB，员工那边） */
       let salItems = null;
       try { const crs = (bs.credits || []).filter(x => x && x.calc); const c = crs.length ? crs[crs.length - 1].calc : (lsNum(bs.salary) ? { salary: bs.salary, ov: {}, adds: [] } : null);
@@ -7349,7 +7349,7 @@ function BsPeopleLoader() {
       let lastCr = 0; try { const cr4 = bs.credits || [], st4 = cr4.findIndex(x => x && x.stop); let best = "";
         cr4.forEach((x, i) => { if (!x || (st4 >= 0 && i >= st4) || !lsNum(x.amount)) return; const d = x.date ? bsDmy2Iso(bsNormDmy(x.date)) : ""; if (d >= best) { best = d; lastCr = lsNum(x.amount); } }); } catch (e) {}
       let firstDate = ""; try { (bs.credits || []).forEach(x => { const d = x && x.date ? bsDmy2Iso(bsNormDmy(x.date)) : ""; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!firstDate || d < firstDate)) firstDate = d; }); } catch (e) {}
-      out.push({ owner: canonUser(p.owner || p.by || (bs && bs.by) || ""), lastCr, cuse, ause, noSal: bs.startType === "blue", ended: !!bs.ended, endAt: bs.ended ? (bs.ended.at || 1) : 0, started: bs.started ? (bs.started.at || 1) : 0, company: String(bs.company || "").trim(), topK: String(((bs.cells || {})["0_k"]) || "").trim().toUpperCase(), salSets, firstDate, nMon, salItems, name: String(p.name).trim().toUpperCase(), agent: String(mm ? mm[1] : (bs.agent || "")).trim().toUpperCase(), cf: String(((agreePctOf(agDr, p.name) || {}).pct) || (mm ? mm[2] : (bs.cf || ""))).trim(), epf, soc, bd, months, bal, store, pid: p.id }); });
+      out.push({ owner: canonUser(p.owner || p.by || (bs && bs.by) || ""), lastCr, cuse, ause, noSal: bs.startType === "blue", ended: !!bs.ended, endAt: bs.ended ? (bs.ended.at || 1) : 0, started: bs.started ? (bs.started.at || 1) : 0, company: String(bs.company || "").trim(), topK: String(((bs.cells || {})["0_k"]) || "").trim().toUpperCase(), salSets, firstDate, nMon, salItems, name: String(p.name).trim().toUpperCase(), agent: String(mm ? mm[1] : (bs.agent || "")).trim().toUpperCase(), cf: String(((agreePctOf(agDr, p.name) || {}).pct) || (mm ? mm[2] : (bs.cf || ""))).trim(), epf, soc, bd, months, bal, balOp, store, pid: p.id }); });   /* balOp = BALANCE + OPENING BAL（Summary 用） */
     /* 同一个名字有两份（人才 / 一般）→ 有 Bank Statement 月份的放前面 */
     out.sort((x, y) => (y.months.length ? 1 : 0) - (x.months.length ? 1 : 0));
     window.__crmBsPeople = out;
@@ -8953,8 +8953,8 @@ function SalesSummaryPage({ currentUser }) {
     const rankBp = p => (p.started ? 8 : 0) + (p.store === "bank_stmt_people_rencai" ? 4 : 0) + (String(p.bal || "").trim() || p.ause || p.cuse ? 2 : 0) + ((p.months || []).length ? 1 : 0);
     const best = L => L.length ? L.slice().sort((x, y) => rankBp(y) - rankBp(x))[0] : null;
     const findBp = n => { const k = key(n), L = loose(n); return best(bpAll.filter(p => key(p.name) === k)) || best(bpAll.filter(p => loose(p.name) === L)) || best(bpAll.filter(p => { const q = loose(p.name); return q.length > 5 && L.length > 5 && (q.startsWith(L + " ") || L.startsWith(q + " ")); })); };
-    const bothK = (() => { const a = new Set(), r = new Set(), o = new Set(); bpAll.forEach(p => { if (p.started && !p.ended && Math.abs(lsNum(p.bal) + lsNum(p.ause) + lsNum(p.cuse)) > 0.005) (p.store === "bank_stmt_people_rencai" ? r : a).add(key(p.name)); }); a.forEach(k => { if (r.has(k)) o.add(k); }); return o; })();
-    const fromBp = (p, nm, i) => { const k = key(nm), bal = lsNum(p.bal), au = lsNum(p.ause), cu = lsNum(p.cuse), tot = r2(bal + au + cu), run = bad.has(key(p.name)) || bad.has(k);
+    const bothK = (() => { const a = new Set(), r = new Set(), o = new Set(); bpAll.forEach(p => { if (p.started && !p.ended && Math.abs(lsNum(p.balOp || p.bal) + lsNum(p.ause) + lsNum(p.cuse)) > 0.005) (p.store === "bank_stmt_people_rencai" ? r : a).add(key(p.name)); }); a.forEach(k => { if (r.has(k)) o.add(k); }); return o; })();
+    const fromBp = (p, nm, i) => { const k = key(nm), bal = lsNum(p.balOp != null && p.balOp !== "" ? p.balOp : p.bal),   /* CUSTOMER BANK 跟 BS / Rencai 的 TOTAL + OPENING BAL */ au = lsNum(p.ause), cu = lsNum(p.cuse), tot = r2(bal + au + cu), run = bad.has(key(p.name)) || bad.has(k);
       return { k, name: k, bank: run ? 0 : bal, au: run ? 0 : au, cu: run ? 0 : cu, run: run ? tot : 0, tot, co: coOf[key(p.name)] || coOf[k] || "", rc: p.store === "bank_stmt_people_rencai", ended: p.ended, note: notes.get(k) || notes.get(key(p.name)) || "", st: p.started || 0, ord: i, dupBoth: bothK.has(key(p.name)), agent: String(p.agent || "").toUpperCase(), off: !!p.ended || !p.started }; };
     const shAll = (Array.isArray(shL) ? shL : []).filter(x => x && x.id !== "__seed" && key(x.name)).sort((a, b) => (a.ord || 0) - (b.ord || 0));
     const used = new Set(), seen = new Set(), list0 = [];
