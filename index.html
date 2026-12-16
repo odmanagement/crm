@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216144000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216144500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7009,6 +7009,8 @@ function costSyncData(data, p, L, opt) {
   const isSal = r => /^(?:SALARY|EPF\/SOCSO\/PCB) - /.test(N(r));
   const A = parts.partABody = parts.partABody || [], C = parts.partCBody = parts.partCBody || [];
   const putA = row => { const i = A.findIndex(r => r.pinned); if (i >= 0) A.splice(i, 0, row); else A.push(row); };
+  /* 自动的数目跟着来源；但是自己手动改过（跟上次自动给的 bsAmt 不一样）→ 留着自己改的，不会被盖回去 */
+  const fol = (r, v) => { const man = r.bsAmt !== undefined && r.bsAmt !== "" && Math.abs(lsNum(r.amt) - lsNum(r.bsAmt)) > 0.005; if (man) return; if (r.amt !== v) r.amt = v; if (r.bsAmt !== v) r.bsAmt = v; };
   /* Bank Statement 选「PAYSLIP BANKSTATEMENT」→ PL Costing 不放每个月的 EPF/SOCSO/PCB 行（已经有的也拿掉） */
   if (p && p.noSal) [A, C].forEach(arr => { for (let i = arr.length - 1; i >= 0; i--) if (isSal(arr[i])) arr.splice(i, 1); });
   const months = ((p && !p.noSal && p.months) || []).map(m => ({ ...m, name: BS_SAL_PFX + bsNormDmy(m.date) }));
@@ -7049,15 +7051,15 @@ function costSyncData(data, p, L, opt) {
   } else missing.filter(m => !m.costed).forEach(m => C.push(rowC(m)));
   /* Lending：自动加的行数目 / % 跟着；新加的 Settlement：(A) → Part A（没有 ×），(A.A) → Part A.A Charges（跟着 %） */
   if (L) { const la = {}, laa = {}; L.a.forEach(x => la[x.name] = x); L.aa.forEach(x => laa[x.name] = x);
-    A.forEach(r => { const x = r.auto && la[N(r)]; if (x && r.amt !== x.amt) r.amt = x.amt; });
-    C.forEach(r => { const x = r.auto && laa[N(r)]; if (x) { if (r.amt !== x.amt) r.amt = x.amt; if (x.pct !== "" && r.mult !== x.pct) r.mult = x.pct; } });
+    A.forEach(r => { const x = r.auto && la[N(r)]; if (x) fol(r, x.amt); });
+    C.forEach(r => { const x = r.auto && laa[N(r)]; if (x) { fol(r, x.amt); if (x.pct !== "" && r.mult !== x.pct) r.mult = x.pct; } });
     const haveL = new Set([...A, ...C].map(N));
-    L.a.forEach(x => { if (!haveL.has(x.name)) { putA({ name: x.name, amt: x.amt, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); haveL.add(x.name); } });
-    L.aa.forEach(x => { if (!haveL.has(x.name)) { C.push({ name: x.name, amt: x.amt, mult: x.pct || "", hasMult: true, pinned: false, agentAmt: "", lock: false, auto: true }); haveL.add(x.name); } }); }
+    L.a.forEach(x => { if (!haveL.has(x.name)) { putA({ name: x.name, amt: x.amt, bsAmt: x.amt, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); haveL.add(x.name); } });
+    L.aa.forEach(x => { if (!haveL.has(x.name)) { C.push({ name: x.name, amt: x.amt, bsAmt: x.amt, mult: x.pct || "", hasMult: true, pinned: false, agentAmt: "", lock: false, auto: true }); haveL.add(x.name); } }); }
   /* BACKDATE 跟着 Bank Statement → 没有 × 格子 */
   /* Bank Statement 有 BACKDATE → PL Costing Part A 自动有一行「BACKDATE EPF/SOCSO」（没有就自动加；Bank Statement 拿掉了 → 自动加的那行也拿掉） */
-  if (p && p.bd) { let has = false; A.forEach(r => { if (/^BACKDATE EPF\/SOCSO$/.test(N(r))) { has = true; if (r.amt !== p.bd) r.amt = p.bd; if (r.hasMult !== false) { r.hasMult = false; r.mult = ""; } r.auto = true; } });
-    if (!has) putA({ name: "BACKDATE EPF/SOCSO", amt: p.bd, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); }
+  if (p && p.bd) { let has = false; A.forEach(r => { if (/^BACKDATE EPF\/SOCSO$/.test(N(r))) { has = true; fol(r, p.bd); if (r.hasMult !== false) { r.hasMult = false; r.mult = ""; } r.auto = true; } });
+    if (!has) putA({ name: "BACKDATE EPF/SOCSO", amt: p.bd, bsAmt: p.bd, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); }
   else if (p) for (let i = A.length - 1; i >= 0; i--) if (/^BACKDATE EPF\/SOCSO$/.test(N(A[i])) && A[i].auto) A.splice(i, 1);
   /* Part C 重复的 SALARY / SALARY BALANCE / CUSTOMER USE：不管有没有连到 Bank Statement，都只留一行 */
   if (Array.isArray(parts.partSalBody)) { let got = false, gotU = false; parts.partSalBody = parts.partSalBody.filter(r => { const n = N(r);
@@ -7073,17 +7075,17 @@ function costSyncData(data, p, L, opt) {
         else if (n === "CUSTOMER USE") { if (gotU) { S.splice(i, 1); i--; } else gotU = true; }
         else if (n === "AGENT USE") { if (gotA) { S.splice(i, 1); i--; } else gotA = true; } } }
     const si = S.findIndex(r => /^SALARY( BALANCE)?$/.test(N(r)));
-    if (si >= 0) { if (S[si].amt !== p.bal) S[si].amt = p.bal; if (N(S[si]) !== sName) S[si].name = sName; S[si].auto = true; }
-    else S.unshift({ name: sName, amt: p.bal, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true });
+    if (si >= 0) { fol(S[si], p.bal); if (N(S[si]) !== sName) S[si].name = sName; S[si].auto = true; }
+    else S.unshift({ name: sName, amt: p.bal, bsAmt: p.bal, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true });
     /* 红色 CUSTOMER USE（Bank Statement 黄色上面的红色）放在 SALARY 下面；没有就拿掉 */
     const S2 = parts.partSalBody, ui = S2.findIndex(r => N(r) === "CUSTOMER USE");
-    if (p.cuse) { if (ui >= 0) { if (S2[ui].amt !== p.cuse) S2[ui].amt = p.cuse; S2[ui].auto = true; }
-      else { const at = S2.findIndex(r => /^SALARY( BALANCE)?$/.test(N(r))); S2.splice(at + 1, 0, { name: "CUSTOMER USE", amt: p.cuse, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); } }
+    if (p.cuse) { if (ui >= 0) { fol(S2[ui], p.cuse); S2[ui].auto = true; }
+      else { const at = S2.findIndex(r => /^SALARY( BALANCE)?$/.test(N(r))); S2.splice(at + 1, 0, { name: "CUSTOMER USE", amt: p.cuse, bsAmt: p.cuse, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); } }
     else if (ui >= 0 && S2[ui].auto) S2.splice(ui, 1);
     /* 橙色 AGENT USE（Bank Statement 的 AGENT USE 那一栏加起来）放在 CUSTOMER USE / SALARY 下面；没有就拿掉 */
     const ai = S2.findIndex(r => N(r) === "AGENT USE");
-    if (p.ause) { if (ai >= 0) { if (S2[ai].amt !== p.ause) S2[ai].amt = p.ause; S2[ai].auto = true; }
-      else { let at = S2.findIndex(r => N(r) === "CUSTOMER USE"); if (at < 0) at = S2.findIndex(r => /^SALARY( BALANCE)?$/.test(N(r))); S2.splice(at + 1, 0, { name: "AGENT USE", amt: p.ause, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); } }
+    if (p.ause) { if (ai >= 0) { fol(S2[ai], p.ause); S2[ai].auto = true; }
+      else { let at = S2.findIndex(r => N(r) === "CUSTOMER USE"); if (at < 0) at = S2.findIndex(r => /^SALARY( BALANCE)?$/.test(N(r))); S2.splice(at + 1, 0, { name: "AGENT USE", amt: p.ause, bsAmt: p.ause, mult: "", hasMult: false, pinned: false, agentAmt: "", lock: false, auto: true }); } }
     else if (ai >= 0 && S2[ai].auto) S2.splice(ai, 1);
   }
   /* Part B：Personal Loan 银行一 APPROVED → 自动加「银行 PERSONAL LOAN / CREDIT CARD」，Loan Amount = 那个银行的数目；
@@ -7209,7 +7211,14 @@ function CostingAutoSync({ currentUser }) {
         const upd = new Map(); next.forEach((d, i) => { if (d !== drafts[i] && d && d.id) upd.set(d.id, d); });
         const latest = Array.isArray(_clMem["form_drafts"]) ? _clMem["form_drafts"] : drafts;
         const merged = latest.map(x => { const u = x && upd.get(x.id); if (!u) return x; const o = drafts.find(y => y && y.id === x.id); return o && JSON.stringify(o.native) !== JSON.stringify(x.native) ? x : u; });
-        if (merged.some((x, i) => x !== latest[i])) saveDrafts(merged);
+        if (merged.some((x, i) => x !== latest[i])) (async () => {
+          /* 写之前再看一次云端：别人（或自己）刚存了新的 → 这台电脑的是旧的，不要用旧的盖掉（以前改了存档会跳回去） */
+          const pre = (DB._split || {}).form_drafts;
+          if (pre && useCloud) for (const [id] of upd) { try { const raw = await DB._rawGet(pre + id); if (!raw) continue; const sv = JSON.parse(await DB._in(raw)), o = drafts.find(y => y && y.id === id);
+            if (o && sv && JSON.stringify(sv.native) !== JSON.stringify(o.native)) { const i = merged.findIndex(x => x && x.id === id); if (i >= 0) merged[i] = latest[i]; memo.current.delete(id); } } catch (e) {} }
+          const now2 = Array.isArray(_clMem["form_drafts"]) ? _clMem["form_drafts"] : latest;
+          if (now2 !== latest) return;   /* 等的时候清单又变了 → 这次不写，下次再算 */
+          if (merged.some((x, i) => x !== latest[i])) saveDrafts(merged); })();
       }
     }, 1500);
     return () => clearTimeout(t);
