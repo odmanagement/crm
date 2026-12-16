@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261215182000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216104500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -16112,7 +16112,7 @@ function LoanBlock({
     style: S.bankEditHead
   }, /*#__PURE__*/React.createElement("span", {
     style: S.bankHead
-  }, "Bank Submissions"), /*#__PURE__*/React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center" } },
+  }, "Bank Submissions"), /*#__PURE__*/React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" } },
     /* 📋 Copy：客户名字 + 有写 remark 的银行（BANK : REMARK） */
     React.createElement("button", { title: "Copy 客户名字 + 有写 Remark 的银行", style: { ...S.addBankBtn, color: "#0f766e", borderColor: "#99f6e4" },
       onClick: e => { const btn = e.currentTarget, rs = bankView.map(x => x.b).filter(x => x && String(x.rmk || "").trim());
@@ -16121,14 +16121,15 @@ function LoanBlock({
         const ok = () => { const o = btn.textContent; btn.textContent = "✓ 已复制"; setTimeout(() => { btn.textContent = o; }, 1500); };
         const fb = () => { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (er) {} ta.remove(); ok(); };
         try { navigator.clipboard.writeText(txt).then(ok).catch(fb); } catch (er) { fb(); } } }, "📋 Copy"),
-    /* 一键：全部银行（Rejected / Unable / Fraud 除外）→ Pending Invoice */
-    isPLike(loan.type) && banks.length > 0 && React.createElement("button", { title: "全部银行改成 Pending Invoice（Rejected / Unable Apply / Fraud 不改）", style: { ...S.addBankBtn, color: "#2563eb", borderColor: "#bfdbfe" },
-      onClick: () => { const bad = ["rejected", "unable", "fraud"], tg = banks.filter(b => !bad.includes(b.status) && b.dis !== "pendinv").length;
-        if (!tg) { alert("全部已经是 Pending Invoice 了"); return; }
-        if (!window.confirm("把 " + tg + " 间银行全部改成 Pending Invoice？\n（Rejected / Unable Apply / Fraud 不会改）")) return;
+    /* 一键：全部银行（Rejected / Unable / Fraud 除外）→ Pending Sign / Pending Invoice / Pending Disbursement */
+    ...(isPLike(loan.type) && banks.length > 0 ? [["pendsign", "Pending Sign", "#7c3aed", "#ddd6fe", "✍"], ["pendinv", "Pending Invoice", "#2563eb", "#bfdbfe", "📄"], ["penddisb", "Pending Disbursement", "#db2777", "#fbcfe8", "💰"]].map(([v, lb, col, bd, ic]) =>
+      React.createElement("button", { key: "allpend-" + v, title: "全部银行改成 " + lb + "（Rejected / Unable Apply / Fraud 不改）", style: { ...S.addBankBtn, color: col, borderColor: bd },
+      onClick: () => { const bad = ["rejected", "unable", "fraud"], tg = banks.filter(b => !bad.includes(b.status) && b.dis !== v).length;
+        if (!tg) { alert("全部已经是 " + lb + " 了"); return; }
+        if (!window.confirm("把 " + tg + " 间银行全部改成 " + lb + "？\n（Rejected / Unable Apply / Fraud 不会改）")) return;
         const u = canonUser(window.__crmUser || ""), now = Date.now();
-        carPend("dis", "pendinv");
-        onUpdate({ ...loan, banks: banks.map(b => bad.includes(b.status) || b.dis === "pendinv" ? b : { ...b, dis: "pendinv", updBy: u, updAt: now, log: [...(b.log || []), { u, t: now, k: "dis", v: "pendinv" }].slice(-15) }) }); } }, "📄 全部 Pending Invoice"),
+        carPend("dis", v);
+        onUpdate({ ...loan, banks: banks.map(b => bad.includes(b.status) || b.dis === v ? b : { ...b, dis: v, updBy: u, updAt: now, log: [...(b.log || []), { u, t: now, k: "dis", v }].slice(-15) }) }); } }, ic + " 全部 " + lb)) : []),
     /*#__PURE__*/React.createElement("button", {
     style: S.addBankBtn,
     onClick: addBank
