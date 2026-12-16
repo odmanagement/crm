@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216173500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6760,9 +6760,6 @@ const bsEpf = (w, rate) => { if (!(w > 0)) return 0; const band = w <= 5000 ? Ma
 function bsCalcOut(c) {
   const sal = lsNum(c.salary), bon = lsNum(c.bonus) + lsNum(c.commission), w = sal + bon, o = c.ov || {};   /* bonus = Allowance；Allowance / Commission 不算 EPF */
   const rate = c.epfRate === "" || c.epfRate == null ? (sal > 5000 ? 12 : 13) : lsNum(c.epfRate);   /* EPF 只算 Salary，Allowance / Commission 不算 */
-  /* 有填 Nett Salary → 直接用这个数目，不算 EPF / SOCSO / EIS / PCB（PL Costing Part 也不会出 EPF/SOCSO/PCB 那一行） */
-  if (lsNum(c.nett) > 0) { const z = { epfEr: 0, epfEe: 0, socEr: 0, socEe: 0, eisEr: 0, eisEe: 0, taxEe: 0 }, adj0 = (c.adds || []).reduce((a, x) => a + (x.sign === "-" ? -1 : 1) * lsNum(x.amount), 0);
-    return { rate, auto: z, v: () => 0, er: 0, ee: 0, adj: adj0, gross: w, net: Math.round((lsNum(c.nett) + adj0) * 100) / 100, nettMode: true }; }
   const [se, sw] = bsSocso(sal), [ee, ew] = lfEis(sal);
   const auto = { epfEr: bsEpf(sal, rate), epfEe: bsEpf(sal, 11), socEr: se, socEe: sw, eisEr: ee, eisEe: ew, taxEe: 0 };
   { const vv = k => (o[k] !== undefined && o[k] !== "") ? lsNum(o[k]) : auto[k]; auto.taxEe = bsPCB(sal, vv("epfEe"), vv("socEe"), vv("eisEe")); }
@@ -6771,23 +6768,24 @@ function bsCalcOut(c) {
   const adj = (c.adds || []).reduce((a, x) => a + (x.sign === "-" ? -1 : 1) * lsNum(x.amount), 0);
   return { rate, auto, v, er, ee: ee2, adj, gross: w, net: Math.round((w - ee2 + adj) * 100) / 100 };
 }
-function BsSalaryCalc({ init, name, onSave, onClose, onDelete }) {
+function BsSalaryCalc({ init, name, onSave, onClose, onDelete, nettOnly, nettAmt }) {
   const h = React.createElement;
   const [c, setC] = React.useState(() => ({ salary: "", bonus: "", commission: "", epfRate: "", ov: {}, adds: [], ...(init || {}) }));
-  const out = bsCalcOut(c);
+  const out0 = bsCalcOut(c), out = nettOnly ? { ...out0, net: Math.round(lsNum(nettAmt) * 100) / 100 } : out0;   /* Salary Listing 打勾 NETT SALARY → Net Salary = Salary Listing 的 NET */
   const f2 = x => lsFmt(x);
+  const strike = nettOnly ? { textDecoration: "line-through", opacity: .45 } : {};
   const [cp, setCp] = React.useState("");
   const copy = (k, t) => { const s = String(t); try { navigator.clipboard.writeText(s).catch(() => lfFallbackCopy(s)); } catch (_) { lfFallbackCopy(s); } setCp(k); setTimeout(() => setCp(x => x === k ? "" : x), 900); };
   const inp = { border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 8px", fontSize: 15, width: 110, textAlign: "right", fontFamily: "inherit", outline: "none", background: "#fff" };
   const setOv = (k, val) => setC(p => ({ ...p, ov: { ...(p.ov || {}), [k]: val } }));
   const ovIn = k => { const has = c.ov && c.ov[k] !== undefined && c.ov[k] !== ""; return h("div", { style: { display: "flex", alignItems: "center", gap: 4 } },
-    h("input", { value: has ? c.ov[k] : f2(out.auto[k]), inputMode: "decimal", onChange: e => setOv(k, e.target.value.replace(/[^\d.,-]/g, "")), onBlur: e => { if (has) setOv(k, f2(lsNum(e.target.value))); }, style: { ...inp, width: 96, color: has ? "#b45309" : "#111827", fontWeight: has ? 800 : 400 } }),
+    h("input", { value: has ? c.ov[k] : f2(out.auto[k]), inputMode: "decimal", onChange: e => setOv(k, e.target.value.replace(/[^\d.,-]/g, "")), onBlur: e => { if (has) setOv(k, f2(lsNum(e.target.value))); }, style: { ...inp, width: 96, color: has ? "#b45309" : "#111827", fontWeight: has ? 800 : 400, ...strike } }),
     h("button", { title: "复制", onClick: () => copy(k, f2(out.v(k))), style: { border: "none", background: cp === k ? "#16a34a" : "none", color: cp === k ? "#fff" : "#94a3b8", borderRadius: 5, cursor: "pointer", fontSize: 11, padding: "1px 4px" } }, cp === k ? "✓" : "⧉"),
     has && h("button", { title: "恢复自动计算", onClick: () => setOv(k, ""), style: { border: "none", background: "none", color: "#94a3b8", cursor: "pointer", fontSize: 12, padding: 0 } }, "↺")); };
   const cv = (k, t, st) => h("span", { onClick: () => copy(k, t), title: "点一下复制", style: { cursor: "copy", padding: "2px 6px", borderRadius: 6, background: cp === k ? "#dcfce7" : "transparent", ...(st || {}) } }, t, cp === k ? " ✓" : "");
   const lbl = t => h("td", { style: { padding: "6px 10px 6px 0", fontSize: 15, color: "#1f2937", whiteSpace: "nowrap" } }, t);
   const td = (x, st) => h("td", { style: { padding: "5px 8px", fontSize: 15, ...(st || {}) } }, x);
-  const money = (k, label) => h("tr", null, lbl(label), td(h("input", { value: c[k] || "", inputMode: "decimal", onChange: e => setC(p => ({ ...p, [k]: e.target.value.replace(/[^\d.,-]/g, "") })), onBlur: e => { const t = e.target.value.trim(); if (t) setC(p => ({ ...p, [k]: f2(lsNum(t)) })); }, style: { ...inp, width: 130, textAlign: "left" } }), { colSpan: 3 }));
+  const money = (k, label) => h("tr", null, lbl(label), td(h("input", { value: c[k] || "", inputMode: "decimal", onChange: e => setC(p => ({ ...p, [k]: e.target.value.replace(/[^\d.,-]/g, "") })), onBlur: e => { const t = e.target.value.trim(); if (t) setC(p => ({ ...p, [k]: f2(lsNum(t)) })); }, style: { ...inp, width: 130, textAlign: "left", ...strike } }), { colSpan: 3 }));
   const row = (label, a, b) => h("tr", null, lbl(label), td(a ? ovIn(a) : ""), td(ovIn(b)), td(cv("st" + b, f2((a ? out.v(a) : 0) + out.v(b)))));
   const setAdd = (id, f, val) => setC(p => ({ ...p, adds: p.adds.map(x => x.id === id ? { ...x, [f]: val } : x) }));
   return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 9999, display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "30px 12px", overflowY: "auto" } },
@@ -6795,14 +6793,11 @@ function BsSalaryCalc({ init, name, onSave, onClose, onDelete }) {
       h("div", { style: { display: "flex", alignItems: "center", marginBottom: 10 } }, h("div", { style: { flex: 1, fontWeight: 900, fontSize: 16 } }, "💰 SALARY · " + String(name || "").toUpperCase()),
         h("button", { onClick: onClose, style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 8, width: 32, height: 32, cursor: "pointer" } }, h(X, { size: 15 }))),
       h("table", { style: { borderCollapse: "collapse" } }, h("tbody", null,
-        h("tr", null, lbl("Salary:"), td(h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" } },
-          h("input", { value: c.salary || "", inputMode: "decimal", onChange: e => setC(p => ({ ...p, salary: e.target.value.replace(/[^\d.,-]/g, "") })), onBlur: e => { const t = e.target.value.trim(); if (t) setC(p => ({ ...p, salary: f2(lsNum(t)) })); }, style: { ...inp, width: 130, textAlign: "left" } }),
-          h("span", { style: { fontSize: 14, fontWeight: 800, color: "#7c3aed", whiteSpace: "nowrap" } }, "Nett Salary:"),
-          h("input", { value: c.nett || "", inputMode: "decimal", placeholder: "不填 = 自动算", title: "填了 = Net Salary 直接用这个数目，不算 EPF / SOCSO / EIS / PCB；PL Costing Part 也不会出 EPF/SOCSO/PCB 那一行", onChange: e => setC(p => ({ ...p, nett: e.target.value.replace(/[^\d.,-]/g, "") })), onBlur: e => { const t = e.target.value.trim(); if (t) setC(p => ({ ...p, nett: f2(lsNum(t)) })); }, style: { ...inp, width: 130, textAlign: "left", borderColor: lsNum(c.nett) ? "#a78bfa" : "#cbd5e1", background: lsNum(c.nett) ? "#f5f3ff" : "#fff" } })), { colSpan: 3 })),
-        money("bonus", "Allowance:"), money("commission", "Commission:"),
+        ...[money("salary", "Salary:"), money("bonus", "Allowance:"), money("commission", "Commission:")].map((r, i) => React.cloneElement(r, { key: "m" + i, style: strike })),
         h("tr", null, lbl(h("b", { style: { color: "#1677ff", fontSize: 16 } }, "Net Salary:")), td(cv("net", f2(out.net), { color: "#1677ff", fontWeight: 900, fontSize: 17 }), { colSpan: 3 })),
-        h("tr", null, td("", { padding: 0 }), td(h("div", { style: { fontSize: 12, color: "#64748b", fontWeight: 700 } }, (out.nettMode ? "Nett Salary（不算 EPF / SOCSO / EIS / PCB）" : f2(out.gross) + " − " + f2(out.ee) + " (Employee)") + (c.adds || []).filter(x => lsNum(x.amount)).map(x => (x.sign === "-" ? " − " : " + ") + f2(lsNum(x.amount)) + (x.desc ? " (" + x.desc + ")" : "")).join("")), { colSpan: 3, padding: "0 8px" })))),
-      h("table", { style: { borderCollapse: "collapse", marginTop: 16 } }, h("tbody", null,
+        h("tr", null, td("", { padding: 0 }), td(h("div", { style: { fontSize: 12, color: "#64748b", fontWeight: 700 } }, (nettOnly ? "Salary Listing 打勾 NETT SALARY → 直接用 NET" : f2(out.gross) + " − " + f2(out.ee) + " (Employee)") + (c.adds || []).filter(x => lsNum(x.amount)).map(x => (x.sign === "-" ? " − " : " + ") + f2(lsNum(x.amount)) + (x.desc ? " (" + x.desc + ")" : "")).join("")), { colSpan: 3, padding: "0 8px" })))),
+      nettOnly && h("div", { style: { marginTop: 8, fontSize: 12.5, fontWeight: 900, color: "#7c3aed" } }, "✓ NETT SALARY（Salary Listing 打勾）— 下面全部不算，PL Costing 不出 EPF / SOCSO / PCB"),
+      h("table", { style: { borderCollapse: "collapse", marginTop: 16, ...strike } }, h("tbody", null,
         h("tr", null, lbl(""), td(h("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, "Employer",
           h("select", { value: String(out.rate), onChange: e => setC(p => ({ ...p, epfRate: e.target.value, ov: { ...(p.ov || {}), epfEr: "" } })), style: { border: "1px solid #cbd5e1", borderRadius: 6, padding: "2px 4px", fontSize: 13, fontWeight: 800 } }, h("option", { value: "13" }, "13%"), h("option", { value: "12" }, "12%")))), td("Employee"), td("Sub-Total")),
         row("EPF:", "epfEr", "epfEe"), row("SOCSO:", "socEr", "socEe"), row("EIS:", "eisEr", "eisEe"), row("Tax:", null, "taxEe"),
@@ -7261,13 +7256,20 @@ function SalToBsSync({ currentUser }) {
       const byName = {};
       sal.forEach(x => { if (!x || !x.name || String(x.ym || "") < SAL_BS_FROM || !(x.receipt || []).length || x.noTotal) return; const k = slNameKey(x.name); if (!k) return;
         const n = lsNum(x.net); if (!(n > 0)) return; (byName[k] = byName[k] || {})[x.ym] = lsFmt(n); });
-      if (!Object.keys(byName).length) return;
+      /* NET 后面的「NETT」打勾 → Bank Statement 那个月的那一行记 nettOnly */
+      const ntBy = {}; sal.forEach(x => { if (!x || !x.name || String(x.ym || "") < SAL_BS_FROM) return; const k = slNameKey(x.name); if (k) (ntBy[k] = ntBy[k] || {})[x.ym] = !!x.nettTick; });
+      if (!Object.keys(byName).length && !Object.values(ntBy).some(o => Object.values(o).some(Boolean))) return;
       const now0 = Date.now(), G = (window.__salBsGuard = (window.__salBsGuard || []).filter(x => now0 - x < 60000)); if (G.length >= 6) return;   /* 保险：一分钟内改太多次就先停 */
       const slB = v => String(v || "").replace(/·r$/, "");
       const ymOf = s => { s = String(s || "").trim(); let m = /^(\d{4})-(\d{2})/.exec(s); if (m) return m[1] + "-" + m[2]; m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s); return m ? m[3] + "-" + m[2].padStart(2, "0") : ""; };
       const fix = p => {
-        if (!p || !p.name) return p; const mm = byName[slNameKey(p.name)]; if (!mm) return p;
-        const bs = p.bankStmt || {}; if (bs.ended) return p;
+        if (!p || !p.name) return p; const mm = byName[slNameKey(p.name)] || {}, nt = ntBy[slNameKey(p.name)] || {};
+        let bs = p.bankStmt || {};
+        /* NETT 打勾跟着 Salary Listing（END 了也照样跟） */
+        let p2 = p; { let ch = false; const cr0 = (bs.credits || []).map(c => { if (!c || !c.sl || !(c.sl in nt)) return c; const want = nt[c.sl] ? 1 : 0; if ((c.nettOnly ? 1 : 0) === want) return c; ch = true; return { ...c, nettOnly: want }; });
+          if (ch) p2 = { ...p, bankStmt: { ...bs, credits: cr0, updatedAt: Date.now() } }; }
+        if (!Object.keys(mm).length) return p2; p = p2; bs = p.bankStmt || {};
+        if (bs.ended) return p;
         if (window.__crmSalStop && window.__crmSalStop.has(slNameKey(p.name))) return p;
         let cr = (bs.credits || []).slice(); if (cr.some(c => c && c.stop)) return p;
         const done = (bs.slDone || []).slice(); let pc = false;
@@ -7388,7 +7390,7 @@ function BsPeopleLoader() {
         cr.forEach((x, i) => { if (!x || (stopAt >= 0 && i >= stopAt) || !x.date) return;
           const cc0 = ((bs.credits || []).find(y => y && y.calc) || {}).calc;
           const o = x.calc ? bsCalcOut(x.calc) : cc0 ? bsCalcOut(cc0) : (lsNum(bs.salary) ? bsCalcOut({ salary: bs.salary, ov: {}, adds: [] }) : null); if (!o) return;
-          const dt = bsNormDmy(x.date); if (o.nettMode) return;   /* Nett Salary → PL Costing 不放 EPF/SOCSO/PCB 那一行 */
+          const dt = bsNormDmy(x.date); if (x.nettOnly) return;   /* Salary Listing 打勾 NETT SALARY → PL Costing 不放 EPF/SOCSO/PCB 那一行 */
           months.push({ date: dt, amt: lsFmt(o.er + o.ee), costed: x.costed === true ? "a" : (x.costed || ""), costedAt: x.costedAt || 0, cid: x.id || ("i" + i) }); }); } catch (e) {}
       /* Bank Statement 的 Balance（黄色格子）：Credited + Fees + Backdate − Received − Boss Take − Return Salary */
       let bal = "", balOp = "", cuse = "", ause = ""; try { const cu = bsCustUse(bs) - rtUseSum(rtL, p.name, "cust"), au = bsAgentUse(bs) - rtUseSum(rtL, p.name, "agent"), v = (bs.opPaid ? 0 : bsCr(bs) - bsTot(bs.received) - rcSum(p.name) - rtUseSum(rtL, p.name, "cust") - rtUseSum(rtL, p.name, "agent")) - cu - au;   /* RETURN CUSTOMER / AGENT 算进 RECEIVED（跟 Bank Statement 一样） */ if (bsTot(bs.credits)) { bal = lsFmt(v); balOp = lsFmt(v + bsOpenBal(bs)); } if (cu) cuse = lsFmt(cu); if (au) ause = lsFmt(au); } catch (e) {}   /* AGENT USE 也扣掉，另外一行放去 Part C */
@@ -7778,6 +7780,7 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
       const sal2 = sal || prevSal;
       return cc ? { ...cc, salary: (lsNum(cc.salary) > 0 ? cc.salary : "") || sal2, bonus: cc.bonus || alw, commission: cc.commission || cms } : { salary: sal2 || (d.credits[calcAt] || {}).amount || "", bonus: alw, commission: cms }; })(), onClose: () => setCalcAt(-1),
       onDelete: calcAt < d.credits.length ? () => { const nx = { ...d, credits: d.credits.filter((_, j) => j !== calcAt) }; setD(nx); commit(nx); } : null,
+      nettOnly: !!(d.credits[calcAt] || {}).nettOnly, nettAmt: (d.credits[calcAt] || {}).amount,
       onSave: (calc, net) => { const arr = d.credits.slice(); while (arr.length <= calcAt) arr.push({ id: uid() }); arr[calcAt] = { ...arr[calcAt], calc, amount: lsFmt(net) }; const nx = { ...d, credits: arr }; setD(nx); commit(nx); } }));
 }
 function BankStmtPage({ clients, onOpen, onSaveStmt, store }) {
@@ -8178,7 +8181,9 @@ function AccSalaryPage({ currentUser }) {
             ...ACC_SAL_COLS.map(([k]) => { const hideD = x.noDed && ACC_DED_K.includes(k) && !dedShow[x.id];   /* NETT SALARY：EPF / SOCSO / EIS / PCB 收起来，点两下才出现 */
               return h("td", { key: k, style: { ...td, minWidth: 80, ...(k === "net" ? { background: "#fde9d9" } : {}), ...((x.strikeCols || []).includes(k) ? { textDecoration: "line-through" } : {}), ...cs(x, k), ...(hideD ? { background: "#f8fafc", cursor: "zoom-in" } : {}) }, ...pe(x, k),
                 ...(x.noDed && ACC_DED_K.includes(k) ? { onDoubleClick: () => setDedShow(o => ({ ...o, [x.id]: !o[x.id] })), title: hideD ? "NETT SALARY · 点两下显示 EPF / SOCSO / EIS / PCB" : "点两下收起来" } : {}) },
-                hideD ? h("div", { style: { textAlign: "center", color: "#cbd5e1", userSelect: "none" } }, "·") : money(x, k)); }),
+                hideD ? h("div", { style: { textAlign: "center", color: "#cbd5e1", userSelect: "none" } }, "·") : k === "net" ? h("div", { style: { display: "flex", alignItems: "center", gap: 4 } }, h("div", { style: { flex: 1 } }, money(x, k)),
+                  h("label", { title: "打勾 = NETT SALARY：Bank Statement 只算 Net Salary（其他画掉）、PL Costing 不出 EPF / SOCSO / PCB", style: { display: "inline-flex", alignItems: "center", gap: 2, fontSize: 9.5, fontWeight: 900, color: x.nettTick ? "#7c3aed" : "#94a3b8", whiteSpace: "nowrap", cursor: canEdit ? "pointer" : "default" } },
+                    h("input", { type: "checkbox", checked: !!x.nettTick, disabled: !canEdit, onChange: e => upd(x.id, "nettTick", e.target.checked ? 1 : 0), style: { margin: 0, accentColor: "#7c3aed", cursor: canEdit ? "pointer" : "default" } }), "NETT")) : money(x, k)); }),
             h("td", { ...pe(x, "total"), style: { ...td, textAlign: "right", fontWeight: 900, minWidth: 90, fontVariantNumeric: "tabular-nums", ...cs(x, "total") } }, total(x) ? lsFmt(total(x)) : ""),
             ...ACC_SAL_EXTRA.map(([k, , t], ei) => h("td", { key: k, ...pe(x, k), style: { ...td, ...(ei === 0 ? { borderLeft: "2px solid #334155" } : {}), minWidth: t === "m" ? 80 : k === "pct" ? 46 : "calc(" + Math.ceil((Math.max(10, ...rows.map(y => String(y[k] || "").length)) + 1) * 1.15) + "ch + 12px)", ...(k === "pct" ? { textAlign: "right" } : {}), ...cs(x, k) } }, t === "m" ? money(x, k) : text(x, k, 40))),
             /* 最后一栏：RECEIPT 照片 */
