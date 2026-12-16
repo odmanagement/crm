@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6760,6 +6760,9 @@ const bsEpf = (w, rate) => { if (!(w > 0)) return 0; const band = w <= 5000 ? Ma
 function bsCalcOut(c) {
   const sal = lsNum(c.salary), bon = lsNum(c.bonus) + lsNum(c.commission), w = sal + bon, o = c.ov || {};   /* bonus = Allowance；Allowance / Commission 不算 EPF */
   const rate = c.epfRate === "" || c.epfRate == null ? (sal > 5000 ? 12 : 13) : lsNum(c.epfRate);   /* EPF 只算 Salary，Allowance / Commission 不算 */
+  /* 有填 Nett Salary → 直接用这个数目，不算 EPF / SOCSO / EIS / PCB（PL Costing Part 也不会出 EPF/SOCSO/PCB 那一行） */
+  if (lsNum(c.nett) > 0) { const z = { epfEr: 0, epfEe: 0, socEr: 0, socEe: 0, eisEr: 0, eisEe: 0, taxEe: 0 }, adj0 = (c.adds || []).reduce((a, x) => a + (x.sign === "-" ? -1 : 1) * lsNum(x.amount), 0);
+    return { rate, auto: z, v: () => 0, er: 0, ee: 0, adj: adj0, gross: w, net: Math.round((lsNum(c.nett) + adj0) * 100) / 100, nettMode: true }; }
   const [se, sw] = bsSocso(sal), [ee, ew] = lfEis(sal);
   const auto = { epfEr: bsEpf(sal, rate), epfEe: bsEpf(sal, 11), socEr: se, socEe: sw, eisEr: ee, eisEe: ew, taxEe: 0 };
   { const vv = k => (o[k] !== undefined && o[k] !== "") ? lsNum(o[k]) : auto[k]; auto.taxEe = bsPCB(sal, vv("epfEe"), vv("socEe"), vv("eisEe")); }
@@ -6792,9 +6795,13 @@ function BsSalaryCalc({ init, name, onSave, onClose, onDelete }) {
       h("div", { style: { display: "flex", alignItems: "center", marginBottom: 10 } }, h("div", { style: { flex: 1, fontWeight: 900, fontSize: 16 } }, "💰 SALARY · " + String(name || "").toUpperCase()),
         h("button", { onClick: onClose, style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 8, width: 32, height: 32, cursor: "pointer" } }, h(X, { size: 15 }))),
       h("table", { style: { borderCollapse: "collapse" } }, h("tbody", null,
-        money("salary", "Salary:"), money("bonus", "Allowance:"), money("commission", "Commission:"),
+        h("tr", null, lbl("Salary:"), td(h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" } },
+          h("input", { value: c.salary || "", inputMode: "decimal", onChange: e => setC(p => ({ ...p, salary: e.target.value.replace(/[^\d.,-]/g, "") })), onBlur: e => { const t = e.target.value.trim(); if (t) setC(p => ({ ...p, salary: f2(lsNum(t)) })); }, style: { ...inp, width: 130, textAlign: "left" } }),
+          h("span", { style: { fontSize: 14, fontWeight: 800, color: "#7c3aed", whiteSpace: "nowrap" } }, "Nett Salary:"),
+          h("input", { value: c.nett || "", inputMode: "decimal", placeholder: "不填 = 自动算", title: "填了 = Net Salary 直接用这个数目，不算 EPF / SOCSO / EIS / PCB；PL Costing Part 也不会出 EPF/SOCSO/PCB 那一行", onChange: e => setC(p => ({ ...p, nett: e.target.value.replace(/[^\d.,-]/g, "") })), onBlur: e => { const t = e.target.value.trim(); if (t) setC(p => ({ ...p, nett: f2(lsNum(t)) })); }, style: { ...inp, width: 130, textAlign: "left", borderColor: lsNum(c.nett) ? "#a78bfa" : "#cbd5e1", background: lsNum(c.nett) ? "#f5f3ff" : "#fff" } })), { colSpan: 3 })),
+        money("bonus", "Allowance:"), money("commission", "Commission:"),
         h("tr", null, lbl(h("b", { style: { color: "#1677ff", fontSize: 16 } }, "Net Salary:")), td(cv("net", f2(out.net), { color: "#1677ff", fontWeight: 900, fontSize: 17 }), { colSpan: 3 })),
-        h("tr", null, td("", { padding: 0 }), td(h("div", { style: { fontSize: 12, color: "#64748b", fontWeight: 700 } }, f2(out.gross) + " − " + f2(out.ee) + " (Employee)" + (c.adds || []).filter(x => lsNum(x.amount)).map(x => (x.sign === "-" ? " − " : " + ") + f2(lsNum(x.amount)) + (x.desc ? " (" + x.desc + ")" : "")).join("")), { colSpan: 3, padding: "0 8px" })))),
+        h("tr", null, td("", { padding: 0 }), td(h("div", { style: { fontSize: 12, color: "#64748b", fontWeight: 700 } }, (out.nettMode ? "Nett Salary（不算 EPF / SOCSO / EIS / PCB）" : f2(out.gross) + " − " + f2(out.ee) + " (Employee)") + (c.adds || []).filter(x => lsNum(x.amount)).map(x => (x.sign === "-" ? " − " : " + ") + f2(lsNum(x.amount)) + (x.desc ? " (" + x.desc + ")" : "")).join("")), { colSpan: 3, padding: "0 8px" })))),
       h("table", { style: { borderCollapse: "collapse", marginTop: 16 } }, h("tbody", null,
         h("tr", null, lbl(""), td(h("div", { style: { display: "flex", alignItems: "center", gap: 6 } }, "Employer",
           h("select", { value: String(out.rate), onChange: e => setC(p => ({ ...p, epfRate: e.target.value, ov: { ...(p.ov || {}), epfEr: "" } })), style: { border: "1px solid #cbd5e1", borderRadius: 6, padding: "2px 4px", fontSize: 13, fontWeight: 800 } }, h("option", { value: "13" }, "13%"), h("option", { value: "12" }, "12%")))), td("Employee"), td("Sub-Total")),
@@ -7381,7 +7388,7 @@ function BsPeopleLoader() {
         cr.forEach((x, i) => { if (!x || (stopAt >= 0 && i >= stopAt) || !x.date) return;
           const cc0 = ((bs.credits || []).find(y => y && y.calc) || {}).calc;
           const o = x.calc ? bsCalcOut(x.calc) : cc0 ? bsCalcOut(cc0) : (lsNum(bs.salary) ? bsCalcOut({ salary: bs.salary, ov: {}, adds: [] }) : null); if (!o) return;
-          const dt = bsNormDmy(x.date);
+          const dt = bsNormDmy(x.date); if (o.nettMode) return;   /* Nett Salary → PL Costing 不放 EPF/SOCSO/PCB 那一行 */
           months.push({ date: dt, amt: lsFmt(o.er + o.ee), costed: x.costed === true ? "a" : (x.costed || ""), costedAt: x.costedAt || 0, cid: x.id || ("i" + i) }); }); } catch (e) {}
       /* Bank Statement 的 Balance（黄色格子）：Credited + Fees + Backdate − Received − Boss Take − Return Salary */
       let bal = "", balOp = "", cuse = "", ause = ""; try { const cu = bsCustUse(bs) - rtUseSum(rtL, p.name, "cust"), au = bsAgentUse(bs) - rtUseSum(rtL, p.name, "agent"), v = (bs.opPaid ? 0 : bsCr(bs) - bsTot(bs.received) - rcSum(p.name) - rtUseSum(rtL, p.name, "cust") - rtUseSum(rtL, p.name, "agent")) - cu - au;   /* RETURN CUSTOMER / AGENT 算进 RECEIVED（跟 Bank Statement 一样） */ if (bsTot(bs.credits)) { bal = lsFmt(v); balOp = lsFmt(v + bsOpenBal(bs)); } if (cu) cuse = lsFmt(cu); if (au) ause = lsFmt(au); } catch (e) {}   /* AGENT USE 也扣掉，另外一行放去 Part C */
