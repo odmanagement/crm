@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216160500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8723,8 +8723,10 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const loadOcr = () => window.Tesseract ? Promise.resolve(window.Tesseract) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; s.onload = () => res(window.Tesseract); s.onerror = () => rej(new Error("OCR 工具载入失败（网络）")); document.head.appendChild(s); });
   const rcptText = async f => {
     if (f.type === "application/pdf") { const lib = await loadPdfJs(); const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; const out = [];
-      for (let p = 1; p <= Math.min(doc.numPages, 3); p++) { const pg = await doc.getPage(p); const tc = await pg.getTextContent(); const by = [];
-        tc.items.filter(t => String(t.str).trim()).map(t => ({ s: String(t.str).trim(), x: t.transform[4], y: Math.round(t.transform[5]) })).sort((a, b) => b.y - a.y || a.x - b.x)
+      for (let p = 1; p <= Math.min(doc.numPages, 3); p++) { const pg = await doc.getPage(p); const tc = await pg.getTextContent(); const by = [], seen = new Set();
+        tc.items.filter(t => String(t.str).trim()).map(t => ({ s: String(t.str).trim(), x: t.transform[4], y: Math.round(t.transform[5]) }))
+          .filter(t => { const k = t.s + "|" + Math.round(t.x) + "|" + t.y; if (seen.has(k)) return false; seen.add(k); return true; })   /* 有的 PDF（Alliance）同一个字印 4 次 → 只留一个 */
+          .sort((a, b) => b.y - a.y || a.x - b.x)
           .forEach(t => { const L = by.find(l => Math.abs(l.y - t.y) <= 3); if (L) L.t.push(t); else by.push({ y: t.y, t: [t] }); });
         by.forEach(L => out.push(L.t.sort((a, b) => a.x - b.x).map(t => t.s).join(" "))); }
       return out.join("\n"); }
