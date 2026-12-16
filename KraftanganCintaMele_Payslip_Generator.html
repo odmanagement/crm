@@ -35,16 +35,16 @@
 
   /* ---------- 工资单（照 KRAFTANGAN CINTA MELE 格式，A4） ---------- */
   .slipwrap { overflow-x: auto; }
-  .slip { width: 210mm; min-height: 297mm; box-sizing: border-box; margin: 0 auto; background: #fff; border: 1px solid #d6d6d6; padding: 12mm 12mm 12mm; font-family: "Times New Roman", Times, serif; color: #000; font-size: 12px; position: relative; }
+  .slip { width: 210mm; min-height: 297mm; box-sizing: border-box; margin: 0 auto; background: #fff; border: 1px solid #d6d6d6; padding: 24mm 25mm 12mm 18mm; font-family: "Times New Roman", Times, serif; color: #000; font-size: 12px; position: relative; }
   .ar { font-family: Arial, Helvetica, sans-serif; }
   .hd { display: flex; justify-content: space-between; align-items: flex-start; }
-  .hd img { width: 112px; height: auto; margin-top: 6px; }
+  .hd img { width: 96px; height: auto; margin-top: 4px; }
   .hd .rt { text-align: right; line-height: 1.3; font-size: 12.5px; }
   .hd .co { font-size: 26px; letter-spacing: 1px; margin-bottom: 4px; white-space: nowrap; text-align: left; }
   .ttl { text-align: center; font-weight: 700; font-size: 17px; margin: 26px 0 18px; }
-  .info { display: grid; grid-template-columns: 1fr 1fr; font-size: 11.5px; }
+  .info { display: grid; grid-template-columns: 62% 38%; font-size: 11.5px; }
   .kv { display: grid; grid-template-columns: 155px 1fr; line-height: 1.3; }
-  .kv .v { font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; }
+  .kv .v { font-family: Arial, Helvetica, sans-serif; font-size: 11.5px; white-space: nowrap; }
   .conf { background: #d9d9d9; text-align: center; padding: 2px 4px; font-size: 12.5px; margin-left: 15px; }
   .mad { display: grid; grid-template-columns: 117px 1fr; margin: 10px 0 0 15px; }
   table.m { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 12px; border-top: 2px solid #000; border-bottom: 2px solid #000; }
@@ -53,7 +53,7 @@
   .m .mid { border-left: 2px solid #000; }
   .m .r { text-align: right; }
   .m .tt td { border-top: 1px solid #000; }
-  .netb { background: #d9d9d9; margin-top: 18px; padding: 10px 4px; display: flex; gap: 70px; font-weight: 700; font-size: 13px; font-family: Calibri, Carlito, Arial, sans-serif; }
+  .netb { background: #d9d9d9; margin-top: 18px; padding: 6px 4px; display: flex; gap: 26px; font-weight: 700; font-size: 12.5px; line-height: 1.35; font-family: Arial, Helvetica, sans-serif; } .netb #s_words { flex: 1; }
   table.er { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 18px; font-size: 11.5px; }
   .er td { padding: 0 4px; line-height: 1.25; }
   .er .r { text-align: right; }
@@ -207,10 +207,10 @@ function refreshStat() {
 /* ---------- 工资单 ---------- */
 /* 数目变英文字：SIX THOUSAND SEVENTY FOUR AND CENTS FIFTEEN ONLY */
 const WORDS = n => { const a = ["","ONE","TWO","THREE","FOUR","FIVE","SIX","SEVEN","EIGHT","NINE","TEN","ELEVEN","TWELVE","THIRTEEN","FOURTEEN","FIFTEEN","SIXTEEN","SEVENTEEN","EIGHTEEN","NINETEEN"], t = ["","","TWENTY","THIRTY","FORTY","FIFTY","SIXTY","SEVENTY","EIGHTY","NINETY"];
-  const h3 = x => { const o = []; if (x >= 100) { o.push(a[Math.floor(x / 100)], "HUNDRED"); x %= 100; } if (x >= 20) { o.push(t[Math.floor(x / 10)]); if (x % 10) o.push(a[x % 10]); } else if (x) o.push(a[x]); return o.join(" "); };
+  const h3 = x => { const o = []; if (x >= 100) { o.push(a[Math.floor(x / 100)], "HUNDRED"); x %= 100; if (x) o.push("AND"); } if (x >= 20) { o.push(t[Math.floor(x / 10)]); if (x % 10) o.push(a[x % 10]); } else if (x) o.push(a[x]); return o.join(" "); };
   const big = x => { if (!x) return "ZERO"; const o = []; [[1e9,"BILLION"],[1e6,"MILLION"],[1e3,"THOUSAND"]].forEach(([u, w]) => { if (x >= u) { o.push(h3(Math.floor(x / u)), w); x %= u; } }); if (x) o.push(h3(x)); return o.join(" "); };
   const neg = n < 0; n = Math.abs(Math.round(n * 100)); const rm = Math.floor(n / 100), c = n % 100;
-  return (neg ? "MINUS " : "") + big(rm) + (c ? " AND CENTS " + h3(c) : "") + " ONLY"; };
+  return (neg ? "MINUS " : "") + big(rm) + " RINGGIT" + (c ? " AND " + h3(c) + " SEN" : "") + " ONLY"; };   /* 照 Oct 那张：... RINGGIT AND EIGHTY SEN ONLY */
 function render() {
   const c = calc(), up = s => esc(String(s || "").toUpperCase()), MM = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
   const kv = L => L.map(([k, v]) => `<span>${k}</span><span class="v">: ${v}</span>`).join("");
@@ -221,7 +221,7 @@ function render() {
   const n = Math.max(E.length, Dd.length, 4);
   let h = '<tr class="hh"><td class="ar">EARNINGS</td><td colspan="2" class="ar" style="text-align:right;padding-right:16px">AMOUNT</td><td class="mid">DEDUCTIONS</td><td colspan="2" style="text-align:center">AMOUNT</td></tr>';
   for (let i = 0; i < n; i++) { const e = E[i], d = Dd[i];
-    h += `<tr><td>${e ? up(e.n) : ""}</td><td class="ar r">${e ? "RM" : ""}</td><td class="ar r">${e ? F(N(e.a)) : ""}</td><td class="mid">${d ? esc(d[0]) : ""}</td><td class="ar r">${d ? "RM" : ""}</td><td class="ar r">${d ? F(d[1]) : ""}</td></tr>`; }
+    h += `<tr><td class="ar">${e ? up(e.n) : ""}</td><td class="ar r">${e ? "RM" : ""}</td><td class="ar r">${e ? F(N(e.a)) : ""}</td><td class="mid">${d ? esc(d[0]) : ""}</td><td class="ar r">${d ? "RM" : ""}</td><td class="ar r">${d ? F(d[1]) : ""}</td></tr>`; }
   h += '<tr><td style="height:22px"></td><td></td><td></td><td class="mid"></td><td></td><td></td></tr>';
   h += `<tr class="tt"><td>TOTAL</td><td class="r">RM</td><td class="r">${F(c.te)}</td><td class="mid"></td><td class="r">RM</td><td class="r">${F(c.td)}</td></tr>`;
   $("s_tbl").innerHTML = h;
