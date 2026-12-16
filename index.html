@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216151500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216151800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8637,7 +8637,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const mcCo = () => ({ name: info.coName || info.accName || "", reg: info.coReg || "", addr: info.coAddr || "", tel: info.coTel || "", email: info.coEmail || "", bank: [info.bank, info.accNo].filter(Boolean).join(" ") });
   const openDoc = x => { const inv = N(x.in) > 0, kind = inv ? "inv" : "pv", pre = inv ? "INV" : "PV", y = String(x.date || today()).slice(0, 4);
     let no = x.docNo; if (!no) { const n = tx.filter(t => t.docNo && String(t.docNo).startsWith(pre + "-" + y + "-")).map(t => +String(t.docNo).split("-").pop() || 0); no = pre + "-" + y + "-" + String((n.length ? Math.max(...n) : 0) + 1).padStart(4, "0"); }
-    setDocEd({ id: x.id, kind, no, date: x.date || today(), to: x.docTo != null ? x.docTo : (x.from || ""), toAddr: x.docToAddr || "", desc: x.docDesc != null ? x.docDesc : (inv ? "Sales of commission" : "Payment"), ref: x.remark || "", amount: inv ? x.in : x.out, method: x.docMethod || "Online Transfer",
+    setDocEd({ id: x.id, kind, no, date: x.date || today(), to: x.docTo != null ? x.docTo : (x.from || ""), toAddr: x.docToAddr || "", desc: !inv && (x.docDesc == null || String(x.docDesc).trim() === String(x.remark || "").trim()) ? "PAYMENT" : x.docDesc != null ? x.docDesc : (inv ? "Sales of commission" : "PAYMENT"), ref: x.remark || "", amount: inv ? x.in : x.out, method: x.docMethod || "Online Transfer",
       co: { coName: info.coName || info.accName || "", coReg: info.coReg || "", coAddr: info.coAddr || "", coTel: info.coTel || "", coEmail: info.coEmail || "" }, coOpen: !(info.coName || info.accName) }); };
   const doPrint = () => { const d = docEd; if (!ro) { upd(d.id, { docNo: d.no, docTo: d.to, docToAddr: d.toAddr, docDesc: d.desc, docMethod: d.method });
       const c = d.co, changed = ["coName", "coReg", "coAddr", "coTel", "coEmail"].some(k => (c[k] || "") !== (info[k] || "") && !(k === "coName" && !info.coName && c[k] === info.accName));
