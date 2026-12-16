@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216170500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8644,7 +8644,9 @@ function rcptParse(text) {
   const payer = nm(val(/\b(payer name|sender name|from account name|from account|debit(ed)? account)\b/i)) || nm(val(/^from\b/i, /beneficiary|recipient/i));
   const payee = nm(val(/\b(beneficiary name|recipient name|receiver name|payee name|to account name)\b/i)) || nm(val(/^(beneficiary|recipient|pay to|transfer to)\b/i, /bank|reference|account|details/i)) || nm(val(/^to\b/i, /account|bank/i));
   const ref = [val(/recipient'?s?\s*reference|payment reference|\breference\b/i, /reference\s*(no|number|id)\b/i), val(/other payment details|payment details|description|purpose/i, /^payment details$/i)].filter(x => x && x !== "-");
-  return { date, amt, payer, payee, ref: Array.from(new Set(ref)).join(" · ") };
+  const timeIn = s => { const m = /\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?\b/.exec(String(s || "")); if (!m) return ""; let hh = +m[1]; if (m[4]) { const pm = /p/i.test(m[4]); if (pm && hh < 12) hh += 12; if (!pm && hh === 12) hh = 0; } return hh > 23 ? "" : pad(hh) + ":" + m[2] + ":" + (m[3] || "00"); };
+  const time = timeIn(val(/\b(transaction|transfer|payment)\s*(date|time)/i)) || timeIn(val(/\btime\b/i)) || timeIn(lines.join(" "));
+  return { date, time, amt, payer, payee, ref: Array.from(new Set(ref)).join(" · ") };
 }
 /* 名字一样吗（不管 SDN BHD / 标点 / 大小写） */
 const rcptNorm = s => String(s || "").toUpperCase().replace(/\bSDN\.?\s*BHD\.?|\bBERHAD\b|\(.*?\)/g, " ").replace(/[^A-Z0-9]+/g, " ").trim();
@@ -8679,7 +8681,9 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
     printMcDoc(d.kind, d, { logo: MC_LOGO, chop: MC_CHOP, name: d.co.coName, reg: d.co.coReg, addr: d.co.coAddr, tel: d.co.coTel, email: d.co.coEmail, bank: mcCo().bank }); setDocEd(null); };
   const N = v => lsNum(v || 0), RM = n => (n < 0 ? "-RM " : "RM ") + lsFmt(Math.abs(n));
   /* 余额：照日期由旧到新算 */
-  const asc = tx.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (a.at || 0) - (b.at || 0) || (a.seq || 0) - (b.seq || 0));   /* 同一天：照 Bank Statement 上面的次序 */
+  /* 同一天：照转账时间（收据读到的时间；没有就用记下来的时间）；导入的照 Bank Statement 上面的次序 */
+  const tKey = x => x.time || (x.imp || !x.at ? "" : (d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0"))(new Date(x.at)));
+  const asc = tx.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || tKey(a).localeCompare(tKey(b)) || (a.at || 0) - (b.at || 0) || (a.seq || 0) - (b.seq || 0));
   const bal = {}; let run = N(info.opening); asc.forEach(x => { run = Math.round((run + N(x.in) - N(x.out)) * 100) / 100; bal[x.id] = run; });
   const curBal = run;
   const years = Array.from(new Set([nowY, ...tx.map(x => String(x.date || "").slice(0, 4)).filter(Boolean)])).sort().reverse();
@@ -8691,8 +8695,13 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const saveInfo = v => { if (ro) return; const cur = Array.isArray(infoL) ? infoL : []; saveInfoL([...cur.filter(x => x && x.id !== "info"), { ...v, id: "info", by: me, at: Date.now() }]); };
   const upd = (id, p) => { if (ro) return; saveTx(tx.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x)); };
   const del = x => { if (ro) return; if (window.confirm("删除「" + (x.remark || "这一笔") + "」？")) saveTx(tx.filter(y => y.id !== x.id)); };
-  const submit = () => { const e = ed; if (!e.date) { alert("请填日期"); return; } if (!N(e.in) && !N(e.out)) { alert("请填 Money In 或 Money Out"); return; }
-    const rec = { id: e.id || uid(), date: e.date, remark: String(e.remark || "").trim(), in: N(e.in) ? lsFmt(N(e.in)) : "", out: N(e.out) ? lsFmt(N(e.out)) : "", from: String(e.from || "").trim(), receipt: e.receipt || [], by: e.by || me, at: e.at || Date.now() };
+  const subBusy = React.useRef(0);
+  const submit = () => { const e = ed; if (Date.now() - subBusy.current < 1500) return; if (!e.date) { alert("请填日期"); return; } if (!N(e.in) && !N(e.out)) { alert("请填 Money In 或 Money Out"); return; }
+    /* 同一天、同数目、同一个人 / 同备注已经有了 → 先问（避免同一张收据记两次） */
+    if (!e.id) { const same = tx.find(x => x.date === e.date && Math.abs(N(x.in) - N(e.in)) < 0.005 && Math.abs(N(x.out) - N(e.out)) < 0.005 && ((String(e.from || "").trim() && String(x.from || "").trim().toUpperCase() === String(e.from || "").trim().toUpperCase()) || (String(e.remark || "").trim() && String(x.remark || "").trim().toUpperCase() === String(e.remark || "").trim().toUpperCase())));
+      if (same && !window.confirm("⚠️ 已经有一笔一样的了：\n" + same.date.split("-").reverse().join("/") + " · " + (same.remark || "") + " · " + (N(same.in) ? "IN " + same.in : "OUT " + same.out) + "\n\n还是要再加一笔？")) return; }
+    subBusy.current = Date.now();
+    const rec = { id: e.id || uid(), date: e.date, time: e.time || "", remark: String(e.remark || "").trim(), in: N(e.in) ? lsFmt(N(e.in)) : "", out: N(e.out) ? lsFmt(N(e.out)) : "", from: String(e.from || "").trim(), receipt: e.receipt || [], by: e.by || me, at: e.at || Date.now() };
     saveTx(e.id ? tx.map(x => x.id === e.id ? { ...x, ...rec, updBy: me, updAt: Date.now() } : x) : [...tx, rec]); setEd(null); };
   /* Excel：导入 / 导出（Date · Remark · Money In · Money Out · From Who） */
   const fileRef = React.useRef(null);
@@ -8748,7 +8757,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       const isOut = mine.some(n => rcptSame(r.payer, n)), isIn = !isOut && mine.some(n => rcptSame(r.payee, n));
       const amt = r.amt ? lsFmt(r.amt) : "";
       setEd(p => { const nx = { ...p, receipt: rid ? [...(p.receipt || []), rid] : (p.receipt || []) };
-        if (r.date) nx.date = r.date;
+        if (r.date) nx.date = r.date; if (r.time) nx.time = r.time;
         if (amt) { if (isIn) { nx.in = amt; nx.out = ""; } else { nx.out = amt; nx.in = ""; } }
         const who = isIn ? r.payer : r.payee; if (who && !String(p.from || "").trim()) nx.from = who;
         if (r.ref && !String(p.remark || "").trim()) nx.remark = r.ref;
@@ -8928,7 +8937,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         rows.length === 0 ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 36 } }, tx.length ? "找不到" : "还没有资料 — 按「＋ Add Transaction / 记一笔」或「Import Excel」")) :
         rows.map((x, i) => h("tr", { key: x.id, className: "lg2-tr" },
           h("td", { style: { ...td, textAlign: "center", color: "#cbd5e1", fontWeight: 800 } }, i + 1),
-          h("td", { style: { ...td, textAlign: "center" } }, dateChip(x.date)),
+          h("td", { style: { ...td, textAlign: "center" } }, dateChip(x.date), x.time ? h("div", { style: { fontSize: 10.5, color: "#64748b", fontWeight: 700, marginTop: 2 } }, x.time.slice(0, 5)) : null),
           h("td", { style: { ...td, fontWeight: 800, color: "#0f172a", whiteSpace: "normal", minWidth: 220 } }, x.remark || ""),
           h("td", { style: { ...td, textAlign: "right" } }, amt(x.in, "#047857", "#d1fae5", "+")),
           h("td", { style: { ...td, textAlign: "right" } }, amt(x.out, "#b91c1c", "#fee2e2", "−")),
