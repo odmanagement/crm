@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216153300";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8615,6 +8615,32 @@ const LEDGER_LOGIN_FIELDS = [["branch", "Branch / 分行"], ["companyId", "Compa
 /* 公司流水的固定规则（10/12/2026）：Motors Concept → 转去 DAUS AUTOMOTIVE 的全部 = BROKER FEE */
 const LEDGER_RULES = { acc_motorsconcept: [{ test: x => /DAUS\s*AUTOMOTIVE/i.test((x.from || "") + " " + (x.remark || "")) || /^AUTOMOTIVE SDN/i.test(String(x.from || "").trim()), set: { remark: "BROKER FEE", from: "DAUS AUTOMOTIVE SDN BHD" } }] };
 const ledgerRule = (store, x) => { const rs = LEDGER_RULES[store] || []; for (const r of rs) if (r.test(x)) return r.set; return null; };
+/* 📸 收据 / 转账单 → 自动读：日期、数目、付款人、收款人、Reference（Alliance / Maybank / CIMB / OCBC / DuitNow 截图或 PDF） */
+function rcptParse(text) {
+  const lines = String(text || "").split(/\r?\n/).map(s => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const pad = n => String(n).padStart(2, "0"), MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  /* 「标题 : 内容」；内容在下一行也可以 */
+  const val = (re, not) => { for (let i = 0; i < lines.length; i++) { const L = lines[i]; const m = re.exec(L); if (!m || (not && not.test(L))) continue;
+      let v = L.slice(m.index + m[0].length).replace(/^\s*[:：\-]?\s*/, "").trim(); if (!v && lines[i + 1] && !/:\s*$/.test(lines[i + 1])) v = lines[i + 1].replace(/^\s*[:：]\s*/, "").trim(); if (v && v !== "-") return v; } return ""; };
+  const dateIn = s => { let m; s = String(s || "");
+    if ((m = /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2}|\d{2})\b/.exec(s))) return (m[3].length === 2 ? "20" + m[3] : m[3]) + "-" + pad(m[2]) + "-" + pad(m[1]);
+    if ((m = /\b(20\d{2})[\/.-](\d{1,2})[\/.-](\d{1,2})\b/.exec(s))) return m[1] + "-" + pad(m[2]) + "-" + pad(m[3]);
+    if ((m = /\b(\d{1,2})\s*([A-Za-z]{3})[A-Za-z]*\.?,?\s*(20\d{2})\b/.exec(s)) && MON[m[2].toLowerCase()]) return m[3] + "-" + pad(MON[m[2].toLowerCase()]) + "-" + pad(m[1]);
+    if ((m = /\b([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{1,2}),?\s*(20\d{2})\b/.exec(s)) && MON[m[1].toLowerCase()]) return m[3] + "-" + pad(MON[m[1].toLowerCase()]) + "-" + pad(m[2]);
+    return ""; };
+  const money = s => { const m = /(?:RM|MYR)?\s*(-?\d{1,3}(?:,\d{3})*(?:\.\d{2})|-?\d+\.\d{2})\b/i.exec(String(s || "").replace(/(?<=\d)\s+(?=[\d,.])/g, "")); return m ? Math.abs(Number(m[1].replace(/,/g, ""))) : 0; };
+  const date = dateIn(val(/\b(payment|transaction|transfer|effective|value)\s*date/i)) || dateIn(val(/\bdate\b/i)) || dateIn(lines.join(" "));
+  let amt = money(val(/total\s*amount/i)) || money(val(/\bamount\b/i, /service|charge|fee/i)) || money(val(/\b(RM|MYR)\b/i));
+  if (!amt) { const all = (lines.join(" ").match(/\d{1,3}(?:,\d{3})*\.\d{2}/g) || []).map(x => Number(x.replace(/,/g, ""))); amt = all.length ? Math.max(...all) : 0; }
+  const nm = s => String(s || "").replace(/\(\s*MYR\s*\)/ig, "").replace(/^[\d\s*xX-]{6,}\s*[-–]\s*/, "").replace(/^\d{6,}\s*/, "").replace(/\s+/g, " ").trim();
+  const payer = nm(val(/\b(payer name|sender name|from account name|from account|debit(ed)? account)\b/i)) || nm(val(/^from\b/i, /beneficiary|recipient/i));
+  const payee = nm(val(/\b(beneficiary name|recipient name|receiver name|payee name|to account name)\b/i)) || nm(val(/^(beneficiary|recipient|pay to|transfer to)\b/i, /bank|reference|account|details/i)) || nm(val(/^to\b/i, /account|bank/i));
+  const ref = [val(/recipient'?s?\s*reference|payment reference|\breference\b/i, /reference\s*(no|number|id)\b/i), val(/other payment details|payment details|description|purpose/i, /^payment details$/i)].filter(x => x && x !== "-");
+  return { date, amt, payer, payee, ref: Array.from(new Set(ref)).join(" · ") };
+}
+/* 名字一样吗（不管 SDN BHD / 标点 / 大小写） */
+const rcptNorm = s => String(s || "").toUpperCase().replace(/\bSDN\.?\s*BHD\.?|\bBERHAD\b|\(.*?\)/g, " ").replace(/[^A-Z0-9]+/g, " ").trim();
+const rcptSame = (a, b) => { const x = rcptNorm(a), y = rcptNorm(b); return !!x && !!y && y.length >= 3 && x.length >= 3 && (x.includes(y) || y.includes(x)); };
 function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const h = React.createElement, me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
   const [txL, saveTx] = useCloudList(store + "_tx");
@@ -8692,6 +8718,35 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   /* 📄 Import PDF（银行 statement PDF）：读文字 → 找每一行的日期 + 数目 → 用 BALANCE 的变化 / Debit·Credit 栏位判断收还是出 */
   const loadPdfJs = () => window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
     s.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(window.pdfjsLib); } catch (e) { rej(e); } }; s.onerror = () => rej(new Error("PDF 工具载入失败（网络）")); document.head.appendChild(s); });
+  /* 📸 上传收据 → 自动读 → 填进「记一笔」（PDF 直接读文字；照片用 OCR）；收据也自动放进 Receipt */
+  const [rcBusy, setRcBusy] = React.useState(""), rcRef = React.useRef(null);
+  const loadOcr = () => window.Tesseract ? Promise.resolve(window.Tesseract) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; s.onload = () => res(window.Tesseract); s.onerror = () => rej(new Error("OCR 工具载入失败（网络）")); document.head.appendChild(s); });
+  const rcptText = async f => {
+    if (f.type === "application/pdf") { const lib = await loadPdfJs(); const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; const out = [];
+      for (let p = 1; p <= Math.min(doc.numPages, 3); p++) { const pg = await doc.getPage(p); const tc = await pg.getTextContent(); const by = [];
+        tc.items.filter(t => String(t.str).trim()).map(t => ({ s: String(t.str).trim(), x: t.transform[4], y: Math.round(t.transform[5]) })).sort((a, b) => b.y - a.y || a.x - b.x)
+          .forEach(t => { const L = by.find(l => Math.abs(l.y - t.y) <= 3); if (L) L.t.push(t); else by.push({ y: t.y, t: [t] }); });
+        by.forEach(L => out.push(L.t.sort((a, b) => a.x - b.x).map(t => t.s).join(" "))); }
+      return out.join("\n"); }
+    const T = await loadOcr(); const r = await T.recognize(f, "eng"); return (r && r.data && r.data.text) || ""; };
+  const rcptFill = async f => { if (!f) return; if (!(f.type === "application/pdf" || /^image\//.test(f.type))) { alert("只可以照片或 PDF"); return; }
+    try { setRcBusy(f.type === "application/pdf" ? "读 PDF…" : "读照片中（第一次比较久）…");
+      const r = rcptParse(await rcptText(f));
+      /* 收据放进 Receipt */
+      let rid = ""; try { const data = f.type === "application/pdf" ? await lfReadFile(f) : await compressImage(f); rid = uid() + "~" + me; _photoCache[rid] = data; await DB.set("mphoto_" + rid, data); } catch (e) { rid = ""; }
+      const mine = [info.accName, info.coName, info.director, String(title || "").replace(/\b(OCBC|CIMB|MAYBANK|ALLIANCE|PUBLIC|RHB|HLB|AMBANK|BANK)\b/gi, "")].filter(x => rcptNorm(x).length >= 3);
+      const isOut = mine.some(n => rcptSame(r.payer, n)), isIn = !isOut && mine.some(n => rcptSame(r.payee, n));
+      const amt = r.amt ? lsFmt(r.amt) : "";
+      setEd(p => { const nx = { ...p, receipt: rid ? [...(p.receipt || []), rid] : (p.receipt || []) };
+        if (r.date) nx.date = r.date;
+        if (amt) { if (isIn) { nx.in = amt; nx.out = ""; } else { nx.out = amt; nx.in = ""; } }
+        const who = isIn ? r.payer : r.payee; if (who && !String(p.from || "").trim()) nx.from = who;
+        if (r.ref && !String(p.remark || "").trim()) nx.remark = r.ref;
+        return nx; });
+      const miss = [!r.date && "日期", !amt && "数目", !(isIn ? r.payer : r.payee) && "来自谁"].filter(Boolean);
+      setRcBusy(""); if (!isOut && !isIn && amt) alert("读到了，但看不出是收还是出 — 先放在 Money Out，请检查" + (miss.length ? "\n读不到：" + miss.join("、") : ""));
+      else if (miss.length) alert("读不到：" + miss.join("、") + " — 请自己填");
+    } catch (e) { setRcBusy(""); alert("读不到这张收据：" + (e.message || e)); } };
   const importPdf = async f => { try {
     const lib = await loadPdfJs(); let doc; try { doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; }
     catch (e) { if (/password/i.test(e && (e.name + e.message))) { const pw = window.prompt("这个 PDF 有密码，请输入密码："); if (!pw) return; doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), password: pw }).promise; } else throw e; }
@@ -8891,6 +8946,11 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 20, width: "100%", maxWidth: 460, overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,.35)" } },
         h("div", { style: { background: "linear-gradient(125deg,#1e1b4b,#3730a3 55%,#0ea5e9)", color: "#fff", padding: "14px 18px", fontWeight: 900, fontSize: 15.5 } }, ed.id ? "✏️ 改一笔" : "＋ Add Transaction / 记一笔"),
         h("div", { style: { padding: 18 } },
+          !ro && h("div", { style: { marginBottom: 12 } },
+            h("input", { ref: rcRef, type: "file", accept: "image/*,application/pdf", style: { display: "none" }, onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; rcptFill(f); } }),
+            h("button", { disabled: !!rcBusy, onClick: () => rcRef.current && rcRef.current.click(), title: "上传转账单 / 收据（照片或 PDF）→ 自动填日期、数目、来自谁、备注",
+              style: { width: "100%", border: "1.5px dashed #818cf8", background: rcBusy ? "#eef2ff" : "#f5f3ff", color: "#4338ca", borderRadius: 12, padding: "10px 12px", fontWeight: 900, fontSize: 13.5, cursor: rcBusy ? "wait" : "pointer", fontFamily: "inherit" } },
+              rcBusy ? "⏳ " + rcBusy : "📸 上传收据 / 转账单 → 自动填")),
           h("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 } },
             [["date", "Date / 日期", "date", 2], ["remark", "Remark / 备注", "text", 2], ["in", "Money In / 收款 (RM)", "text", 1], ["out", "Money Out / 转出 (RM)", "text", 1], ["from", "From Who / 来自谁", "text", 2]].map(([k, l, ty, sp]) => h("label", { key: k, style: { display: "block", gridColumn: "span " + sp } },
               h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, l),
