@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216173500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -6194,12 +6194,12 @@ function LfThumb({ id, style, onImg }) {
   return h("img", { src, style, onClick: onImg, alt: "" });
 }
 /* 付款照片：一个相机格 —— 点一下 = 上传；鼠标放在上面 / 点过之后按 Ctrl+V = 贴上 */
-function LfPhotos({ ids, onChange, ro, noDel, pre, post, tail, compact, lockAdd, ownAfter }) {
+function LfPhotos({ ids, onChange, ro, noDel, pre, post, tail, compact, lockAdd, ownAfter, lock }) {
   const h = React.createElement;
   const list = ids || [];
   const meU = canonUser(window.__crmUser || "");
   const mine = id => !!meU && String(id || "").endsWith("~" + meU);   /* 自己上传的照片：自己可以删 */
-  const canDel = id => list.includes(id) && !READONLY_USERS.includes(meU) && ((!ro && !noDel) || mine(id));
+  const canDel = id => !lock && list.includes(id) && !READONLY_USERS.includes(meU) && ((!ro && !noDel) || mine(id));   /* lock = 锁死：自己上传的也不能删 */
   const [busy, setBusy] = React.useState(false), [big, setBig] = React.useState(null), [hot, setHot] = React.useState(false);
   const elRef = React.useRef(null), fileRef = React.useRef(null);
   const add = async files => {
@@ -12781,10 +12781,12 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
                   style: { border: "1px solid #e2e8f0", borderRadius: 999, padding: "3px 8px", fontWeight: 900, fontSize: 11, fontFamily: "inherit", cursor: "pointer", background: "#f8fafc", color: "#94a3b8" } },
                   h("option", { value: "" }, carDoneList(d).length ? "＋" : "DONE —"), CAR_DONE.filter(([k]) => !carDoneList(d).includes(k)).map(([k, l]) => h("option", { key: k, value: k }, "✓ " + l))),
                 !can && !carDoneList(d).length && h("span", { style: { color: "#cbd5e1", fontWeight: 800, fontSize: 11 } }, "—")),
-              h(LfPhotos, { ids: d.photos || [], compact: true, ro: !can, onChange: ids => patchD(d, { photos: ids }) }))),
+              (() => { const lk = carDoneFull(d.done) && !isMissionBoss(me);   /* DONE 了 → 照片锁死（Admin 也不能加 / 删；老板可以） */
+                return h(LfPhotos, { ids: d.photos || [], compact: true, ro: !can || lk, lock: lk, onChange: ids => { if (lk) return; isMissionBoss(me) && carDoneFull(d.done) ? patchD(d, { photos: ids }, true) : patchD(d, { photos: ids }); } }); })())),
             h("td", { style: { ...td, ...bg, minWidth: 170 } }, h("div", { style: { display: "flex", flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "nowrap" } },
               h("button", { disabled: !canCA(d), onClick: () => { patchD(d, { comm: d.comm ? null : { by: me, at: Date.now() } }, true); monetSfx("save"); }, title: d.comm ? "Commission DONE · " + String(d.comm.by || "").toUpperCase() + " · " + new Date(d.comm.at || 0).toLocaleDateString("en-GB") + "（按一下取消）" : "按一下 = Commission Done", style: { border: "none", borderRadius: 999, padding: "5px 14px", fontWeight: 900, fontSize: 11.5, cursor: can ? "pointer" : "default", whiteSpace: "nowrap", background: d.comm ? "#16a34a" : "#f1f5f9", color: d.comm ? "#fff" : "#94a3b8" } }, d.comm ? "✓ DONE" : "DONE"),
-              h(LfPhotos, { ids: d.commPhotos || [], compact: true, ro: !canCA(d), onChange: ids => patchD(d, { commPhotos: ids }, true) }))),
+              (() => { const lk = !!d.comm && !isMissionBoss(me);   /* Commission DONE 了 → Commission 照片锁死（老板可以） */
+                return h(LfPhotos, { ids: d.commPhotos || [], compact: true, ro: !canCA(d) || lk, lock: lk, onChange: ids => { if (!lk) patchD(d, { commPhotos: ids }, true); } }); })())),
             h("td", { style: { ...td, ...bg, whiteSpace: "nowrap" } }, h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 12.5 } }, czAvatar(d.by || "?", 24),
               isMissionBoss(me) ? h("select", { value: canonUser(d.by || ""), title: "老板：换这份的 Admin（之前被改成老板的，换回原本的 agent）", onClick: e => e.stopPropagation(), onChange: e => { const v = e.target.value; if (!v || sameUser(v, d.by)) return; saveDrafts((drafts || []).map(x => x.id === d.id ? { ...x, by: v } : x)); monetSfx("save"); },
                 style: { border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff", fontWeight: 800, fontSize: 12, padding: "2px 4px", textTransform: "uppercase", fontFamily: "inherit", cursor: "pointer" } },
@@ -16239,7 +16241,19 @@ function LoanBlock({
         if (!window.confirm("把 " + tg + " 间银行全部改成 " + lb + "？\n（Rejected / Unable Apply / Fraud 不会改）")) return;
         const u = canonUser(window.__crmUser || ""), now = Date.now();
         carPend("dis", v);
-        onUpdate({ ...loan, banks: banks.map(b => bad.includes(b.status) || b.dis === v ? b : { ...b, dis: v, updBy: u, updAt: now, log: [...(b.log || []), { u, t: now, k: "dis", v }].slice(-15) }) }); } }, ic + " " + lb)) : []),
+        onUpdate({ ...loan, banks: banks.map(b => bad.includes(b.status) || b.dis === v ? b : { ...b, dis: v, updBy: u, updAt: now, log: [...(b.log || []), { u, t: now, k: "dis", v, p: b.dis || "", bulk: 1 }].slice(-15) }) }); } }, ic + " " + lb)) : []),
+    /* ↶ 撤回：上一次一起改的（好几间银行同一个时间改 Progress）→ 全部改回之前的 */
+    (() => { if (!isPLike(loan.type)) return null;
+      const lastT = b => { const L = (b.log || [])[(b.log || []).length - 1]; return L && L.k === "dis" && !L.undo ? L.t : 0; };
+      const ts = banks.map(lastT), T = Math.max(0, ...ts), n = ts.filter(t => t && t === T).length;
+      if (!T || n < 2) return null;
+      return React.createElement("button", { key: "undo-bulk", title: "撤回刚才一起改的 Progress（" + n + " 间银行）→ 改回之前的", style: { ...S.addBankBtn, color: "#b45309", borderColor: "#fde68a", background: "#fffbeb" },
+        onClick: () => { const prevOf = b => { const lg = b.log || [], L = lg[lg.length - 1]; if (L.p !== undefined) return L.p; for (let i = lg.length - 2; i >= 0; i--) if (lg[i].k === "dis") return lg[i].v || ""; return ""; };
+          const lbOf = v => ((PB_PROGRESS.find(x => x[0] === v) || [])[1]) || "空白";
+          const chg = banks.filter(b => lastT(b) === T); if (!window.confirm("撤回？这 " + chg.length + " 间银行改回之前的 Progress：\n" + chg.map(b => String(b.bank || "").toUpperCase() + " → " + lbOf(prevOf(b))).join("\n"))) return;
+          const u = canonUser(window.__crmUser || ""), now = Date.now();
+          onUpdate({ ...loan, banks: banks.map(b => { if (lastT(b) !== T) return b; const pv = prevOf(b); return { ...b, dis: pv, updBy: u, updAt: now, log: [...(b.log || []), { u, t: now, k: "dis", v: pv, undo: 1 }].slice(-15) }; }) }); } }, "↶ 撤回");
+    })(),
     /*#__PURE__*/React.createElement("button", {
     style: S.addBankBtn,
     onClick: addBank
