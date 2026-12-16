@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216151800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216152000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9943,6 +9943,9 @@ function leaveDays(from, to, type) {
   for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) if (d.getDay() !== 0 && d.getDay() !== 6) n++;
   return n;
 }
+/* 停批假期：这段日子里的请假（staff 申请）一律自动 Reject（16/12/2026 决定） */
+const LEAVE_BLOCK = { from: "2026-12-16", to: "2027-01-31", note: "16/12/2026 – 31/01/2027 不批假" };
+const leaveBlocked = x => !!x && x.from && x.from <= LEAVE_BLOCK.to && (x.to || x.from) >= LEAVE_BLOCK.from;
 const ANNUAL_LEAVE_DAYS = 14; // 每个人每年 Annual Leave 天数
 const ANNUAL_LEAVE_PEOPLE = () => MISSION_PEOPLE.filter(p => p !== "lucas");
 function LeavePage({ currentUser }) {
@@ -9965,12 +9968,19 @@ function LeavePage({ currentUser }) {
   const submitForm = () => {
     if (!form.reason.trim()) { alert("请填写请假原因"); return; }
     if (form.to < form.from) { alert("结束日期不能早于开始日期"); return; }
-    const rec = { id: uid(), ...form, reason: form.reason.trim(), status: boss ? "approved" : "pending", by: currentUser, at: Date.now() };
+    const blk = !boss && leaveBlocked(form);
+    if (blk && !window.confirm("⛔ " + LEAVE_BLOCK.note + "\n这段时间的请假会自动 Reject。还是要提交吗？")) return;
+    const rec = { id: uid(), ...form, reason: form.reason.trim(), status: boss ? "approved" : blk ? "rejected" : "pending", ...(blk ? { decidedBy: "system", rejNote: LEAVE_BLOCK.note } : {}), by: currentUser, at: Date.now() };
     save([rec, ...items]); monetSfx("create");
     /* 有人申请请假 → 老板马上收到（有声音） */
     if (!boss) MISSION_BOSSES.forEach(b => lvNotify(b, "🏖 " + String(currentUser || "").toUpperCase() + " 申请请假", rec));
     setForm(null);
   };
+  /* 已经在等批的、日子落在停批期间 → 自动 Reject（老板的电脑做一次） */
+  React.useEffect(() => { if (!boss || !Array.isArray(list)) return;
+    const hit = list.filter(x => x && x.status === "pending" && leaveBlocked(x)); if (!hit.length) return;
+    save(list.map(x => hit.includes(x) ? { ...x, status: "rejected", decidedBy: "system", rejNote: LEAVE_BLOCK.note } : x));
+    hit.forEach(x => lvNotify(x.by || x.name, "❌ 请假不批准（" + LEAVE_BLOCK.note + "）", x)); }, [list, boss]);
   const del = x => { if (window.confirm("删除 " + String(x.name).toUpperCase() + " 的请假记录？")) save(items.filter(y => y.id !== x.id)); };
   const canEdit = x => boss || sameUser(x.by, currentUser) || sameUser(x.name, currentUser);
   /* 下面的列表：只有老板看到全部；staff 只看到自己的（上面的卡片大家都看到） */
