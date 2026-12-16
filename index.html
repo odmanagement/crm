@@ -970,7 +970,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261216152200";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261216153300";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -15759,7 +15759,7 @@ function CalcSection({
   const spaOf = c => apprAmt || numOf(c.spa);
   const netOf = (c, ci) => {
     const idx = ci === undefined ? calcs.indexOf(c) : ci;
-    return spaOf(c) - (c.items || []).reduce((s, it) => s + effAmt(it, idx), 0) - (idx !== 0 ? numOf(c.dp) : 0);   /* Agent Costing：再减 Down Payment */
+    return spaOf(c) - (c.items || []).reduce((s, it) => s + effAmt(it, idx), 0);   /* Down Payment 只是记录，不减 Total Net */
   };
   const copyCalc = (c, ci) => {
     let txt = "Spa ： " + fmt(spaOf(c)) + "\n";
@@ -15863,7 +15863,7 @@ function CalcSection({
   ci !== 0 && h("div", { style: { marginTop: 8, paddingTop: 4, borderTop: "1px solid #e2e8f0" } },
     h("div", { className: "calc-row", style: row },
       h("span", { style: { flex: 1, fontSize: 14, fontWeight: 600, color: "#334155" } }, "Down Payment："),
-      h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(c.dp), title: "Total Net 会减掉这个数目",
+      h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(c.dp), title: "只是记录，不影响 Total Net",
         onCommit: v => updCalc(ci, { dp: String(v).replace(/,/g, "") }) }),
       h("span", { style: { width: 20 } })),
     [["cname", clientName || "用户名字", c.cname], ["lucas", "Lucas", c.lucas], ["agent", "Agent", c.agent]].map(([k, label, val]) => h("div", { key: k, className: "calc-row", style: row },
