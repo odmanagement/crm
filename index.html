@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261217170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261217174000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9140,14 +9140,15 @@ function SalesSummaryPage({ currentUser }) {
     const findBp = n => { const k = key(n), L = loose(n); return best(bpAll.filter(p => key(p.name) === k)) || best(bpAll.filter(p => loose(p.name) === L)) || best(bpAll.filter(p => { const q = loose(p.name); return q.length > 5 && L.length > 5 && (q.startsWith(L + " ") || L.startsWith(q + " ")); })); };
     const bothK = (() => { const a = new Set(), r = new Set(), o = new Set(); bpAll.forEach(p => { if (p.started && !p.ended && Math.abs(lsNum(p.balOp || p.bal) + lsNum(p.ause) + lsNum(p.cuse)) > 0.005) (p.store === "bank_stmt_people_rencai" ? r : a).add(key(p.name)); }); a.forEach(k => { if (r.has(k)) o.add(k); }); return o; })();
     const fromBp = (p, nm, i) => { const k = key(nm), bal = lsNum(p.balOp != null && p.balOp !== "" ? p.balOp : p.bal),   /* CUSTOMER BANK 跟 BS / Rencai 的 TOTAL + OPENING BAL */ au = lsNum(p.ause), cu = lsNum(p.cuse), tot = r2(bal + au + cu), run = bad.has(key(p.name)) || bad.has(k);
-      return { k, name: k, bank: run ? 0 : bal, au: run ? 0 : au, cu: run ? 0 : cu, run: run ? tot : 0, tot, co: coOf[key(p.name)] || coOf[k] || "", rc: p.store === "bank_stmt_people_rencai", ended: p.ended, note: notes.get(k) || notes.get(key(p.name)) || "", st: p.started || 0, ord: i, dupBoth: bothK.has(key(p.name)), agent: String(p.agent || "").toUpperCase(), off: !!p.ended || !p.started }; };
+      const bOnly = String(p.bal || "").trim() !== "" ? lsNum(p.bal) : bal, bOp = r2(bal - bOnly);   /* CUSTOMER BANK 分开：OPENING BAL + BALANCE = TOTAL */
+      return { k, name: k, ob: run ? 0 : bOp, bb: run ? 0 : bOnly, bank: run ? 0 : bal, au: run ? 0 : au, cu: run ? 0 : cu, run: run ? tot : 0, tot, co: coOf[key(p.name)] || coOf[k] || "", rc: p.store === "bank_stmt_people_rencai", ended: p.ended, note: notes.get(k) || notes.get(key(p.name)) || "", st: p.started || 0, ord: i, dupBoth: bothK.has(key(p.name)), agent: String(p.agent || "").toUpperCase(), off: !!p.ended || !p.started }; };
     const shAll = (Array.isArray(shL) ? shL : []).filter(x => x && x.id !== "__seed" && key(x.name)).sort((a, b) => (a.ord || 0) - (b.ord || 0));
     const used = new Set(), seen = new Set(), list0 = [];
     shAll.forEach((r, i) => { const k = key(r.name); if (seen.has(k)) return; seen.add(k);
       const p = findBp(r.name);
       if (p && (p.started || p.store === "bank_stmt_people_rencai" || String(p.bal || "").trim()) && !used.has(key(p.name))) {   /* 人才的：没按 START 也跟人才的数目 */ used.add(key(p.name)); list0.push(fromBp(p, r.name, i)); return; }
       const bank = lsNum(r.bank), au = lsNum(r.au), cu = lsNum(r.cu), run = lsNum(r.run), tot = r2(bank + au + cu + run);
-      list0.push({ k, name: k, bank, au, cu, run, tot, co: coOf[k] || "", rc: false, ended: p ? p.ended : false, note: notes.get(k) || r.rmk || "", st: 0, ord: i, sheet: true, agent: String((p && p.agent) || "").toUpperCase(), off: !!p && !run && (!!p.ended || !p.started) }); });
+      list0.push({ k, name: k, ob: 0, bb: bank, bank, au, cu, run, tot, co: coOf[k] || "", rc: false, ended: p ? p.ended : false, note: notes.get(k) || r.rmk || "", st: 0, ord: i, sheet: true, agent: String((p && p.agent) || "").toUpperCase(), off: !!p && !run && (!!p.ended || !p.started) }); });
     bpAll.filter(p => p.started && (bsEnd || !p.ended)).forEach(p => { const k = key(p.name); if (used.has(k) || seen.has(k)) return; used.add(k); seen.add(k); list0.push(fromBp(p, p.name, 100000 + (p.started || 0))); });
     const all = list0.filter(r => Math.abs(r.tot) > 0.005)   /* BS TOTAL 是 0（Bank Statement 或 Summary 表的都一样）→ Summary 不出现 */
       .filter(r => !bsQ.trim() || r.k.includes(key(bsQ)) || (r.agent || "").includes(key(bsQ)));
@@ -9160,7 +9161,7 @@ function SalesSummaryPage({ currentUser }) {
     const dd = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0") + "/" + now.getFullYear();
     return h("div", null,
       h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 } },
-        loadCards(sum("bank"), sum("au"), sum("cu"), sum("run"), sum("tot"))),
+        loadCards(sum("bank"), sum("au"), sum("cu"), sum("run"), sum("tot"), sum("ob"), sum("bb"))),
       h("div", { style: { display: "flex", gap: 10, alignItems: "center", marginBottom: 10, flexWrap: "wrap" } },
         h("div", { style: { ...S.searchWrap, flex: 1, marginBottom: 0 } }, h(Search, { size: 16, color: "#94a3b8" }), h("input", { style: S.search, placeholder: "Search name / agent", value: bsQ, onChange: e => setBsQ(e.target.value) })),
         h("label", { style: { display: "flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 13, cursor: "pointer" } }, h("input", { type: "checkbox", checked: bsEnd, onChange: e => setBsEnd(e.target.checked) }), "也看 END / 还没 START 的")),
@@ -9178,19 +9179,19 @@ function SalesSummaryPage({ currentUser }) {
           E1.length > 0 && pill("END", E1, "#64748b"), P1.length > 0 && pill("还没 START", P1, "#ea580c"),
           dup.length > 0 && h("span", { title: dup.map(r => r.name).join("、"), style: { color: "#b91c1c", borderRadius: 999, padding: "3px 10px", background: "#fef2f2", border: "1px solid #fecaca", cursor: "help" } }, "BS 跟 Rencai 都有、这里只算一次：" + dup.length + " 人")); })(),
       h("div", { style: { ...S.tableWrap, overflowY: "auto", maxHeight: "calc(100vh - 210px)" } }, h("table", { className: "cz-table", style: S.dataTable },   /* 滑下去标题一直在上面 */
-        h("thead", null, h("tr", null, ["#", "AS AT " + dd, "AGENT", "CUSTOMER BANK", "Agent Used", "Customer Used", "RUNAWAY", "BS TOTAL", "Remark"].map((x, i) => h("th", { key: i, style: { ...S.th, textAlign: i >= 3 && i <= 7 ? "right" : "left", color: x === "RUNAWAY" ? "#fecaca" : undefined, position: "sticky", top: 0, zIndex: 3 } }, x)))),
+        h("thead", null, h("tr", null, ["#", "AS AT " + dd, "AGENT", "OPENING BAL", "BALANCE", "CUSTOMER BANK TOTAL", "Agent Used", "Customer Used", "RUNAWAY", "BS TOTAL", "Remark"].map((x, i) => h("th", { key: i, style: { ...S.th, textAlign: i >= 3 && i <= 9 ? "right" : "left", color: x === "RUNAWAY" ? "#fecaca" : undefined, position: "sticky", top: 0, zIndex: 3 } }, x)))),
         h("tbody", null,
-          !ppl.length ? h("tr", null, h("td", { colSpan: 9, style: { ...l, textAlign: "center", color: "#94a3b8", padding: 24 } }, (window.__crmBsPeople || []).length ? "没有资料" : "读取中…")) :
+          !ppl.length ? h("tr", null, h("td", { colSpan: 11, style: { ...l, textAlign: "center", color: "#94a3b8", padding: 24 } }, (window.__crmBsPeople || []).length ? "没有资料" : "读取中…")) :
           ppl.map((r, i) => h("tr", { key: r.k, style: r.run ? { background: "#fff1f2" } : (r.ended || r.off) ? { opacity: .55 } : undefined },
             h("td", { style: { ...l, color: "#94a3b8", width: 30 } }, i + 1),
             h("td", { style: { ...l, fontWeight: 800 } }, r.name, r.rc ? h("span", { style: { marginLeft: 6, fontSize: 10, fontWeight: 900, color: "#7c3aed" } }, "RC") : null, r.ended ? h("span", { style: { marginLeft: 6, fontSize: 10, fontWeight: 900, color: "#7c3aed" } }, "END") : null, r.sheet ? h("span", { title: "CRM 没有 Bank Statement / 人才，数目照 Summary 表", style: { marginLeft: 6, fontSize: 10, fontWeight: 900, color: "#0891b2" } }, "表") : null),
             h("td", { style: { ...l, fontWeight: 800, color: "#475569", whiteSpace: "nowrap" } }, r.agent || ""),
-            h("td", { style: c }, money(r.bank)), h("td", { style: c }, money(r.au, "#c2410c")), h("td", { style: c }, money(r.cu, "#b91c1c")), h("td", { style: c }, money(r.run, "#dc2626")),
+            h("td", { style: c }, money(r.ob, "#7c3aed")), h("td", { style: c }, money(r.bb)), h("td", { style: { ...c, fontWeight: 900, color: "#0f766e" } }, money(r.bank)), h("td", { style: c }, money(r.au, "#c2410c")), h("td", { style: c }, money(r.cu, "#b91c1c")), h("td", { style: c }, money(r.run, "#dc2626")),
             h("td", { style: { ...c, fontWeight: 900 } }, lsFmt(r.tot)),
             h("td", { style: { ...l, minWidth: 220 } }, h("input", { key: r.k + ":" + r.note, defaultValue: r.note, placeholder: "备注…", onBlur: e => { const v = e.target.value.trim(); if (v !== r.note) setNote(r.k, v); }, onKeyDown: e => { if (e.key === "Enter") e.target.blur(); },
               style: { width: "100%", border: "1px solid #e2e8f0", borderRadius: 8, padding: "6px 8px", fontFamily: "inherit", fontSize: 12.5, boxSizing: "border-box", textTransform: "none" } })))),
           ppl.length ? h("tr", { style: { background: "#f8fafc" } }, h("td", { style: l }), h("td", { style: { ...l, fontWeight: 900 } }, "TOTAL"), h("td", { style: l }),
-            ["bank", "au", "cu", "run", "tot"].map(f => h("td", { key: f, style: { ...c, fontWeight: 900 } }, lsFmt(sum(f)))), h("td", { style: l })) : null))));
+            ["ob", "bb", "bank", "au", "cu", "run", "tot"].map(f => h("td", { key: f, style: { ...c, fontWeight: 900 } }, lsFmt(sum(f)))), h("td", { style: l })) : null))));
   };
   /* ---- Summary 表：照 Google Sheet 抄（可以自己改；BS TOTAL 自动加） ---- */
   const [shL, saveSh] = useCloudList("sales_sheet");
@@ -9317,11 +9318,14 @@ function SalesSummaryPage({ currentUser }) {
   const editLoad = () => { if (READONLY_USERS.includes(canonUser(currentUser || ""))) return; const v = window.prompt("TOTAL LOADING (RM)", lsFmt(loadAmt)); if (v === null) return; const n = lsNum(v); if (!(n >= 0)) return;
     const cur = Array.isArray(noteL) ? noteL : []; saveNote([...cur.filter(y => !(y && y.id === "__loading")), { id: "__loading", note: String(n), by: canonUser(currentUser || ""), at: Date.now() }]); };
   /* 顺序：TOTAL LOADING − CUSTOMER BANK − AGENT USED − CUSTOMER USED − RUNAWAY = COMPANY BANK BALANCE ｜ BS TOTAL 放最后 */
-  const loadCards = (bank, au, cu, run, tot) => { const bal = r2(loadAmt - bank - au - cu - run - unclaimBT - unkRS), td = new Date(), dd = String(td.getDate()).padStart(2, "0") + "/" + String(td.getMonth() + 1).padStart(2, "0") + "/" + td.getFullYear();
+  const loadCards = (bank, au, cu, run, tot, ob, bb) => { const bal = r2(loadAmt - bank - au - cu - run - unclaimBT - unkRS), td = new Date(), dd = String(td.getDate()).padStart(2, "0") + "/" + String(td.getMonth() + 1).padStart(2, "0") + "/" + td.getFullYear();
     const op = (k, ch) => h("div", { key: k, style: { alignSelf: "center", fontSize: 26, fontWeight: 900, color: "#64748b", flex: "0 0 auto", padding: "0 2px" } }, ch);
     const box = (k, el, extra) => h("div", { key: k, style: { display: "flex", flex: "1 1 130px", minWidth: 130, ...(extra || {}) } }, el);
     return [box("ld", h("div", { onClick: editLoad, title: "按一下改 TOTAL LOADING", style: { cursor: "pointer", display: "flex", flex: 1 } }, card("TOTAL LOADING ✎", RM(loadAmt), "#7c3aed", "#f5f3ff"))),
-      op("o1", "−"), box("bk", card("CUSTOMER BANK", RM(bank), "#0f766e", "#f0fdfa")),
+      op("o1", "−"), box("bk", ob === undefined ? card("CUSTOMER BANK", RM(bank), "#0f766e", "#f0fdfa")
+        : h("div", { style: { background: "#f0fdfa", border: "1px solid #0f766e33", borderRadius: 14, padding: "12px 16px", minWidth: 150, flex: "1 1 150px" } },   /* CUSTOMER BANK = OPENING BAL + BALANCE */
+          h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#0f766e", letterSpacing: ".04em" } }, "CUSTOMER BANK · TOTAL"), h("div", { style: { fontSize: 20, fontWeight: 900, color: "#0f172a", marginTop: 4 } }, RM(bank)),
+          h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#475569", marginTop: 4, lineHeight: 1.5 } }, h("div", null, h("span", { style: { color: "#7c3aed" } }, "Opening Bal "), lsFmt(ob)), h("div", null, "Balance ", lsFmt(bb))))),
       op("o2", "−"), box("au", card("AGENT USED", RM(au), "#c2410c", "#fff7ed")),
       op("o3", "−"), box("cu", card("CUSTOMER USED", RM(cu), "#b91c1c", "#fef2f2")),
       op("o4", "−"), box("rn", card("RUNAWAY", RM(run), "#dc2626", "#fff1f2")),
