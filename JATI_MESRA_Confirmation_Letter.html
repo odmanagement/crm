@@ -124,7 +124,7 @@ sup{font-size:.62em;line-height:0}
 <tr><td class="n">vi.</td><td class="k">Employment Status</td><td class="v">: <span id="t6"></span></td></tr>
 <tr><td class="n">vii.</td><td class="k">Basic Salary</td><td class="v">: RM <span id="t7"></span></td></tr>
 </table>
-<p class="bd" style="margin-top:18px">This letter is issued upon the request of the employee for whatever purpose it may serve. Please do not hesitate to contact us if you require any further information.</p>
+<p class="bd" style="margin-top:18px">This letter is issued upon the request of the employee without warranty or guarantee of continued employment. Jati Mesra Wangsa Sdn Bhd assumes no liability or financial obligation as a guarantor or surety for the named employee.</p>
 <p style="margin-top:16px">Yours faithfully,</p>
 <p>For and on behalf of</p>
 <p><b>JATI MESRA WANGSA SDN BHD</b></p>
@@ -180,7 +180,7 @@ function update(){
   var name=$('name').value.trim().toUpperCase(),ic=$('ic').value.trim(),addr=$('addr').value.replace(/\s+$/,'');
   $('oDate').innerHTML=longDate($('lDate').value,true);
   $('oTo').innerHTML='<b>'+esc(name)+'</b>'+(ic?'\n(IC: '+esc(ic)+')':'')+(addr?'\n'+esc(addr):'');
-  $('oBody').innerHTML='With reference to the above, we are pleased to confirm that <b>'+esc(name)+'</b> is currently employed with <b>Jati Mesra Wangsa Sdn Bhd</b> since '+longDate($('joined').value,false)+'. '+esc($('gender').value)+' employment details with our company are as follows:';
+  $('oBody').innerHTML='With reference to the above, we confirm that <b>'+esc(name)+'</b> is currently employed with <b>Jati Mesra Wangsa Sdn Bhd</b> since '+longDate($('joined').value,false)+'. '+esc($('gender').value)+' employment details with our company are as follows:';
   $('t1').textContent=name;$('t2').textContent=ic;$('t3').innerHTML=longDate($('joined').value,true);
   $('t4').textContent=niceCase($('dept').value);$('t5').textContent=niceCase($('pos').value);$('t6').textContent=$('status').value;$('t7').textContent=fmt(num($('salary').value));
   lsSet(AUTO,collectEmp());
