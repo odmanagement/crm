@@ -314,7 +314,7 @@ $("delPreset").onclick = () => { const i = $("preset").value; if (i === "") { al
 
 $("gen").onclick = () => { render(); $("out").scrollIntoView({ behavior: "smooth" }); };
 $("print").onclick = () => { render(); fitPage(); const old = document.title; document.title = "Payslip-" + (D.name || "").toUpperCase() + "-" + MON[D.mon] + " " + D.year; window.print(); document.title = old; };
-$("reset").onclick = () => { if (!confirm("清空全部资料？（存起来的员工不会删）")) return; D = blank(); buildForm(); render(); };
+$("reset").onclick = () => { if (!confirm("清空全部资料？（存起来的员工不会删）")) return; D = blank(); buildForm(); render(); }; window.__crmNewBlank=()=>{try{D=blank();if($("preset"))$("preset").value="";buildForm();render();}catch(e){console.error(e)}};
 let LOGO = ""; try { LOGO = localStorage.getItem("wisdomind_logo") || ""; } catch (e) {}
 const fitPage = () => { const sl = document.querySelector(".slip"); const mm = Math.ceil(sl.offsetHeight * 25.4 / 96) + 1;
   let st = document.getElementById("pageSize"); if (!st) { st = document.createElement("style"); st.id = "pageSize"; document.head.appendChild(st); }

@@ -222,5 +222,6 @@ $('printBtn').onclick=function(){var old=document.title,n=$('name').value.trim()
 var now=new Date(),sv=lsGet('jms_ps2_autosave',null),pm=now.getMonth()===0?11:now.getMonth()-1;
 $('month').value=sv&&sv.month!=null?sv.month:pm;$('year').value=sv&&sv.year?sv.year:(now.getMonth()===0?now.getFullYear()-1:now.getFullYear());
 refreshSel('');applyEmp(sv||DEFAULTS);
+window.__crmNewBlank=function(){try{if($('empSel'))$('empSel').value='';applyEmp(DEFAULTS);var n=new Date();if($('month'))$('month').value=n.getMonth();if($('year'))$('year').value=n.getFullYear();if(typeof loadMtd==='function')loadMtd();update()}catch(e){console.error(e)}};
 
 })();</script></body></html>

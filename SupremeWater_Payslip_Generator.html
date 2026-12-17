@@ -501,6 +501,8 @@ $('year').value=saved&&saved.year?saved.year:now.getFullYear();
 $('letterDate').value=isoToday();
 refreshSel('');
 applyEmp(saved||DEFAULTS);
+window.__crmNewBlank=function(){try{if($('empSel'))$('empSel').value='';applyEmp(DEFAULTS);var n=new Date();if($('month'))$('month').value=n.getMonth();if($('year'))$('year').value=n.getFullYear();if(typeof loadMtd==='function')loadMtd();update()}catch(e){console.error(e)}};
+
 setMode('ps');
 })();
 </script>

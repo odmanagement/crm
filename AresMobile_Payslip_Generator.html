@@ -173,5 +173,6 @@ $('printBtn').onclick=function(){var old=document.title,n=$('name').value.trim()
 var now=new Date(),sv=lsGet('ares_ps_autosave',null);
 $('month').value=sv&&sv.month!=null?sv.month:now.getMonth();$('year').value=sv&&sv.year?sv.year:now.getFullYear();
 refreshSel('');applyEmp(sv||DEFAULTS);
+window.__crmNewBlank=function(){try{if($('empSel'))$('empSel').value='';applyEmp(DEFAULTS);var n=new Date();if($('month'))$('month').value=n.getMonth();if($('year'))$('year').value=n.getFullYear();if(typeof loadMtd==='function')loadMtd();update()}catch(e){console.error(e)}};
 
 })();</script></body></html>

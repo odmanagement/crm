@@ -225,6 +225,7 @@ function loadEmp(){const n=$('empSel').value;if(!n)return;const p=getEmps()[n];i
   document.querySelectorAll('.st').forEach(el=>el.value=(p.st&&p.st[el.id])||'');render();}
 function delEmp(){const n=$('empSel').value;if(!n){alert('先选一个员工');return;}if(!confirm('删除 '+n+'？'))return;const e=getEmps();delete e[n];try{localStorage.setItem(EMP,JSON.stringify(e));}catch(x){}fillSel();}
 function thisMonth(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+window.__crmNewBlank=function(){try{clearForm()}catch(e){console.error(e)}};
 function clearForm(){$('empSel').value='';['fName','fIC','fPos'].forEach(id=>$(id).value='');$('earn').innerHTML='';addEarn('Basic Pay','');resetAuto();$('fMonth').value=thisMonth();$('fCount').value='1';$('fDir').value='back';$('eRate').value='auto';render();}
 $('logoUp').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=x=>{logo=x.target.result;try{localStorage.setItem(KEY,logo);}catch(_){}render();};r.readAsDataURL(f);e.target.value='';});
 try{const l=localStorage.getItem(KEY);if(l)logo=l;}catch(e){}

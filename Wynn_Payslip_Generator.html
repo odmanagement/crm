@@ -265,7 +265,7 @@ $("delPreset").onclick = () => { const i = $("preset").value; if (i === "") { al
 
 $("gen").onclick = () => { render(); $("out").scrollIntoView({ behavior: "smooth" }); };
 $("print").onclick = () => { render(); fitPage(); const old = document.title; document.title = "Payslip-" + (D.name || "").toUpperCase() + "-" + MON[D.mon] + " " + D.year; window.print(); document.title = old; };
-$("reset").onclick = () => { if (!confirm("清空全部资料？（存起来的员工不会删）")) return; const co = D.coName; D = blank(); D.coName = co; buildForm(); render(); };
+$("reset").onclick = () => { if (!confirm("清空全部资料？（存起来的员工不会删）")) return; const co = D.coName; D = blank(); D.coName = co; buildForm(); render(); }; window.__crmNewBlank=()=>{try{const co=D.coName;D=blank();D.coName=co;if($("preset"))$("preset").value="";buildForm();render();}catch(e){console.error(e)}};
 let LOGO = ""; try { LOGO = localStorage.getItem("wynn_logo") || ""; } catch (e) {}
 const showLogo = () => { $("logoImg").src = LOGO; $("logoImg").style.display = LOGO ? "" : "none"; if (typeof fitPage === "function") setTimeout(fitPage, 50); };
 $("logoFile").onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { LOGO = r.result; try { localStorage.setItem("wynn_logo", LOGO); } catch (er) { alert("图片太大存不了，请用小一点的图"); } showLogo(); }; r.readAsDataURL(f); };
