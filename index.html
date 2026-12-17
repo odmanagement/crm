@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261217164500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261217165000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -10321,7 +10321,8 @@ function SimTable({ currentUser }) {
   const th = { border: B, padding: "4px 6px", fontWeight: 900, fontSize: 13, textAlign: "center", fontFamily: FONT, background: "#f1f5f9" };
   const inpS = { border: "none", outline: "none", background: "transparent", font: "inherit", color: "inherit", fontWeight: "inherit", textDecoration: "inherit", width: "100%", padding: 0 };
   const cellSt = (x, f) => { const st = (x.sty || {})[f] || {}; return { ...(st.c && SIM_TXT_C[st.c] ? { color: SIM_TXT_C[st.c] } : {}), ...(st.b ? { fontWeight: 900 } : {}), ...(st.s ? { textDecoration: "line-through" } : {}), ...(st.bg && SIM_BG_C[st.bg] ? { background: SIM_BG_C[st.bg] } : {}) }; };
-  const paintEv = (x, f) => ({ onContextMenu: e => { e.preventDefault(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); },
+  const ownBg = (x, f) => { const st = (x.sty || {})[f] || {}; return st.bg && SIM_BG_C[st.bg] ? "sim-ownbg" : undefined; };
+  const paintEv = (x, f) => ({ className: ownBg(x, f), onContextMenu: e => { e.preventDefault(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); },
     onClickCapture: paint ? e => { e.preventDefault(); e.stopPropagation(); setPop({ id: x.id, f, x: e.clientX, y: e.clientY }); } : undefined });
   const dateIn = (x, sim) => h(DebouncedInput, { placeholder: "", title: "dd/mm/yyyy", value: x[sim].exp ? x[sim].exp.split("-").reverse().join("/") : "", style: { ...inpS, width: 92, textAlign: "center" },
     onCommit: v => { const t = String(v || "").trim(); if (!t) return setF(x.id, sim, "exp", ""); const m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/.exec(t); if (!m) { window.alert("日期请打 dd/mm/yyyy，例如 04/09/2027"); return; }
@@ -10375,6 +10376,7 @@ function SimTable({ currentUser }) {
         sw(!!PS.b, null, "粗体", () => setSty(P.id, pop.f, { b: PS.b ? 0 : 1 }), "b"),
         sw(!!PS.s, null, "划线", () => setSty(P.id, pop.f, { s: PS.s ? 0 : 1 }), "s"),
         psim === "s1" || psim === "s2" ? sw(!!P[psim].strike, null, (P[psim].strike ? "取消" : "") + "整个 " + psim.toUpperCase().replace("S", "SIM ") + " 划线", () => setF(P.id, psim, "strike", !P[psim].strike), "all") : null,
+        sw(!!P.rowBg, null, P.rowBg ? "取消整行粉色" : "整行粉色", () => updRow(P.id, y => ({ ...y, rowBg: y.rowBg ? "" : "pink" })), "row"),
         sw(false, null, "清除", () => updRow(P.id, y => { const st = { ...(y.sty || {}) }; delete st[pop.f]; return { ...y, sty: st }; }), "clr"))),
     h("div", { style: { fontSize: 12.5, color: "#94a3b8", marginTop: 8 } }, "Day(s) Left 每天自动算 · 剩 " + SIM_WARN_DAYS + " 天或以下 = WARNING · 点号码换颜色 · 按「🎨 颜色」再点格子（或电脑右键）换字颜色 / 底色 / 粗体 / 划线"));
 }
@@ -17405,7 +17407,7 @@ div.bs-sheet.bs-zero { border-color: #16a34a !important; }
 .cz-table tr.cz-cancel td { background: #fee2e2 !important; border-color: #fecaca !important; }
 .cz-table tr.cz-cancel:hover td { background: #fecaca !important; }
 /* Closing：DONE 整行紫色 */
-#root .sim-tbl tr.sim-rowbg td { background: #ead1dc !important; }
+#root .sim-tbl tr.sim-rowbg td:not(.sim-ownbg) { background: #ead1dc !important; }   /* 自己选了底色的格子 → 用自己的颜色 */
 #root .sim-tbl th.sim-h1 { background: #ffff00 !important; } #root .sim-tbl th.sim-h2 { background: #ff9900 !important; }
 #root .sim-tbl th.sim-h1, #root .sim-tbl th.sim-h2, #root .sim-tbl th.sim-h1 *, #root .sim-tbl th.sim-h2 * { color: #111 !important; -webkit-text-fill-color: #111 !important; opacity: 1 !important; text-shadow: none !important; }
 .cz-table tr.cz-bad td, .cz-table tr.cz-bad:hover td { background: #fecaca !important; border-color: #fca5a5 !important; }
