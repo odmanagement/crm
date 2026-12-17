@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261217155500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261217162500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9536,6 +9536,15 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
     stmtId && (() => { const r = rows.find(x => x.c.id === stmtId); return r && h(BankStmtModal, { c: r.c, banks: r.banks, onSave: bs => onSaveStmt && onSaveStmt(r.c.id, bs), onClose: () => setStmtId(null) }); })());
 }
 /* ---------- Receipt：按月份分组、Copy 去 WhatsApp、下载 Excel ---------- */
+/* Payslip 存档：从填的资料找 名字 + 月份（data-f=name / #name / #fName；#mon / #month + #year；#fMonth = yyyy-mm） */
+const psValsGet = (vals, ...ks) => { for (const k of ks) { const x = (vals || []).find(v => String(v[0]).split("#")[0] === k); if (x && String(x[1] == null ? "" : x[1]).trim() !== "") return String(x[1]).trim(); } return ""; };
+const psMonthOf = vals => { const MS = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+  const fm = psValsGet(vals, "fMonth"), m1 = /^(\d{4})-(\d{1,2})$/.exec(fm);
+  if (m1) { const n = Math.max(1, parseInt(psValsGet(vals, "fCount", "msCnt", "count"), 10) || 1), back = (psValsGet(vals, "fDir", "msDir") || "back") === "back"; const t = +m1[1] * 12 + (+m1[2] - 1) + (back ? 0 : n - 1); return MS[((t % 12) + 12) % 12] + " " + Math.floor(t / 12); }
+  const mv = psValsGet(vals, "mon", "month"), y = parseInt(psValsGet(vals, "year"), 10);
+  if (mv !== "" && /^\d+$/.test(mv) && +mv < 12 && y) { const n = Math.max(1, parseInt(psValsGet(vals, "msCnt", "count"), 10) || 1), back = psValsGet(vals, "msDir") === "back"; const t = y * 12 + +mv + (back ? 0 : n - 1); return MS[((t % 12) + 12) % 12] + " " + Math.floor(t / 12); }
+  return ""; };
+const psTitleOf = (vals, nm0) => { const nm = String(nm0 || psValsGet(vals, "name", "fName")).trim().toUpperCase(), mo = psMonthOf(vals); return nm && mo ? nm + " - " + mo : ""; };
 const RC_MONTHS = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
 const rcNum = v => Number(String(v || 0).replace(/,/g, "")) || 0;
 const rcRM = n => "RM " + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13024,9 +13033,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
   }, [open]);
   const guessTitle = vals => { const nmF = vals.filter(x => /^(name|client_?name|clientname|customer_?name|custname|cname|applicant_?name|fname)#/i.test(x[0])); const nm = nmF.find(x => x[1] && String(x[1]).trim()); if (nm) return String(nm[1]).trim().toUpperCase().slice(0, 40); if (nmF.length) return ""; const v = vals.map(x => x[1]).find(x => x && String(x).trim().length > 1 && !/^\d{4}-\d{2}-\d{2}$/.test(x)); return v ? String(v).trim().slice(0, 40) : ""; };
   /* Payslip 存档名字 = 员工名字 - 最新月份（几个月的话拿最后一个月） */
-  const psTitleNow = () => { try { const dd = doc(); if (!dd) return ""; const nmv = String((dd.querySelector('[data-f="name"]') || {}).value || "").trim().toUpperCase(), ms = dd.getElementById("mon"); if (!nmv || !ms) return "";
-      const y0 = parseInt((dd.getElementById("year") || {}).value, 10) || new Date().getFullYear(), m0 = Math.max(0, ms.selectedIndex), cn = dd.getElementById("msCnt") || dd.querySelector('[data-f="count"]'), n = Math.max(1, Math.min(24, parseInt(cn && cn.value, 10) || 1)), back = ((dd.getElementById("msDir") || {}).value || "") === "back";
-      const t = y0 * 12 + m0 + (back ? 0 : n - 1); return nmv + " - " + RC_MONTHS[((t % 12) + 12) % 12] + " " + Math.floor(t / 12); } catch (e) { return ""; } };
+  const psTitleNow = () => { try { const dd = doc(); if (!dd) return ""; return psTitleOf(formReadValues(dd), (dd.querySelector('[data-f="name"]') || {}).value); } catch (e) { return ""; } };   /* Payslip：员工名字 - 月份（各种 Payslip 格式都认得） */
   const [saveDlg, setSaveDlg] = React.useState(null);
   // 存档窗口开着时，名字跟着表格的 NAME 走（自己改过就不再自动换）
   React.useEffect(() => {
@@ -13257,7 +13264,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     if (open.draft) {
       /* Payslip：存档名字 = 员工名字 - 最新月份（换了月份再存档，名字也跟着换；自己改过别的名字就不动） */
       let t1 = open.draft.title || guessTitle(vals);
-      if (/_Payslip_Generator\.html$/i.test(open.tool.file || "") && (!open.draft.title || (open.draft.prefill && String(open.draft.title).trim() === String(open.draft.prefill.fName || "").trim()) || /^.+ - (JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|[A-Z]{3,9}) \d{4}$/i.test(String(open.draft.title).trim()))) t1 = psTitleNow() || t1;
+      if (/_Payslip_Generator\.html$/i.test(open.tool.file || "") && (!open.draft.title || (open.draft.prefill && String(open.draft.title).trim() === String(open.draft.prefill.fName || "").trim()) || /^.+ - (JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|[A-Z]{3,9}) \d{4}$/i.test(String(open.draft.title).trim()) || (psTitleNow() || "").startsWith(String(open.draft.title).trim().replace(/ \(\d+\)$/, "").toUpperCase() + " - "))) t1 = psTitleNow() || t1;   /* 只有名字没有月份的旧存档 → 也补上月份 */
       const nd = agreeClosing({ ...open.draft, values: vals, at: now, by: open.draft.by || canonUser(currentUser), lastBy: canonUser(currentUser), title: t1 });
       notifyOwnerEdit(open.draft, canonUser(currentUser), open.tool.name, formValsDiff(open.draft.values, vals, doc()));
       saveDrafts(psLetters(nd, list.map(x => x.id === nd.id ? nd : x)));
@@ -13310,7 +13317,8 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
             h("thead", null, h("tr", null, ["存档"].concat(tools.length > 1 ? ["种类"] : [], ["日期", "谁存的", ""]).map((x, i) => h("th", { key: i, style: th }, x)))),
             h("tbody", null, !rowsS.length ? h("tr", null, h("td", { colSpan: tools.length > 1 ? 5 : 4, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 28 } }, "还没有存档 — 按「新的一份」，填好按 💾 存档")) :
               rowsS.map(d => h("tr", { key: d.id },
-                h("td", { style: { ...td, fontWeight: 800, cursor: "pointer", color: "#1d4ed8" }, onClick: () => setOpen({ tool: tools.find(t => t.file === d.file) || { name: d.form, file: d.file }, draft: d }) }, "📄 ", d.title || "未命名"),
+                h("td", { style: { ...td, fontWeight: 800, cursor: "pointer", color: "#1d4ed8" }, onClick: () => setOpen({ tool: tools.find(t => t.file === d.file) || { name: d.form, file: d.file }, draft: d }) }, "📄 ", d.title || "未命名",
+                  (() => { if (!/_Payslip_Generator\.html$/i.test(d.file || "")) return null; const mo = psMonthOf(d.values); if (!mo || String(d.title || "").toUpperCase().includes(mo)) return null; return h("span", { style: { marginLeft: 8, fontSize: 12, fontWeight: 800, color: "#7c3aed", background: "#f5f3ff", borderRadius: 999, padding: "1px 9px" } }, mo); })()),
                 tools.length > 1 && h("td", { style: { ...td, fontWeight: 900, fontSize: 12 } }, (() => { const k = kindOf(d.file), c = k === "PAYSLIP" ? ["#dbeafe", "#1d4ed8"] : k === "CL" ? ["#dcfce7", "#15803d"] : ["#fef3c7", "#b45309"]; return h("span", { style: { background: c[0], color: c[1], borderRadius: 999, padding: "2px 10px" } }, k); })()),
                 h("td", { style: { ...td, color: "#64748b" } }, d.at ? new Date(d.at).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"),
                 h("td", { style: { ...td, fontWeight: 700 } }, String(d.by || "—").toUpperCase()),
