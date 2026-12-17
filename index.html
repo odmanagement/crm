@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261217165000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261217170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -11910,15 +11910,15 @@ function CompanyFilesPage({ third } = {}) {
       if (b) { b.pUrl = n.over ? u : (b.pUrl || u); b.isNew = true; b.over = !!n.over;   /* over：用新的 HTML Payslip 代替以前的 Google Sheet */ b.logo = b.logo || lg; if (cu) b.cUrl = cu; if (ou) b.oUrl = ou; if (au) b.aUrl = au; } else base.push({ name: n.name, pUrl: u, cUrl: cu, oUrl: ou, aUrl: au, builtin: true, isNew: true, over: !!n.over, logo: lg }); });
     custom.forEach(x => {
       const b = base.find(c => keyOf(c.name) === keyOf(x.name));
-      if (b) { if (x.payslip && !b.over) b.pUrl = x.payslip; if (x.cl && !(b.cUrl && !/^https?:/i.test(String(b.cUrl)))) b.cUrl = x.cl; if (x.of && !(b.oUrl && !/^https?:/i.test(String(b.oUrl)))) b.oUrl = x.of; if (x.bao && !(b.aUrl && !/^https?:/i.test(String(b.aUrl)))) b.aUrl = x.bao; if (x.full) b.full = x.full; if (x.logo) b.logo = x.logo; b.customId = x.id; }
-      else base.push({ name: x.name, pUrl: x.payslip || null, cUrl: x.cl || null, oUrl: x.of || null, aUrl: x.bao || null, full: x.full || "", logo: x.logo || "", customId: x.id, by: x.by });
+      if (b) { if (x.payslip && !b.over) b.pUrl = x.payslip; if (x.cl && !(b.cUrl && !/^https?:/i.test(String(b.cUrl)))) b.cUrl = x.cl; if (x.of && !(b.oUrl && !/^https?:/i.test(String(b.oUrl)))) b.oUrl = x.of; if (x.bao && !(b.aUrl && !/^https?:/i.test(String(b.aUrl)))) b.aUrl = x.bao; if (x.full) b.full = x.full; if (x.logo) b.logo = x.logo; if (x.web) b.web = x.web; b.customId = x.id; }
+      else base.push({ name: x.name, pUrl: x.payslip || null, cUrl: x.cl || null, oUrl: x.of || null, aUrl: x.bao || null, full: x.full || "", logo: x.logo || "", web: x.web || "", customId: x.id, by: x.by });
     });
     return base.sort((a, b) => a.name.localeCompare(b.name));
   })();
   /* ⋯ 里面只放 Logo + Company Chop（方便复制）；默认从那家公司的 CL / BL / OF HTML 里面拿 */
   const openEdit = c => {
     const cx = c ? (custom.find(x => keyOf(x.name) === keyOf(c.name)) || {}) : {};
-    setEdit(c ? { name: c.name, full: c.full || "", logo: cx.logo || "", chop: cx.chop || "", logoShow: c.logo || "", chopShow: "", locked: true } : { name: "", full: "", logo: "", chop: "", locked: false });
+    setEdit(c ? { name: c.name, full: c.full || "", web: cx.web || "", logo: cx.logo || "", chop: cx.chop || "", logoShow: c.logo || "", chopShow: "", locked: true } : { name: "", full: "", web: "", logo: "", chop: "", locked: false });
     if (!c) return;
     const loc = u => u && /\.html(\?|$)/i.test(String(u)) && !/^https?:/i.test(String(u)) ? String(u).replace(/^\.?\//, "").split("?")[0] : null;
     const files = [c.cUrl, c.aUrl, c.oUrl].map(loc).filter(Boolean);
@@ -11938,7 +11938,7 @@ function CompanyFilesPage({ third } = {}) {
     if (third && !edit.locked && /^tp_/.test(filter) && filter !== "tp_none") setOwner(name, filter.slice(3));   /* 在某人的 file 里加公司 → 自动放进他的 file */
     setSaving(true);
     const ex = custom.find(x => keyOf(x.name) === keyOf(name));
-    const item = { ...(ex || {}), id: ex ? ex.id : uid(), name, full: edit.locked ? ((ex && ex.full) || "") : full, logo: edit.logo || "", chop: edit.chop || "", by: window.__crmUser || "", at: Date.now() };
+    const item = { ...(ex || {}), id: ex ? ex.id : uid(), name, full: edit.locked ? ((ex && ex.full) || "") : full, logo: edit.logo || "", chop: edit.chop || "", web: String(edit.web || "").trim(), by: window.__crmUser || "", at: Date.now() };
     await saveCustom(ex ? custom.map(x => x.id === ex.id ? item : x) : [...custom, item]);
     setSaving(false); setEdit(null); setOpenName(name);
   };
@@ -12195,7 +12195,8 @@ function CompanyFilesPage({ third } = {}) {
           h("div", { className: "cp-head" },
             c.logo ? h("div", { className: "cp-logo" }, h("img", { src: c.logo, alt: "" })) : h("div", { className: "cp-mono", style: { background: col } }, initials(c.name)),
             h("div", { style: { flex: 1, minWidth: 0 } },
-              h("div", { className: "cp-name", title: c.full || c.name }, c.full || c.name),
+              c.web ? h("a", { className: "cp-name", href: /^https?:\/\//i.test(c.web) ? c.web : "https://" + c.web, target: "_blank", rel: "noopener", title: "打开网址：" + c.web, style: { display: "block", textDecoration: "none", color: "inherit", cursor: "pointer" } }, "🌐 " + (c.full || c.name))
+                : h("div", { className: "cp-name", title: (c.full || c.name) + "（还没有网址 · 按一下加）", onClick: () => openEdit(c), style: { cursor: "pointer" } }, c.full || c.name),
               third ? h("select", { value: owner[keyOf(c.name)] || "", onChange: e => setOwner(c.name, e.target.value), title: "放进谁的 file",
                 style: { marginTop: 4, fontSize: 11.5, fontWeight: 800, padding: "2px 6px", borderRadius: 8, border: "1px solid " + (owner[keyOf(c.name)] ? "#c4b5fd" : "#e2e8f0"), background: owner[keyOf(c.name)] ? "#f5f3ff" : "#fff", color: owner[keyOf(c.name)] ? "#6d28d9" : "#94a3b8", fontFamily: "inherit", cursor: "pointer" } },
                 h("option", { value: "" }, "📁 未分"), TP_PEOPLE.map(p => h("option", { key: p, value: p }, "📁 " + p))) : null),
@@ -12219,6 +12220,9 @@ function CompanyFilesPage({ third } = {}) {
             h("div", { style: { fontSize: 12.5, fontWeight: 700, color: "#475569", marginBottom: 6 } }, "公司全名"),
             h("input", { value: edit.full, list: "co-names", onChange: e => setEdit({ ...edit, full: e.target.value }), style: { width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10, border: "1px solid #e0e7ff", background: "#fff", fontSize: 14, outline: "none", fontFamily: "inherit" } }),
             h("datalist", { id: "co-names" }, all.map(c => h("option", { key: c.name, value: c.full || c.name })))),
+          h("label", { style: { display: "block" } },   /* 公司网址：点公司名字就打开 */
+            h("div", { style: { fontSize: 12.5, fontWeight: 800, color: "#475569", marginBottom: 6 } }, "🌐 公司网址（点公司名字就打开）"),
+            h("input", { className: "keep-case", value: edit.web || "", placeholder: "例如 www.megacap.com.my", onChange: e => setEdit({ ...edit, web: e.target.value }), style: { width: "100%", boxSizing: "border-box", padding: "11px 14px", borderRadius: 10, border: "1px solid #e0e7ff", background: "#fff", fontSize: 14, outline: "none", fontFamily: "inherit", textTransform: "none" } })),
           /* Logo / Company Chop：看得到、可以复制 / 下载 / 换 */
           [["logo", "logoShow", "LOGO", 300], ["chop", "chopShow", "COMPANY CHOP", 700]].map(([k, sk, lb, mx]) => { const src = edit[k] || edit[sk] || "";
             const btn = { padding: "7px 12px", borderRadius: 10, border: "1px solid #e0e7ff", background: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 12.5, color: "#4f46e5", fontFamily: "inherit" };
