@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218163000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218164500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -15232,7 +15232,34 @@ const VP_MAP = {
   em: { name: "emName", relation: "emRelation", phone: "emPhone", addr: "emAddress" },
   prev: { name: "prevCompany", company: "prevCompany", position: "prevPosition", service: "prevDuration" },
   disb: { bank: "disburseBankName", name: "disburseBankName", acc: "disburseAccountNumber" } };
+/* 🔒 固定格式（申请人资料 6 段）：照这个格式的标签一个一个对 → 不会乱填 */
+const VP_TPL = "👤 1. Applicant's Details 申请人资料\n\nFull Name as IC / 身份证名字 : \n\nIC Number / 身份证号码 : \n\nContact No. / 联络号码 : \n\nEmail Address / 电邮地址 : \n\nResidential Address / 居住地址 : \n\nYears of Stay / 居住年限 : \n\nMother Full Name / 母亲全名 :\n\n\n🏢 2. Company's Details 公司资料\n\nName of Company / 公司名称 : \n\nPosition / 职位 : \n\nYear of Service / 入职日期 : \n\nOffice Address / 公司地址 : \n\nOffice No. / 公司联络号码 : \n\nNature of Business / 公司业务性质 : \n\n\n💑 3. Spouse's Details 配偶资料\n\nSingle/Married / 婚姻状况 : Single / Married（单身 / 已婚）\n\nFull Name as IC / 配偶身份证姓名 : \n\nIC Number / 配偶身份证号码 : \n\nContact No. / 配偶联络号码 : \n\n\n🆘 4. Emergency Contact 紧急联系人资料\nEmergency Contacts: At least 2 persons are required. The emergency contacts cannot be the applicant’s mother, father, or wife. The residential addresses must be different from the applicant’s address, as required by the bank.\n（紧急联系人:至少2人）-  除了妈妈，老婆，爸爸，银行要求地址不能和顾客一样\n\n1.\nFull Name as IC / 紧急联系人身份证姓名 : \n\nRelationship / 关系 : \n\nContact No. / 联络号码 : \n\nResidential Address / 居住地址 :\n\n2.\nFull Name as IC / 紧急联系人身份证姓名 : \n\nRelationship / 关系 : \n\nContact No. / 联络号码 : \n\nResidential Address / 居住地址 :\n\n\n\n 🏦 5. Disbursement Details 放款银行资料\n\nBank / 银行名称 : \n\nBank Account No. / 银行户口号码 : \n\n\n 📁 6. Previous Company's Details 之前任职公司资料\n\nPrevious Company / 之前任职公司名称 :**\n\nPosition / 职位 : \n\nWork How Long / 工作年限 : ";
+const VP_LOCK = { 1: { "full name as ic": "customerName", "ic number": "icNumber", "contact no": "phone", "email address": "email", "residential address": "resAddress", "years of stay": "yearsOfStay", "mother full name": "motherName" },
+  2: { "name of company": "companyName", "position": "position", "year of service": "lengthOfService", "office address": "officeAddress", "office no": "officeNumber", "nature of business": "natureOfBusiness" },
+  3: { "single/married": "marital", "full name as ic": "spouseName", "ic number": "spouseIc", "contact no": "spousePhone" },
+  4: { "full name as ic": "emName", "relationship": "emRelation", "contact no": "emPhone", "residential address": "emAddress" },
+  5: { "bank": "disburseBankName", "bank account no": "disburseAccountNumber" },
+  6: { "previous company": "prevCompany", "position": "prevPosition", "work how long": "prevDuration" } };
+function vParseLocked(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[*_]+/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const out = {}; let sec = 0, emN = 0, hit = 0;
+  for (const L of lines) {
+    const hm = L.match(/(?:^|\s)([1-6])\s*\.\s*(Applicant|Company|Spouse|Emergency|Disbursement|Previous)/i); if (hm && L.indexOf(":") < 0) { sec = +hm[1]; emN = 0; hit++; continue; }
+    if (/^\d+\s*[.)]$/.test(L)) { if (sec === 4) emN++; continue; }   /* 紧急联系人只拿第 1 个 */
+    if (!sec || (sec === 4 && emN >= 2)) continue;
+    const m = L.match(/^(.+?)\s*[:：]\s*(.*)$/); if (!m) continue;
+    const lab = m[1].split(/\s+\/\s+/)[0].toLowerCase().replace(/[.]/g, "").replace(/\s+/g, " ").trim(), f = (VP_LOCK[sec] || {})[lab]; if (!f) continue;
+    let val = m[2].trim(); if (!val) continue;
+    if (f === "marital") { const isM = /married|已婚/i.test(val), isS = /single|单身/i.test(val); val = isM && !isS ? "married" : isS && !isM ? "single" : ""; if (!val) continue; }
+    if (out[f] == null) out[f] = val;
+  }
+  if (hit < 2) return null;   /* 不是这个格式 → 用一般的读法 */
+  if (out.customerName) out.customerName = out.customerName.toUpperCase();
+  ["icNumber", "spouseIc"].forEach(k => { if (out[k]) out[k] = fmtIC(String(out[k]).replace(/[^0-9]/g, "")) || out[k]; });
+  return out;
+}
 function vParseDoc(text) {
+  const locked = vParseLocked(text); if (locked) return locked;
   const lines = String(text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[*_•▪➤►]+/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
   const out = {}; let sec = "app";
   const genOf = lb => { const l = lb.toLowerCase(); const g = VP_GEN.find(([, re]) => re.test(l)); return g ? g[0] : null; };
@@ -15283,12 +15310,13 @@ function VPasteFill({ v, onApply, onClose }) {
         h("div", { style: { flex: 1, fontWeight: 900, fontSize: 16 } }, "📄 贴资料 → 自动填"), h("button", { onClick: onClose, style: { border: "none", background: "rgba(255,255,255,.2)", color: "#fff", borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontWeight: 900 } }, "✕")),
       h("div", { style: { padding: 16, display: "flex", flexDirection: "column", gap: 10 } },
         h("div", { style: { fontSize: 12.5, color: "#64748b", lineHeight: 1.5 } }, "贴上 WhatsApp / Email / 表格的文字（例如「Name: ...」「IC: ...」），或上传 PDF / 照片 / Word，也可以直接 Ctrl+V 贴截图。"),
-        h("textarea", { value: txt, rows: 8, placeholder: "在这里贴资料…", className: "keep-case", onChange: e => setTxt(e.target.value),
+        h("textarea", { value: txt, rows: 8, placeholder: "在这里贴资料（照「申请人资料」6 段的格式）…", className: "keep-case", onChange: e => setTxt(e.target.value),
           onPaste: e => { const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => /^image\//.test(x.type)); if (it) { e.preventDefault(); readFile(it.getAsFile()); } },
           style: { width: "100%", boxSizing: "border-box", border: "1px solid #e0e7ff", borderRadius: 10, padding: 10, fontSize: 13, fontFamily: "inherit", textTransform: "none", resize: "vertical" } }),
         h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } },
           h("button", { onClick: () => run(txt), disabled: !txt.trim() || !!busy, style: { ...btn, background: "#4f46e5", color: "#fff", border: "none" } }, "🔍 读取"),
           h("button", { onClick: () => fRef.current && fRef.current.click(), disabled: !!busy, style: btn }, "📎 上传 PDF / 照片 / Word"),
+          h("button", { onClick: () => { try { navigator.clipboard.writeText(VP_TPL); } catch (e) {} alert("✓ 已复制空白格式，可以发给顾客填"); }, title: "复制空白的申请人资料格式（发给顾客填）", style: btn }, "📋 复制空白格式"),
           h("input", { ref: fRef, type: "file", accept: "application/pdf,image/*,.docx,.txt", style: { display: "none" }, onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; readFile(f); } }),
           busy && h("span", { style: { fontSize: 12.5, fontWeight: 800, color: "#7c3aed" } }, busy)),
         res && (keys.length ? h("div", { style: { border: "1px solid #e2e8f0", borderRadius: 12, overflow: "hidden" } },
