@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218121500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218122500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -15234,6 +15234,12 @@ function VerifyDetail({
   };
   const exportPdf = () => printVerification(v, client);
   const [copiedV, setCopiedV] = useState(false);
+  /* 💾 存档：先把正在打的格子存进去，再盖一个「几点存的」——平时也会自动存 */
+  const [savedV, setSavedV] = useState(0);
+  const latestV = React.useRef(v); latestV.current = v;
+  const latestSave = React.useRef(onSave); latestSave.current = onSave;
+  const saveNow = () => { try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch (e) {}
+    setTimeout(() => { const cur = latestV.current; latestSave.current({ ...cur, savedAt: Date.now(), savedBy: canonUser(window.__crmUser || "") }); setSavedV(Date.now()); setTimeout(() => setSavedV(0), 2500); }, 450); };
   return /*#__PURE__*/React.createElement("div", {
     style: S.overlay,
     onClick: onClose
@@ -15253,7 +15259,11 @@ function VerifyDetail({
     style: S.vSubIc
   }, fmtIC(v.icNumber), client ? ` · linked to ${client.name}` : "")), /*#__PURE__*/React.createElement("div", {
     style: S.panelActions
-  }, /*#__PURE__*/React.createElement("button", {
+  }, canEdit && React.createElement("button", {
+    style: { ...S.iconBtn, width: "auto", padding: "0 12px", gap: 6, fontWeight: 800, fontSize: 12.5, color: savedV ? "#16a34a" : "#fff", borderColor: savedV ? "#bbf7d0" : "#16a34a", background: savedV ? "#f0fdf4" : "#16a34a" },
+    onClick: saveNow,
+    title: (v.savedAt ? "上次存档：" + new Date(v.savedAt).toLocaleString("en-GB") + (v.savedBy ? " · " + String(v.savedBy).toUpperCase() : "") + "\n" : "") + "改了会自动存；按这里马上存档"
+  }, savedV ? "✓ 已存档" : "💾 存档"), /*#__PURE__*/React.createElement("button", {
     style: { ...S.iconBtn, width: "auto", padding: "0 12px", gap: 6, fontWeight: 800, fontSize: 12.5, color: copiedV ? "#16a34a" : "#4f46e5", borderColor: copiedV ? "#bbf7d0" : "#c7d2fe", background: copiedV ? "#f0fdf4" : "#eef2ff" },
     onClick: () => { try { navigator.clipboard.writeText(verifyCopyText(v)); } catch (e) {} setCopiedV(true); setTimeout(() => setCopiedV(false), 1500); },
     title: "复制 Applicant / Company / Previous Company"
