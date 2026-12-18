@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218152000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218153000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9159,6 +9159,7 @@ function SalesSummaryPage({ currentUser }) {
     saveNote([...noteL.filter(x => x && !add.some(a => a.id === x.id)), ...add, { id: "__seed2", at: Date.now() }]);
   }, [noteL]);
   const [bsTick, setBsTick] = React.useState(0), [bsEnd, setBsEnd] = React.useState(false), [bsQ, setBsQ] = React.useState("");
+  const [bkSort, setBkSort] = React.useState(() => { try { return localStorage.getItem("crm_sum_bksort") || "asc"; } catch (e) { return "asc"; } });   /* CUSTOMER BANK 排序：asc 小到大（默认）/ desc 大到小 / "" 原本 */
   React.useEffect(() => { const f = () => setBsTick(t => t + 1); window.addEventListener("crm-bs-people", f); return () => window.removeEventListener("crm-bs-people", f); }, []);
   const bsView = () => {
     const key = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
@@ -9186,7 +9187,9 @@ function SalesSummaryPage({ currentUser }) {
     const all = list0.filter(r => Math.abs(r.tot) > 0.005)   /* BS TOTAL 是 0（Bank Statement 或 Summary 表的都一样）→ Summary 不出现 */
       .filter(r => !bsQ.trim() || r.k.includes(key(bsQ)) || (r.agent || "").includes(key(bsQ)));
     /* 跟 Bank Statement / Rencai「进行中」的 TOTAL OUTSTANDING 一样：END 了 / 还没 START 的不算（勾「也看 END / 还没 START」才显示） */
-    const ppl = all.filter(r => bsEnd || !r.off);
+    const ppl0 = all.filter(r => bsEnd || !r.off);
+    /* CUSTOMER BANK 排序：没有 CUSTOMER BANK 的（0）放最下面 */
+    const ppl = !bkSort ? ppl0 : ppl0.slice().sort((a, b) => { const za = Math.abs(a.bank) < 0.005, zb = Math.abs(b.bank) < 0.005; if (za !== zb) return za ? 1 : -1; return bkSort === "asc" ? a.bank - b.bank : b.bank - a.bank; });
     const sum = f => r2(ppl.reduce((t, r) => t + r[f], 0));
     const setNote = (k, v) => { const cur = Array.isArray(noteL) ? noteL : [], ex = cur.find(x => x.id === k); saveNote(ex ? cur.map(x => x.id === k ? { ...x, note: v, by: canonUser(currentUser || ""), at: Date.now() } : x) : [...cur, { id: k, note: v, by: canonUser(currentUser || ""), at: Date.now() }]); };
     const c = { ...S.td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }, l = { ...S.td, textAlign: "left" };
@@ -9212,7 +9215,7 @@ function SalesSummaryPage({ currentUser }) {
           E1.length > 0 && pill("END", E1, "#64748b"), P1.length > 0 && pill("还没 START", P1, "#ea580c"),
           dup.length > 0 && h("span", { title: dup.map(r => r.name).join("、"), style: { color: "#b91c1c", borderRadius: 999, padding: "3px 10px", background: "#fef2f2", border: "1px solid #fecaca", cursor: "help" } }, "BS 跟 Rencai 都有、这里只算一次：" + dup.length + " 人")); })(),
       h("div", { style: { ...S.tableWrap, overflowY: "auto", maxHeight: "calc(100vh - 210px)" } }, h("table", { className: "cz-table", style: S.dataTable },   /* 滑下去标题一直在上面 */
-        h("thead", null, h("tr", null, ["#", "AS AT " + dd, "AGENT", "CUSTOMER BANK", "Agent Used", "Customer Used", "RUNAWAY", "BS TOTAL", "Remark"].map((x, i) => h("th", { key: i, style: { ...S.th, textAlign: i >= 3 && i <= 7 ? "right" : "left", color: x === "RUNAWAY" ? "#fecaca" : undefined, position: "sticky", top: 0, zIndex: 3 } }, x)))),
+        h("thead", null, h("tr", null, ["#", "AS AT " + dd, "AGENT", "CUSTOMER BANK", "Agent Used", "Customer Used", "RUNAWAY", "BS TOTAL", "Remark"].map((x, i) => h("th", { key: i, ...(i === 3 ? { onClick: () => { const nx = bkSort === "asc" ? "desc" : bkSort === "desc" ? "" : "asc"; setBkSort(nx); try { localStorage.setItem("crm_sum_bksort", nx); } catch (e) {} }, title: "按一下排序：小到大 → 大到小 → 原本" } : {}), style: { ...S.th, textAlign: i >= 3 && i <= 7 ? "right" : "left", color: x === "RUNAWAY" ? "#fecaca" : undefined, position: "sticky", top: 0, zIndex: 3, cursor: i === 3 ? "pointer" : undefined, userSelect: i === 3 ? "none" : undefined } }, i === 3 ? x + (bkSort === "asc" ? " ▲" : bkSort === "desc" ? " ▼" : " ⇅") : x)))),
         h("tbody", null,
           !ppl.length ? h("tr", null, h("td", { colSpan: 9, style: { ...l, textAlign: "center", color: "#94a3b8", padding: 24 } }, (window.__crmBsPeople || []).length ? "没有资料" : "读取中…")) :
           ppl.map((r, i) => h("tr", { key: r.k, style: r.run ? { background: "#fff1f2" } : (r.ended || r.off) ? { opacity: .55 } : undefined },
