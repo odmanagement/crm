@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218120000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218121500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -3942,11 +3942,31 @@ function CRM({ onLogout, currentUser }) {
     next = next.map(v => v && v.icNumber && fmtIC(v.icNumber) !== v.icNumber ? { ...v, icNumber: fmtIC(v.icNumber) } : v);
     setVerifications(next);
     setSaving(true);
-    try {
-      await DB.set("verifications", JSON.stringify(next));
-    } catch (e) {
-      console.error(e);
-    }
+    /* 只把这次改到的那几笔，合并进云端最新的 Verify（不是整份盖过去）→ 别人的旧画面 / 自动同步不会把你改好的资料盖回去 */
+    const base = Array.isArray(verifications) ? verifications : [], bm = new Map(base.filter(x => x && x.id != null).map(x => [x.id, x]));
+    const nm = new Map(next.filter(x => x && x.id != null).map(x => [x.id, x]));
+    const chg = next.filter(x => x && x.id != null && (!bm.has(x.id) || _J(bm.get(x.id)) !== _J(x))), del = new Set(base.filter(x => x && x.id != null && !nm.has(x.id)).map(x => x.id));
+    const job = (window.__crmVerQ || Promise.resolve()).then(async () => {
+      try {
+        if (!chg.length && !del.size) return;
+        let cur = null; try { const raw = await DB.get("verifications"); cur = raw ? JSON.parse(raw) : null; } catch (e) { cur = null; }
+        let out = next;
+        if (Array.isArray(cur)) {
+          const cm = new Map(chg.map(x => [x.id, x]));
+          /* 同一笔：只改这次动到的栏位（别人刚改的其他栏位保留） */
+          const fmerge = (sv, nv) => { const ov = bm.get(nv.id); if (!ov) return nv; const m = { ...sv }; new Set([...Object.keys(ov), ...Object.keys(nv)]).forEach(k => { if (_J(ov[k]) === _J(nv[k])) return; if (nv[k] === undefined) delete m[k]; else m[k] = nv[k]; }); return m; };
+          out = cur.filter(x => !(x && del.has(x.id))).map(x => x && cm.has(x.id) ? fmerge(x, cm.get(x.id)) : x);
+          const have = new Set(out.filter(Boolean).map(x => x.id)), add = chg.filter(x => !have.has(x.id) && !bm.has(x.id));   /* 新加的放最前面 */
+          out = [...add, ...out];
+        }
+        await DB.set("verifications", JSON.stringify(out));
+        if (_J(out) !== _J(next)) setVerifications(out);
+      } catch (e) {
+        console.error(e);
+      }
+    });
+    window.__crmVerQ = job;
+    await job;
     setSaving(false);
   };
   const persistBankers = async next => {
