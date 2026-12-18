@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218164500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218171500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -15296,13 +15296,22 @@ function vParseDoc(text) {
   return out;
 }
 const vFieldLabel = f => { if (f === "marital") return "Marital"; for (const s of V_SECTIONS) { const x = (s.fields || []).find(([k]) => k === f); if (x) return s.title.replace(/^\d+\.\s*/, "").replace(/'s Details|Details/, "").trim() + " · " + x[1]; } return f; };
+/* 读取后显示全部 26 项（照申请人资料的顺序），有的填好、没有的空着 */
+const VP_ORDER = [["👤 1. Applicant's Details 申请人资料", [["customerName", "Full Name as IC / 身份证名字"], ["icNumber", "IC Number / 身份证号码"], ["phone", "Contact No. / 联络号码"], ["email", "Email Address / 电邮地址"], ["resAddress", "Residential Address / 居住地址"], ["yearsOfStay", "Years of Stay / 居住年限"], ["motherName", "Mother Full Name / 母亲全名"]]],
+  ["🏢 2. Company's Details 公司资料", [["companyName", "Name of Company / 公司名称"], ["position", "Position / 职位"], ["lengthOfService", "Year of Service / 入职日期"], ["officeAddress", "Office Address / 公司地址"], ["officeNumber", "Office No. / 公司联络号码"], ["natureOfBusiness", "Nature of Business / 公司业务性质"]]],
+  ["💑 3. Spouse's Details 配偶资料", [["marital", "Single/Married / 婚姻状况"], ["spouseName", "Full Name as IC / 配偶身份证姓名"], ["spouseIc", "IC Number / 配偶身份证号码"], ["spousePhone", "Contact No. / 配偶联络号码"]]],
+  ["🆘 4. Emergency Contact 紧急联系人资料", [["emName", "Full Name as IC / 紧急联系人身份证姓名"], ["emRelation", "Relationship / 关系"], ["emPhone", "Contact No. / 联络号码"], ["emAddress", "Residential Address / 居住地址"]]],
+  ["🏦 5. Disbursement Details 放款银行资料", [["disburseBankName", "Bank / 银行名称"], ["disburseAccountNumber", "Bank Account No. / 银行户口号码"]]],
+  ["📁 6. Previous Company's Details 之前任职公司资料", [["prevCompany", "Previous Company / 之前任职公司名称"], ["prevPosition", "Position / 职位"], ["prevDuration", "Work How Long / 工作年限"]]]];
+const VP_ALL = VP_ORDER.flatMap(([, fs]) => fs.map(([k]) => k));
+const vpClean = x => String(x == null ? "" : x).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\uFE0F\u200D]/gu, "").replace(/\s+/g, " ").trim();   /* 拿掉 ✅ 这种 emoji */
 function VPasteFill({ v, onApply, onClose }) {
   const h = React.createElement;
   const [txt, setTxt] = React.useState(""), [busy, setBusy] = React.useState(""), [res, setRes] = React.useState(null), [pick, setPick] = React.useState({});
   const fRef = React.useRef(null);
-  const run = t => { const r = vParseDoc(t); setRes(r); const p = {}; Object.keys(r).forEach(k => { p[k] = !String(v[k] || "").trim(); }); setPick(p); };
+  const run = t => { const r0 = vParseDoc(t), r = {}, p = {}; VP_ALL.forEach(k => { r[k] = vpClean(r0[k]); p[k] = !!r[k] && !String(v[k] || "").trim(); }); setRes(r); setPick(p); };
   const readFile = async f => { if (!f) return; try { setBusy(/^image\//.test(f.type) ? "读照片中（第一次比较久）…" : "读文件中…"); const t = await vDocText(f); setTxt(t); setBusy(""); run(t); } catch (e) { setBusy(""); alert("读不到：" + (e.message || e)); } };
-  const keys = res ? Object.keys(res) : [], nPick = keys.filter(k => pick[k]).length;
+  const keys = res ? VP_ALL : [], nFound = keys.filter(k => String(res[k] || "").trim()).length, nPick = keys.filter(k => pick[k]).length;
   const btn = { padding: "9px 14px", borderRadius: 10, border: "1px solid #c7d2fe", background: "#eef2ff", color: "#4338ca", fontWeight: 800, fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
   return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(15,15,40,.5)", zIndex: 400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
     h("div", { onClick: e => e.stopPropagation(), style: { width: "100%", maxWidth: 620, maxHeight: "90vh", overflow: "auto", background: "#fff", borderRadius: 16, boxShadow: "0 24px 60px rgba(0,0,0,.3)" } },
@@ -15319,15 +15328,16 @@ function VPasteFill({ v, onApply, onClose }) {
           h("button", { onClick: () => { try { navigator.clipboard.writeText(VP_TPL); } catch (e) {} alert("✓ 已复制空白格式，可以发给顾客填"); }, title: "复制空白的申请人资料格式（发给顾客填）", style: btn }, "📋 复制空白格式"),
           h("input", { ref: fRef, type: "file", accept: "application/pdf,image/*,.docx,.txt", style: { display: "none" }, onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; readFile(f); } }),
           busy && h("span", { style: { fontSize: 12.5, fontWeight: 800, color: "#7c3aed" } }, busy)),
-        res && (keys.length ? h("div", { style: { border: "1px solid #e2e8f0", borderRadius: 12, overflow: "hidden" } },
-          h("div", { style: { padding: "8px 12px", background: "#f8fafc", fontSize: 12, fontWeight: 800, color: "#475569" } }, "找到 " + keys.length + " 项 · 打勾的会填进去（原本有资料的默认不打勾）"),
-          keys.map(k => { const old = k === "marital" ? (v.marital || "") : String(v[k] || ""); return h("label", { key: k, style: { display: "flex", alignItems: "flex-start", gap: 8, padding: "7px 12px", borderTop: "1px solid #f1f5f9", cursor: "pointer" } },
-            h("input", { type: "checkbox", checked: !!pick[k], onChange: e => setPick(p => ({ ...p, [k]: e.target.checked })), style: { marginTop: 3, width: 16, height: 16, accentColor: "#4f46e5" } }),
-            h("div", { style: { flex: 1, minWidth: 0 } },
-              h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#6366f1" } }, vFieldLabel(k)),
-              h("input", { className: "keep-case", value: res[k], onChange: e => { const val = e.target.value; setRes(r => ({ ...r, [k]: val })); }, onClick: e => e.preventDefault(), style: { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", textTransform: "none" } }),
-              old && old !== res[k] ? h("div", { style: { fontSize: 11, color: "#b45309", marginTop: 2 } }, "原本：" + old) : null)); }))
-          : h("div", { style: { fontSize: 13, color: "#b91c1c", fontWeight: 700 } }, "读不到资料。请确认有写标签，例如「Name: ...」「IC No: ...」「Company: ...」")),
+        res && h("div", { style: { border: "1px solid #e2e8f0", borderRadius: 12, overflow: "hidden" } },
+          h("div", { style: { padding: "8px 12px", background: "#f8fafc", fontSize: 12, fontWeight: 800, color: nFound ? "#475569" : "#b91c1c" } }, "找到 " + nFound + " 项（共 " + keys.length + " 项）· 打勾的会填进去（原本有资料的默认不打勾）· 空的可以自己打"),
+          VP_ORDER.map(([title, fs]) => h(React.Fragment, { key: title },
+            h("div", { style: { padding: "6px 12px", background: "#eef2ff", fontSize: 12, fontWeight: 900, color: "#3730a3", borderTop: "1px solid #e0e7ff" } }, title),
+            fs.map(([k, lab]) => { const old = String(v[k] || ""), val = res[k] || ""; return h("label", { key: k, style: { display: "flex", alignItems: "flex-start", gap: 8, padding: "6px 12px", borderTop: "1px solid #f1f5f9", cursor: "pointer", background: val ? undefined : "#fcfcfd" } },
+              h("input", { type: "checkbox", checked: !!pick[k], onChange: e => setPick(p => ({ ...p, [k]: e.target.checked })), style: { marginTop: 3, width: 16, height: 16, accentColor: "#4f46e5" } }),
+              h("div", { style: { flex: 1, minWidth: 0 } },
+                h("div", { style: { fontSize: 11.5, fontWeight: 800, color: val ? "#6366f1" : "#94a3b8" } }, lab),
+                h("input", { className: "keep-case", value: val, placeholder: "（没有）", onChange: e => { const x = e.target.value; setRes(r => ({ ...r, [k]: x })); setPick(p => ({ ...p, [k]: !!x.trim() })); }, onClick: e => e.preventDefault(), style: { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", textTransform: "none" } }),
+                old && old !== val ? h("div", { style: { fontSize: 11, color: "#b45309", marginTop: 2 } }, "原本：" + old) : null)); })))),
         res && keys.length > 0 && h("button", { onClick: () => { const patch = {}; keys.forEach(k => { if (pick[k] && String(res[k] || "").trim()) patch[k] = k === "icNumber" || k === "spouseIc" ? fmtIC(res[k]) : res[k]; }); if (!Object.keys(patch).length) { alert("没有打勾"); return; } onApply(patch); onClose(); },
           style: { padding: 12, borderRadius: 12, border: "none", background: "linear-gradient(120deg,#16a34a,#0d9488)", color: "#fff", fontWeight: 900, fontSize: 14.5, cursor: "pointer" } }, "✓ 填进去（" + nPick + " 项）"))));
 }
