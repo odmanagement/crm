@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218175000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14573,7 +14573,7 @@ const V_SECTIONS = [{
   title: "1. Applicant's Details",
   emoji: "👤",
   icon: Users,
-  fields: [["customerName", "Full Name as IC"], ["icNumber", "IC Number"], ["phone", "Contact No"], ["email", "Email Address"], ["resAddress", "Residential Address"], ["yearsOfStay", "Years of Stay"], ["motherName", "Mother Full Name"], ["motherIc", "Mother IC Number"], ["motherPhone", "Mother Contact No"], ["motherAddress", "Mother Residential Address"]]
+  fields: [["customerName", "Full Name as IC"], ["icNumber", "IC Number"], ["phone", "Contact No"], ["email", "Email Address"], ["resAddress", "Residential Address"], ["yearsOfStay", "Years of Stay"], ["motherName", "Mother Full Name"]]
 }, {
   key: "company",
   title: "2. Company's Details",
@@ -14899,8 +14899,6 @@ function printVerification(v, client) {
       <div class="full">${row("RESIDENTIAL ADDRESS", v.resAddress)}</div>
       <div class="full">${row("YEARS OF STAY", v.yearsOfStay)}</div>
       <div class="full">${row("MOTHER FULL NAME", v.motherName)}</div>
-      ${v.motherIc || v.motherPhone ? `<div>${row("MOTHER IC NUMBER", fmtIC(v.motherIc || ""))}</div><div>${row("MOTHER CONTACT NO", v.motherPhone)}</div>` : ""}
-      ${v.motherAddress ? `<div class="full">${row("MOTHER RESIDENTIAL ADDRESS", v.motherAddress)}</div>` : ""}
     </div>
     ${bar("(c) Spouse's Details")}
     <div class="chk"><span><i class="box ${single ? "on" : ""}"></i>SINGLE</span><span><i class="box ${married ? "on" : ""}"></i>MARRIED</span></div>
@@ -15029,7 +15027,7 @@ function verifyCopyText(v) {
   const L = [];
   const val = (f) => f === "icNumber" || f === "spouseIc" ? fmtIC(v[f]) : f === "email" ? String(v[f] || "").trim() : U(v[f]);
   const block = (title, rows, dash) => { L.push(title, ""); rows.forEach(([lab, f, raw]) => { const x = raw !== undefined ? raw : val(f); L.push(lab + " : " + (x || (dash ? "-" : ""))); }); L.push(LINE, ""); };
-  block("⭐ *APPLICANT'S DETAILS* ⭐", [["NAME", "customerName"], ["IC ", "icNumber"], ["CONTACT", "phone"], ["EMAIL", "email"], ["ADDRESS", "resAddress"], ["YEARS OF STAY", "yearsOfStay"], ["MOTHER FULL NAME", "motherName"], ["MOTHER IC", "motherIc"], ["MOTHER CONTACT", "motherPhone"], ["MOTHER ADDRESS", "motherAddress"]]);
+  block("⭐ *APPLICANT'S DETAILS* ⭐", [["NAME", "customerName"], ["IC ", "icNumber"], ["CONTACT", "phone"], ["EMAIL", "email"], ["ADDRESS", "resAddress"], ["YEARS OF STAY", "yearsOfStay"], ["MOTHER FULL NAME", "motherName"]]);
   block("⭐ *COMPANY'S DETAILS* ⭐", [["COMPANY", "companyName"], ["POSITION", "position"], ["YEAR OF SERVICE", "lengthOfService"], ["OFFICE ADDRESS", "officeAddress"], ["OFFICE NO", "officeNumber"], ["NOB", "natureOfBusiness"]]);
   const st = v.marital === "married" ? "MARRIED" : v.marital === "single" ? "SINGLE" : "";
   block("⭐ *SPOUSE'S DETAILS* ⭐", [["STATUS", null, st ? "*" + st + "*" : ""], ["FULL NAME AS IC", "spouseName"], ["IC NUMBER", "spouseIc"], ["CONTACT NO", "spousePhone"]]);
@@ -15239,7 +15237,7 @@ const VP_MAP = {
   disb: { bank: "disburseBankName", name: "disburseBankName", acc: "disburseAccountNumber" } };
 /* 🔒 固定格式（申请人资料 6 段）：照这个格式的标签一个一个对 → 不会乱填 */
 const VP_TPL = "👤 Applicant's Details 申请人资料\n\n😁 Full Name as IC / 身份证名字 : \n🆔 IC Number / 身份证号码 : \n📱 Contact No. / 联络号码 : \n📩 Email Address / 电邮地址 : \n🏡 Residential Address / 居住地址 : \n⏳ Years of Stay / 居住年限 : \n\n--------------------------------------------------------\n\n👵 Mother Full Name / 母亲全名 : \n🆔 Mother IC Number / 母亲身份证号码 : \n📱 Mother  Contact No. / 母亲联络号码 : \n🏡 Mother Residential Address / 母亲居住地址 : \n\n--------------------------------------------------------\n\n💑 Spouse's Details 配偶资料\n\n👰🏻 Single/Married / 婚姻状况 : Single / Married（单身 / 已婚）\n\n💏 Full Name as IC / 配偶身份证姓名 : \n🆔 IC Number / 配偶身份证号码 : \n📱 Contact No. / 配偶联络号码 : \n\n--------------------------------------------------------\n\n🆘 Emergency Contact 紧急联系人资料\nEmergency Contacts: At least 2 persons are required. The emergency contacts cannot be the applicant’s mother, father, or wife. The residential addresses must be different from the applicant’s address, as required by the bank.\n（紧急联系人:至少2人）-  除了妈妈，老婆，爸爸，银行要求地址不能和顾客一样\n\n1.\n🚨 Full Name as IC / 紧急联系人身份证姓名 : \n👫 Relationship / 关系 : \n☎️ Contact No. / 联络号码 : \n🏡 Residential Address / 居住地址 : \n\n2.\n🚨Full Name as IC / 紧急联系人身份证姓名 : \n👫 Relationship / 关系 : \n☎️ Contact No. / 联络号码 : \n🏡 Residential Address / 居住地址 : \n\n--------------------------------------------------------\n\n 🏦 Disbursement Details 放款银行资料\n\nBank / 银行名称 : \nBank Account No. / 银行户口号码 : \n\n--------------------------------------------------------\n\n🏢  Company's Details 公司资料\n\n🏢 Name of Company / 公司名称 : \n👨🏻‍💼 Position / 职位 : \n📏 Year of Service / 入职日期 : \n📍 Office Address / 公司地址 : \n📞 Office No. / 公司联络号码 : \n📜 Nature of Business / 公司业务性质 : \n\n--------------------------------------------------------\n\n 📁 Previous Company's Details 之前任职公司资料\n\n🏢 Previous Company / 之前任职公司名称 : \n👨🏻‍💼 Position / 职位 : \n📏 Work How Long / 工作年限 :";
-const VP_LOCK = { 1: { "full name as ic": "customerName", "ic number": "icNumber", "contact no": "phone", "email address": "email", "residential address": "resAddress", "years of stay": "yearsOfStay", "mother full name": "motherName", "mother ic number": "motherIc", "mother contact no": "motherPhone", "mother residential address": "motherAddress" },
+const VP_LOCK = { 1: { "full name as ic": "customerName", "ic number": "icNumber", "contact no": "phone", "email address": "email", "residential address": "resAddress", "years of stay": "yearsOfStay", "mother full name": "motherName" },
   2: { "name of company": "companyName", "position": "position", "year of service": "lengthOfService", "office address": "officeAddress", "office no": "officeNumber", "nature of business": "natureOfBusiness" },
   3: { "single/married": "marital", "full name as ic": "spouseName", "ic number": "spouseIc", "contact no": "spousePhone" },
   4: { "full name as ic": "emName", "relationship": "emRelation", "contact no": "emPhone", "residential address": "emAddress" },
@@ -15304,7 +15302,7 @@ function vParseDoc(text) {
 }
 const vFieldLabel = f => { if (f === "marital") return "Marital"; for (const s of V_SECTIONS) { const x = (s.fields || []).find(([k]) => k === f); if (x) return s.title.replace(/^\d+\.\s*/, "").replace(/'s Details|Details/, "").trim() + " · " + x[1]; } return f; };
 /* 读取后显示全部 26 项（照申请人资料的顺序），有的填好、没有的空着 */
-const VP_ORDER = [["👤 Applicant's Details 申请人资料", [["customerName", "Full Name as IC / 身份证名字"], ["icNumber", "IC Number / 身份证号码"], ["phone", "Contact No. / 联络号码"], ["email", "Email Address / 电邮地址"], ["resAddress", "Residential Address / 居住地址"], ["yearsOfStay", "Years of Stay / 居住年限"], ["motherName", "Mother Full Name / 母亲全名"], ["motherIc", "Mother IC Number / 母亲身份证号码"], ["motherPhone", "Mother Contact No. / 母亲联络号码"], ["motherAddress", "Mother Residential Address / 母亲居住地址"]]],
+const VP_ORDER = [["👤 Applicant's Details 申请人资料", [["customerName", "Full Name as IC / 身份证名字"], ["icNumber", "IC Number / 身份证号码"], ["phone", "Contact No. / 联络号码"], ["email", "Email Address / 电邮地址"], ["resAddress", "Residential Address / 居住地址"], ["yearsOfStay", "Years of Stay / 居住年限"], ["motherName", "Mother Full Name / 母亲全名"]]],
   ["💑 Spouse's Details 配偶资料", [["marital", "Single/Married / 婚姻状况"], ["spouseName", "Full Name as IC / 配偶身份证姓名"], ["spouseIc", "IC Number / 配偶身份证号码"], ["spousePhone", "Contact No. / 配偶联络号码"]]],
   ["🆘 Emergency Contact 紧急联系人资料", [["emName", "Full Name as IC / 紧急联系人身份证姓名"], ["emRelation", "Relationship / 关系"], ["emPhone", "Contact No. / 联络号码"], ["emAddress", "Residential Address / 居住地址"]]],
   ["🏦 Disbursement Details 放款银行资料", [["disburseBankName", "Bank / 银行名称"], ["disburseAccountNumber", "Bank Account No. / 银行户口号码"]]],
