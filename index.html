@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218124500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218151500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7689,14 +7689,22 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
         /* 黄色上面的格子：填数目 = CUSTOMER USE → 红色字、自动 2 个小数点 */
         const ck = k + "_j", v = (d.cells || {})[ck] || "", isN = BS_NUM_RE.test(String(v)), setC = nv => setD(p => ({ ...p, cells: { ...(p.cells || {}), [ck]: nv } }));
         if (k === 0 && !v) return h("span", { style: { fontWeight: 900, fontSize: 11, color: "#b91c1c", letterSpacing: ".03em" } }, "CUSTOMER USE");   /* 标题：AGENT USE 左边 = CUSTOMER USE */
-        return h("input", { ...ro, className: "keep-case", value: edJ === ck || !isN ? v : lsFmt(lsNum(v)), onChange: e => setC(e.target.value), onFocus: e => { setEdJ(ck); ev.onFocus && ev.onFocus(e); },
-          onBlur: e => { setEdJ(null); focus.current = false; const t = e.target.value.trim(); if (BS_NUM_RE.test(t) && t !== lsFmt(lsNum(t))) setC(lsFmt(lsNum(t))); setTimeout(() => commit(), 0); },
+        const fK = ck + "F", fml = (d.cells || {})[fK] || "";   /* 好像 OPENING BAL：打 100+300 → 自动加起来；点进去看到怎么加的 */
+        return h("input", { ...ro, className: "keep-case", value: edJ === ck || !isN ? v : lsFmt(lsNum(v)), title: fml ? fml.replace(/\+/g, " + ").replace(/(\d)-/g, "$1 - ") + " = " + lsFmt(lsNum(v)) : "可以打 100+300，会自动加起来", onChange: e => setC(e.target.value), onFocus: e => { setEdJ(ck); if (fml && isN) setC(fml); ev.onFocus && ev.onFocus(e); },
+          onBlur: e => { setEdJ(null); focus.current = false; const t = e.target.value.trim(), isF = /\d[-+*/]\s*[\d(]/.test(t.replace(/^-/, "")), cv = isF ? bsCalcExpr(t) : null;
+            if (cv != null) setD(p => ({ ...p, cells: { ...(p.cells || {}), [ck]: lsFmt(cv), [fK]: t.replace(/\s+/g, "") } }));
+            else { if (fml) setD(p => { const c = { ...(p.cells || {}) }; delete c[fK]; return { ...p, cells: c }; }); if (BS_NUM_RE.test(t) && t !== lsFmt(lsNum(t))) setC(lsFmt(lsNum(t))); }
+            setTimeout(() => commit(), 0); },
           style: { ...box, ...aw(v), textAlign: "center", fontWeight: isN ? 900 : 400, color: isN ? "#dc2626" : undefined } }); })()   /* S.C 不要了 */),
       /* AGENT USE（填数目 → 橙色、加起来）—— 放在公司名字那栏的左边 */
       h("td", { style: { ...cell, minWidth: 100, textAlign: "right", fontWeight: 800, background: k === 0 ? "#ffedd5" : undefined } }, k === 0 ? h("span", { style: { fontWeight: 900, fontSize: 11, color: "#c2410c", letterSpacing: ".03em" } }, "AGENT USE") : (() => {
         const ck = k + "_ag", v = (d.cells || {})[ck] || "", isN = BS_NUM_RE.test(String(v)), setC = nv => setD(p => ({ ...p, cells: { ...(p.cells || {}), [ck]: nv } }));
-        return h("input", { ...ro, title: "AGENT USE", value: edJ === ck || !isN ? v : lsFmt(lsNum(v)), onChange: e => setC(e.target.value.toUpperCase()), onFocus: e => { setEdJ(ck); ev.onFocus && ev.onFocus(e); },
-          onBlur: e => { setEdJ(null); focus.current = false; const t2 = e.target.value.trim(); if (BS_NUM_RE.test(t2) && t2 !== lsFmt(lsNum(t2))) setC(lsFmt(lsNum(t2))); setTimeout(() => commit(), 0); },
+        const fK = ck + "F", fml = (d.cells || {})[fK] || "";
+        return h("input", { ...ro, title: fml ? "AGENT USE：" + fml.replace(/\+/g, " + ").replace(/(\d)-/g, "$1 - ") + " = " + lsFmt(lsNum(v)) : "AGENT USE（可以打 100+300，会自动加起来）", value: edJ === ck || !isN ? v : lsFmt(lsNum(v)), onChange: e => setC(e.target.value.toUpperCase()), onFocus: e => { setEdJ(ck); if (fml && isN) setC(fml); ev.onFocus && ev.onFocus(e); },
+          onBlur: e => { setEdJ(null); focus.current = false; const t2 = e.target.value.trim(), isF = /\d[-+*/]\s*[\d(]/.test(t2.replace(/^-/, "")), cv = isF ? bsCalcExpr(t2) : null;
+            if (cv != null) setD(p => ({ ...p, cells: { ...(p.cells || {}), [ck]: lsFmt(cv), [fK]: t2.replace(/\s+/g, "") } }));
+            else { if (fml) setD(p => { const c = { ...(p.cells || {}) }; delete c[fK]; return { ...p, cells: c }; }); if (BS_NUM_RE.test(t2) && t2 !== lsFmt(lsNum(t2))) setC(lsFmt(lsNum(t2))); }
+            setTimeout(() => commit(), 0); },
           style: { ...box, ...aw(v), textAlign: "right", fontWeight: isN ? 900 : 400, color: isN ? "#c2410c" : undefined } }); })()),
       h("td", { style: { ...cell, minWidth: 180, fontWeight: 900, color: k === 2 ? "#dc2626" : undefined } }, k === 1 ? h("input", { ...ro, value: d.company || "", placeholder: "COMPANY", list: "bs-colist", autoComplete: "off", onChange: e => set("company", e.target.value), ...ev, style: { ...box, ...aw(d.company || "COMPANY"), fontWeight: 900 } })   /* 连接 Company List */ : k === 2 ? tx(d.position, v => set("position", v), { fontWeight: 900, color: "#dc2626" }, "POSITION", true) : k === 3 ? tx(d.useCard, v => set("useCard", v), { fontWeight: 900 }, "USE CARD", true) : fr(k, "k", { fontWeight: 400 }))));
   }
