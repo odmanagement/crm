@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218123500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218124500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -15186,6 +15186,103 @@ function VSalaryBlock({ v, onSave }) {
         h("span", { style: { fontWeight: 800, fontSize: 13, color: "#334155", whiteSpace: "nowrap" } }, "SALARY TRANSFER TO"),
         h(DebouncedInput, { style: { ...inp, flex: 1, fontWeight: 700 }, value: v.salaryTransfer, placeholder: "银行，例如 UOB", onCommit: val => onSave({ ...v, salaryTransfer: val }) }))));
 }
+/* ===== Verify：贴资料 / 上传文件 → 自动填 ===== */
+const vLoadPdfJs = () => window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+  s.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(window.pdfjsLib); } catch (e) { rej(e); } }; s.onerror = () => rej(new Error("PDF 工具载入失败（网络）")); document.head.appendChild(s); });
+const vLoadOcr = () => window.Tesseract ? Promise.resolve(window.Tesseract) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"; s.onload = () => res(window.Tesseract); s.onerror = () => rej(new Error("OCR 工具载入失败（网络）")); document.head.appendChild(s); });
+async function vDocText(f) {
+  if (f.type === "application/pdf" || /\.pdf$/i.test(f.name || "")) { const lib = await vLoadPdfJs(); const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; const out = [];
+    for (let p = 1; p <= Math.min(doc.numPages, 6); p++) { const pg = await doc.getPage(p); const tc = await pg.getTextContent(); const by = [], seen = new Set();
+      tc.items.filter(t => String(t.str).trim()).map(t => ({ s: String(t.str).trim(), x: t.transform[4], y: Math.round(t.transform[5]) }))
+        .filter(t => { const k = t.s + "|" + Math.round(t.x) + "|" + t.y; if (seen.has(k)) return false; seen.add(k); return true; })
+        .sort((a, b) => b.y - a.y || a.x - b.x)
+        .forEach(t => { const L = by.find(l => Math.abs(l.y - t.y) <= 3); if (L) L.t.push(t); else by.push({ y: t.y, t: [t] }); });
+      by.forEach(L => out.push(L.t.sort((a, b) => a.x - b.x).map(t => t.s).join(" "))); }
+    return out.join("\n"); }
+  if (/^image\//.test(f.type)) { const T = await vLoadOcr(); const r = await T.recognize(f, "eng"); return (r && r.data && r.data.text) || ""; }
+  if (/\.docx$/i.test(f.name || "")) { try { const JSZ = window.JSZip || await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"; s.onload = () => res(window.JSZip); s.onerror = () => rej(new Error("载入失败")); document.head.appendChild(s); });
+    const z = await JSZ.loadAsync(await f.arrayBuffer()); const xml = await z.file("word/document.xml").async("string");
+    return xml.replace(/<w:tab\/>/g, "\t").replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"); } catch (e) { throw new Error("读不到 Word 文件"); } }
+  return await f.text();
+}
+/* 标签 → 哪一种资料（越特别的放越前面） */
+const VP_GEN = [["email", /e-?mail/], ["mother", /mother|ibu\b/], ["relation", /relation|hubungan/], ["stay", /years? of stay|tempoh (menetap|tinggal)|stay(ed)? (for|how long)|how long stay/],
+  ["nature", /nature|business type|industry|jenis perniagaan/], ["offaddr", /(office|company|employer|work(place)?) ?address|alamat (pejabat|majikan|syarikat)/], ["offno", /(office|company|employer) ?(no|tel|phone|number|contact)/],
+  ["acc", /acc(oun)?t?\.? ?(no|number)|\ba\/c\b|no\.? akaun/], ["bank", /^bank\b|bank name|nama bank/], ["service", /year.{0,6}service|length of service|work(ing)? (since|period|how long|duration)|how long|duration|tempoh (kerja|bekerja|khidmat)|joined|date joined/],
+  ["ic", /\bi\s?\/?\s?c\b|nric|mykad|kad pengenalan|\bic\s?(no|number)/], ["phone", /contact|phone|h\s?\/\s?p|\btel\b|mobile|handphone|no\.? (tel|hp)/], ["addr", /address|alamat/],
+  ["position", /position|jawatan|designation|job|occupation|pekerjaan/], ["company", /company|employer|majikan|syarikat/], ["marital", /marital|status perkahwinan|taraf perkahwinan/], ["name", /name|nama/]];
+const VP_SEC = [["spouse", /spouse|husband|wife|suami|isteri|pasangan/], ["em", /emergency|kecemasan|reference|waris|next of kin/], ["prev", /previous|prev\b|former|last company|syarikat (lama|terdahulu)/], ["disb", /disburse|bank details|bank account/], ["co", /company'?s? details|employment|employer details|maklumat (majikan|pekerjaan)/], ["app", /applicant|personal (details|info)|maklumat (peribadi|pemohon)/]];
+const VP_MAP = {
+  app: { name: "customerName", ic: "icNumber", phone: "phone", email: "email", addr: "resAddress", stay: "yearsOfStay", mother: "motherName", company: "companyName", position: "position", service: "lengthOfService", offaddr: "officeAddress", offno: "officeNumber", nature: "natureOfBusiness", bank: "disburseBankName", acc: "disburseAccountNumber", marital: "marital" },
+  co: { name: "companyName", company: "companyName", addr: "officeAddress", offaddr: "officeAddress", phone: "officeNumber", offno: "officeNumber", position: "position", service: "lengthOfService", nature: "natureOfBusiness" },
+  spouse: { name: "spouseName", ic: "spouseIc", phone: "spousePhone" },
+  em: { name: "emName", relation: "emRelation", phone: "emPhone", addr: "emAddress" },
+  prev: { name: "prevCompany", company: "prevCompany", position: "prevPosition", service: "prevDuration" },
+  disb: { bank: "disburseBankName", name: "disburseBankName", acc: "disburseAccountNumber" } };
+function vParseDoc(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[*_•▪➤►]+/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const out = {}; let sec = "app";
+  const genOf = lb => { const l = lb.toLowerCase(); const g = VP_GEN.find(([, re]) => re.test(l)); return g ? g[0] : null; };
+  const secOf = lb => { const l = lb.toLowerCase(); const s = VP_SEC.find(([, re]) => re.test(l)); return s ? s[0] : null; };
+  const put = (s, g, val) => { val = String(val || "").replace(/^[\s:：\-–=.]+/, "").trim(); if (!val || val.length > 300) return;
+    let f = (VP_MAP[s] || {})[g] || VP_MAP.app[g]; if (!f) return;
+    if (g === "marital") { const m = /married|kahwin|berkahwin/i.test(val) ? "married" : /single|bujang/i.test(val) ? "single" : ""; if (m && !out.marital) out.marital = m; return; }
+    if (out[f] == null || out[f] === "") out[f] = val; };
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i]; const m = L.match(/^(.{2,60}?)\s*(?:[:：=]|\s-\s|\t)\s*(.*)$/);
+    const lab = m ? m[1] : L, val = m ? m[2] : "";
+    const s2 = secOf(lab), g = genOf(lab);
+    if (s2 && (!g || !val) && lab.length <= 60 && (!m || !val)) { sec = s2; if (!g) continue; }   /* 小标题（例如 3. Spouse's Details） */
+    if (s2 && g && val) sec = s2;   /* 「Previous Company: ...」→ 后面的 Position 也算 Previous */
+    const s = s2 && g ? s2 : sec;
+    if (g && m && val) { put(s, g, val); continue; }
+    if (g && !m && L.length <= 40 && i + 1 < lines.length && !genOf(lines[i + 1].replace(/[:：].*$/, ""))) { put(s, g, lines[i + 1]); i++; continue; }   /* 标签一行、资料下一行 */
+    if (g && m && !val && i + 1 < lines.length && !genOf(lines[i + 1].replace(/[:：].*$/, ""))) { put(s, g, lines[i + 1]); i++; }
+  }
+  /* 没有标签的：IC / 电话 / Email 直接从文字找 */
+  const all = lines.join("\n");
+  if (!out.icNumber) { const x = all.match(/\b(\d{6})\s?-?\s?(\d{2})\s?-?\s?(\d{4})\b/); if (x) out.icNumber = x[1] + x[2] + x[3]; }
+  if (!out.phone) { const x = all.replace(/\b\d{6}\s?-?\s?\d{2}\s?-?\s?\d{4}\b/g, " ").match(/(?<![\d])(?:\+?6)?01\d[\s-]?\d{3,4}[\s-]?\d{4}(?![\d])/); if (x) out.phone = x[0].trim(); }
+  if (!out.email) { const x = all.match(/[\w.+-]+@[\w-]+\.[\w.-]+/); if (x) out.email = x[0]; }
+  if (out.customerName) out.customerName = out.customerName.toUpperCase();
+  ["icNumber", "spouseIc"].forEach(k => { if (out[k]) out[k] = fmtIC(String(out[k]).replace(/[^0-9]/g, "")) || out[k]; });
+  return out;
+}
+const vFieldLabel = f => { if (f === "marital") return "Marital"; for (const s of V_SECTIONS) { const x = (s.fields || []).find(([k]) => k === f); if (x) return s.title.replace(/^\d+\.\s*/, "").replace(/'s Details|Details/, "").trim() + " · " + x[1]; } return f; };
+function VPasteFill({ v, onApply, onClose }) {
+  const h = React.createElement;
+  const [txt, setTxt] = React.useState(""), [busy, setBusy] = React.useState(""), [res, setRes] = React.useState(null), [pick, setPick] = React.useState({});
+  const fRef = React.useRef(null);
+  const run = t => { const r = vParseDoc(t); setRes(r); const p = {}; Object.keys(r).forEach(k => { p[k] = !String(v[k] || "").trim(); }); setPick(p); };
+  const readFile = async f => { if (!f) return; try { setBusy(/^image\//.test(f.type) ? "读照片中（第一次比较久）…" : "读文件中…"); const t = await vDocText(f); setTxt(t); setBusy(""); run(t); } catch (e) { setBusy(""); alert("读不到：" + (e.message || e)); } };
+  const keys = res ? Object.keys(res) : [], nPick = keys.filter(k => pick[k]).length;
+  const btn = { padding: "9px 14px", borderRadius: 10, border: "1px solid #c7d2fe", background: "#eef2ff", color: "#4338ca", fontWeight: 800, fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
+  return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(15,15,40,.5)", zIndex: 400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+    h("div", { onClick: e => e.stopPropagation(), style: { width: "100%", maxWidth: 620, maxHeight: "90vh", overflow: "auto", background: "#fff", borderRadius: 16, boxShadow: "0 24px 60px rgba(0,0,0,.3)" } },
+      h("div", { style: { padding: "14px 18px", background: "linear-gradient(120deg,#7c3aed,#4f46e5)", color: "#fff", display: "flex", alignItems: "center" } },
+        h("div", { style: { flex: 1, fontWeight: 900, fontSize: 16 } }, "📄 贴资料 → 自动填"), h("button", { onClick: onClose, style: { border: "none", background: "rgba(255,255,255,.2)", color: "#fff", borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontWeight: 900 } }, "✕")),
+      h("div", { style: { padding: 16, display: "flex", flexDirection: "column", gap: 10 } },
+        h("div", { style: { fontSize: 12.5, color: "#64748b", lineHeight: 1.5 } }, "贴上 WhatsApp / Email / 表格的文字（例如「Name: ...」「IC: ...」），或上传 PDF / 照片 / Word，也可以直接 Ctrl+V 贴截图。"),
+        h("textarea", { value: txt, rows: 8, placeholder: "在这里贴资料…", className: "keep-case", onChange: e => setTxt(e.target.value),
+          onPaste: e => { const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => /^image\//.test(x.type)); if (it) { e.preventDefault(); readFile(it.getAsFile()); } },
+          style: { width: "100%", boxSizing: "border-box", border: "1px solid #e0e7ff", borderRadius: 10, padding: 10, fontSize: 13, fontFamily: "inherit", textTransform: "none", resize: "vertical" } }),
+        h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" } },
+          h("button", { onClick: () => run(txt), disabled: !txt.trim() || !!busy, style: { ...btn, background: "#4f46e5", color: "#fff", border: "none" } }, "🔍 读取"),
+          h("button", { onClick: () => fRef.current && fRef.current.click(), disabled: !!busy, style: btn }, "📎 上传 PDF / 照片 / Word"),
+          h("input", { ref: fRef, type: "file", accept: "application/pdf,image/*,.docx,.txt", style: { display: "none" }, onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; readFile(f); } }),
+          busy && h("span", { style: { fontSize: 12.5, fontWeight: 800, color: "#7c3aed" } }, busy)),
+        res && (keys.length ? h("div", { style: { border: "1px solid #e2e8f0", borderRadius: 12, overflow: "hidden" } },
+          h("div", { style: { padding: "8px 12px", background: "#f8fafc", fontSize: 12, fontWeight: 800, color: "#475569" } }, "找到 " + keys.length + " 项 · 打勾的会填进去（原本有资料的默认不打勾）"),
+          keys.map(k => { const old = k === "marital" ? (v.marital || "") : String(v[k] || ""); return h("label", { key: k, style: { display: "flex", alignItems: "flex-start", gap: 8, padding: "7px 12px", borderTop: "1px solid #f1f5f9", cursor: "pointer" } },
+            h("input", { type: "checkbox", checked: !!pick[k], onChange: e => setPick(p => ({ ...p, [k]: e.target.checked })), style: { marginTop: 3, width: 16, height: 16, accentColor: "#4f46e5" } }),
+            h("div", { style: { flex: 1, minWidth: 0 } },
+              h("div", { style: { fontSize: 11.5, fontWeight: 800, color: "#6366f1" } }, vFieldLabel(k)),
+              h("input", { className: "keep-case", value: res[k], onChange: e => { const val = e.target.value; setRes(r => ({ ...r, [k]: val })); }, onClick: e => e.preventDefault(), style: { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", textTransform: "none" } }),
+              old && old !== res[k] ? h("div", { style: { fontSize: 11, color: "#b45309", marginTop: 2 } }, "原本：" + old) : null)); }))
+          : h("div", { style: { fontSize: 13, color: "#b91c1c", fontWeight: 700 } }, "读不到资料。请确认有写标签，例如「Name: ...」「IC No: ...」「Company: ...」")),
+        res && keys.length > 0 && h("button", { onClick: () => { const patch = {}; keys.forEach(k => { if (pick[k] && String(res[k] || "").trim()) patch[k] = k === "icNumber" || k === "spouseIc" ? fmtIC(res[k]) : res[k]; }); if (!Object.keys(patch).length) { alert("没有打勾"); return; } onApply(patch); onClose(); },
+          style: { padding: 12, borderRadius: 12, border: "none", background: "linear-gradient(120deg,#16a34a,#0d9488)", color: "#fff", fontWeight: 900, fontSize: 14.5, cursor: "pointer" } }, "✓ 填进去（" + nPick + " 项）"))));
+}
 function VerifyDetail({
   v,
   clients,
@@ -15242,6 +15339,7 @@ function VerifyDetail({
   const [copiedV, setCopiedV] = useState(false);
   /* 💾 存档：先把正在打的格子存进去，再盖一个「几点存的」——平时也会自动存 */
   const [savedV, setSavedV] = useState(0);
+  const [pasteOpen, setPasteOpen] = useState(false);
   const latestV = React.useRef(v); latestV.current = v;
   const latestSave = React.useRef(onSave); latestSave.current = onSave;
   const saveNow = () => { try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch (e) {}
@@ -15269,7 +15367,11 @@ function VerifyDetail({
     style: { ...S.iconBtn, width: "auto", padding: "0 12px", gap: 6, fontWeight: 800, fontSize: 12.5, color: savedV ? "#16a34a" : "#fff", borderColor: savedV ? "#bbf7d0" : "#16a34a", background: savedV ? "#f0fdf4" : "#16a34a" },
     onClick: saveNow,
     title: (v.savedAt ? "上次存档：" + new Date(v.savedAt).toLocaleString("en-GB") + (v.savedBy ? " · " + String(v.savedBy).toUpperCase() : "") + "\n" : "") + "改了会自动存；按这里马上存档"
-  }, savedV ? "✓ 已存档" : "💾 存档"), /*#__PURE__*/React.createElement("button", {
+  }, savedV ? "✓ 已存档" : "💾 存档"), canEdit && React.createElement("button", {
+    style: { ...S.iconBtn, width: "auto", padding: "0 12px", gap: 6, fontWeight: 800, fontSize: 12.5, color: "#7c3aed", borderColor: "#ddd6fe", background: "#f5f3ff" },
+    onClick: () => setPasteOpen(true),
+    title: "贴资料 / 上传 PDF、照片 → 自动填"
+  }, "📄 贴资料"), /*#__PURE__*/React.createElement("button", {
     style: { ...S.iconBtn, width: "auto", padding: "0 12px", gap: 6, fontWeight: 800, fontSize: 12.5, color: copiedV ? "#16a34a" : "#4f46e5", borderColor: copiedV ? "#bbf7d0" : "#c7d2fe", background: copiedV ? "#f0fdf4" : "#eef2ff" },
     onClick: () => { try { navigator.clipboard.writeText(verifyCopyText(v)); } catch (e) {} setCopiedV(true); setTimeout(() => setCopiedV(false), 1500); },
     title: "复制 Applicant / Company / Previous Company"
@@ -15284,7 +15386,7 @@ function VerifyDetail({
     onClick: onClose
   }, /*#__PURE__*/React.createElement(X, {
     size: 16
-  })))), !canEdit && /*#__PURE__*/React.createElement("div", {
+  })))), pasteOpen && React.createElement(VPasteFill, { v, onClose: () => setPasteOpen(false), onApply: patch => latestSave.current({ ...latestV.current, ...patch }) }), !canEdit && /*#__PURE__*/React.createElement("div", {
     style: { padding: "8px 16px", background: "#fffbeb", color: "#b45309", fontWeight: 700, fontSize: 13, borderBottom: "1px solid #fde68a" }
   }, "🔒 只能看 — 只有 " + String(v.staff || v.createdBy || "").toUpperCase() + " 可以更改"), /*#__PURE__*/React.createElement("fieldset", {
     disabled: !canEdit,
