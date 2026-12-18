@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261218172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261218173500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14573,7 +14573,7 @@ const V_SECTIONS = [{
   title: "1. Applicant's Details",
   emoji: "👤",
   icon: Users,
-  fields: [["customerName", "Full Name as IC"], ["icNumber", "IC Number"], ["phone", "Contact No"], ["email", "Email Address"], ["resAddress", "Residential Address"], ["yearsOfStay", "Years of Stay"], ["motherName", "Mother Full Name"]]
+  fields: [["customerName", "Full Name as IC"], ["icNumber", "IC Number"], ["phone", "Contact No"], ["email", "Email Address"], ["resAddress", "Residential Address"], ["yearsOfStay", "Years of Stay"], ["motherName", "Mother Full Name"], ["motherIc", "Mother IC Number"], ["motherPhone", "Mother Contact No"], ["motherAddress", "Mother Residential Address"]]
 }, {
   key: "company",
   title: "2. Company's Details",
@@ -14899,6 +14899,8 @@ function printVerification(v, client) {
       <div class="full">${row("RESIDENTIAL ADDRESS", v.resAddress)}</div>
       <div class="full">${row("YEARS OF STAY", v.yearsOfStay)}</div>
       <div class="full">${row("MOTHER FULL NAME", v.motherName)}</div>
+      ${v.motherIc || v.motherPhone ? `<div>${row("MOTHER IC NUMBER", fmtIC(v.motherIc || ""))}</div><div>${row("MOTHER CONTACT NO", v.motherPhone)}</div>` : ""}
+      ${v.motherAddress ? `<div class="full">${row("MOTHER RESIDENTIAL ADDRESS", v.motherAddress)}</div>` : ""}
     </div>
     ${bar("(c) Spouse's Details")}
     <div class="chk"><span><i class="box ${single ? "on" : ""}"></i>SINGLE</span><span><i class="box ${married ? "on" : ""}"></i>MARRIED</span></div>
@@ -15027,7 +15029,7 @@ function verifyCopyText(v) {
   const L = [];
   const val = (f) => f === "icNumber" || f === "spouseIc" ? fmtIC(v[f]) : f === "email" ? String(v[f] || "").trim() : U(v[f]);
   const block = (title, rows, dash) => { L.push(title, ""); rows.forEach(([lab, f, raw]) => { const x = raw !== undefined ? raw : val(f); L.push(lab + " : " + (x || (dash ? "-" : ""))); }); L.push(LINE, ""); };
-  block("⭐ *APPLICANT'S DETAILS* ⭐", [["NAME", "customerName"], ["IC ", "icNumber"], ["CONTACT", "phone"], ["EMAIL", "email"], ["ADDRESS", "resAddress"], ["YEARS OF STAY", "yearsOfStay"], ["MOTHER FULL NAME", "motherName"]]);
+  block("⭐ *APPLICANT'S DETAILS* ⭐", [["NAME", "customerName"], ["IC ", "icNumber"], ["CONTACT", "phone"], ["EMAIL", "email"], ["ADDRESS", "resAddress"], ["YEARS OF STAY", "yearsOfStay"], ["MOTHER FULL NAME", "motherName"], ["MOTHER IC", "motherIc"], ["MOTHER CONTACT", "motherPhone"], ["MOTHER ADDRESS", "motherAddress"]]);
   block("⭐ *COMPANY'S DETAILS* ⭐", [["COMPANY", "companyName"], ["POSITION", "position"], ["YEAR OF SERVICE", "lengthOfService"], ["OFFICE ADDRESS", "officeAddress"], ["OFFICE NO", "officeNumber"], ["NOB", "natureOfBusiness"]]);
   const st = v.marital === "married" ? "MARRIED" : v.marital === "single" ? "SINGLE" : "";
   block("⭐ *SPOUSE'S DETAILS* ⭐", [["STATUS", null, st ? "*" + st + "*" : ""], ["FULL NAME AS IC", "spouseName"], ["IC NUMBER", "spouseIc"], ["CONTACT NO", "spousePhone"]]);
@@ -15236,8 +15238,8 @@ const VP_MAP = {
   prev: { name: "prevCompany", company: "prevCompany", position: "prevPosition", service: "prevDuration" },
   disb: { bank: "disburseBankName", name: "disburseBankName", acc: "disburseAccountNumber" } };
 /* 🔒 固定格式（申请人资料 6 段）：照这个格式的标签一个一个对 → 不会乱填 */
-const VP_TPL = "👤 1. Applicant's Details 申请人资料\n\nFull Name as IC / 身份证名字 : \n\nIC Number / 身份证号码 : \n\nContact No. / 联络号码 : \n\nEmail Address / 电邮地址 : \n\nResidential Address / 居住地址 : \n\nYears of Stay / 居住年限 : \n\nMother Full Name / 母亲全名 :\n\n\n🏢 2. Company's Details 公司资料\n\nName of Company / 公司名称 : \n\nPosition / 职位 : \n\nYear of Service / 入职日期 : \n\nOffice Address / 公司地址 : \n\nOffice No. / 公司联络号码 : \n\nNature of Business / 公司业务性质 : \n\n\n💑 3. Spouse's Details 配偶资料\n\nSingle/Married / 婚姻状况 : Single / Married（单身 / 已婚）\n\nFull Name as IC / 配偶身份证姓名 : \n\nIC Number / 配偶身份证号码 : \n\nContact No. / 配偶联络号码 : \n\n\n🆘 4. Emergency Contact 紧急联系人资料\nEmergency Contacts: At least 2 persons are required. The emergency contacts cannot be the applicant’s mother, father, or wife. The residential addresses must be different from the applicant’s address, as required by the bank.\n（紧急联系人:至少2人）-  除了妈妈，老婆，爸爸，银行要求地址不能和顾客一样\n\n1.\nFull Name as IC / 紧急联系人身份证姓名 : \n\nRelationship / 关系 : \n\nContact No. / 联络号码 : \n\nResidential Address / 居住地址 :\n\n2.\nFull Name as IC / 紧急联系人身份证姓名 : \n\nRelationship / 关系 : \n\nContact No. / 联络号码 : \n\nResidential Address / 居住地址 :\n\n\n\n 🏦 5. Disbursement Details 放款银行资料\n\nBank / 银行名称 : \n\nBank Account No. / 银行户口号码 : \n\n\n 📁 6. Previous Company's Details 之前任职公司资料\n\nPrevious Company / 之前任职公司名称 :**\n\nPosition / 职位 : \n\nWork How Long / 工作年限 : ";
-const VP_LOCK = { 1: { "full name as ic": "customerName", "ic number": "icNumber", "contact no": "phone", "email address": "email", "residential address": "resAddress", "years of stay": "yearsOfStay", "mother full name": "motherName" },
+const VP_TPL = "👤 Applicant's Details 申请人资料\n\n😁 Full Name as IC / 身份证名字 : \n🆔 IC Number / 身份证号码 : \n📱 Contact No. / 联络号码 : \n📩 Email Address / 电邮地址 : \n🏡 Residential Address / 居住地址 : \n⏳ Years of Stay / 居住年限 : \n\n👵 Mother Full Name / 母亲全名 : \n🆔 Mother IC Number / 母亲身份证号码 : \n📱 Mother  Contact No. / 母亲联络号码 : \n🏡 Mother Residential Address / 母亲居住地址 : \n\n\n🏢  Company's Details 公司资料\n\n🏢 Name of Company / 公司名称 : \n👨🏻‍💼 Position / 职位 : \n📏 Year of Service / 入职日期 : \n📍 Office Address / 公司地址 : \n📞 Office No. / 公司联络号码 : \n📜 Nature of Business / 公司业务性质 : \n\n\n💑 Spouse's Details 配偶资料\n\n👰🏻 Single/Married / 婚姻状况 : Single / Married（单身 / 已婚）\n\n💏 Full Name as IC / 配偶身份证姓名 : \n🆔 IC Number / 配偶身份证号码 : \n📱 Contact No. / 配偶联络号码 : \n\n\n🆘 Emergency Contact 紧急联系人资料\nEmergency Contacts: At least 2 persons are required. The emergency contacts cannot be the applicant’s mother, father, or wife. The residential addresses must be different from the applicant’s address, as required by the bank.\n（紧急联系人:至少2人）-  除了妈妈，老婆，爸爸，银行要求地址不能和顾客一样\n\n1.\n🚨 Full Name as IC / 紧急联系人身份证姓名 : \n👫 Relationship / 关系 : \n☎️ Contact No. / 联络号码 : \n🏡 Residential Address / 居住地址 : \n\n2.\n🚨Full Name as IC / 紧急联系人身份证姓名 : \n👫 Relationship / 关系 : \n☎️ Contact No. / 联络号码 : \n🏡 Residential Address / 居住地址 : \n\n\n 🏦 Disbursement Details 放款银行资料\n\nBank / 银行名称 : \nBank Account No. / 银行户口号码 : \n\n\n 📁 Previous Company's Details 之前任职公司资料\n\n🏢 Previous Company / 之前任职公司名称 : \n👨🏻‍💼 Position / 职位 : \n📏 Work How Long / 工作年限 :";
+const VP_LOCK = { 1: { "full name as ic": "customerName", "ic number": "icNumber", "contact no": "phone", "email address": "email", "residential address": "resAddress", "years of stay": "yearsOfStay", "mother full name": "motherName", "mother ic number": "motherIc", "mother contact no": "motherPhone", "mother residential address": "motherAddress" },
   2: { "name of company": "companyName", "position": "position", "year of service": "lengthOfService", "office address": "officeAddress", "office no": "officeNumber", "nature of business": "natureOfBusiness" },
   3: { "single/married": "marital", "full name as ic": "spouseName", "ic number": "spouseIc", "contact no": "spousePhone" },
   4: { "full name as ic": "emName", "relationship": "emRelation", "contact no": "emPhone", "residential address": "emAddress" },
@@ -15247,18 +15249,20 @@ function vParseLocked(text) {
   const lines = String(text || "").replace(/\r/g, "").split("\n").map(l => l.replace(/[*_]+/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
   const out = {}; let sec = 0, emN = 0, hit = 0;
   for (const L of lines) {
-    const hm = L.match(/(?:^|\s)([1-6])\s*\.\s*(Applicant|Company|Spouse|Emergency|Disbursement|Previous)/i); if (hm && L.indexOf(":") < 0) { sec = +hm[1]; emN = 0; hit++; continue; }
+    /* 小标题（有没有 1. 2. 编号都可以）：👤 Applicant's Details / 🏢 Company's Details … */
+    const hm = L.indexOf(":") < 0 && L.indexOf("：") < 0 && L.match(/(Previous Company'?s? Details|Applicant'?s? Details|Company'?s? Details|Spouse'?s? Details|Emergency Contact|Disbursement Details)/i);
+    if (hm) { const w = hm[1].toLowerCase(); sec = /^previous/.test(w) ? 6 : /^applicant/.test(w) ? 1 : /^company/.test(w) ? 2 : /^spouse/.test(w) ? 3 : /^emergency/.test(w) ? 4 : 5; emN = 0; hit++; continue; }
     if (/^\d+\s*[.)]$/.test(L)) { if (sec === 4) emN++; continue; }   /* 紧急联系人只拿第 1 个 */
     if (!sec || (sec === 4 && emN >= 2)) continue;
     const m = L.match(/^(.+?)\s*[:：]\s*(.*)$/); if (!m) continue;
-    const lab = m[1].split(/\s+\/\s+/)[0].toLowerCase().replace(/[.]/g, "").replace(/\s+/g, " ").trim(), f = (VP_LOCK[sec] || {})[lab]; if (!f) continue;
+    const lab = m[1].split(/\s*\/\s+/)[0].replace(/^[^A-Za-z]+/, "").toLowerCase().replace(/[.]/g, "").replace(/\s+/g, " ").trim(), f = (VP_LOCK[sec] || {})[lab]; if (!f) continue;   /* 前面的 emoji 不理 */
     let val = m[2].trim(); if (!val) continue;
     if (f === "marital") { const isM = /married|已婚/i.test(val), isS = /single|单身/i.test(val); val = isM && !isS ? "married" : isS && !isM ? "single" : ""; if (!val) continue; }
     if (out[f] == null) out[f] = val;
   }
   if (hit < 2) return null;   /* 不是这个格式 → 用一般的读法 */
   if (out.customerName) out.customerName = out.customerName.toUpperCase();
-  ["icNumber", "spouseIc"].forEach(k => { if (out[k]) out[k] = fmtIC(String(out[k]).replace(/[^0-9]/g, "")) || out[k]; });
+  ["icNumber", "spouseIc", "motherIc"].forEach(k => { if (out[k]) out[k] = fmtIC(String(out[k]).replace(/[^0-9]/g, "")) || out[k]; });
   return out;
 }
 function vParseDoc(text) {
@@ -15300,7 +15304,7 @@ function vParseDoc(text) {
 }
 const vFieldLabel = f => { if (f === "marital") return "Marital"; for (const s of V_SECTIONS) { const x = (s.fields || []).find(([k]) => k === f); if (x) return s.title.replace(/^\d+\.\s*/, "").replace(/'s Details|Details/, "").trim() + " · " + x[1]; } return f; };
 /* 读取后显示全部 26 项（照申请人资料的顺序），有的填好、没有的空着 */
-const VP_ORDER = [["👤 1. Applicant's Details 申请人资料", [["customerName", "Full Name as IC / 身份证名字"], ["icNumber", "IC Number / 身份证号码"], ["phone", "Contact No. / 联络号码"], ["email", "Email Address / 电邮地址"], ["resAddress", "Residential Address / 居住地址"], ["yearsOfStay", "Years of Stay / 居住年限"], ["motherName", "Mother Full Name / 母亲全名"]]],
+const VP_ORDER = [["👤 1. Applicant's Details 申请人资料", [["customerName", "Full Name as IC / 身份证名字"], ["icNumber", "IC Number / 身份证号码"], ["phone", "Contact No. / 联络号码"], ["email", "Email Address / 电邮地址"], ["resAddress", "Residential Address / 居住地址"], ["yearsOfStay", "Years of Stay / 居住年限"], ["motherName", "Mother Full Name / 母亲全名"], ["motherIc", "Mother IC Number / 母亲身份证号码"], ["motherPhone", "Mother Contact No. / 母亲联络号码"], ["motherAddress", "Mother Residential Address / 母亲居住地址"]]],
   ["🏢 2. Company's Details 公司资料", [["companyName", "Name of Company / 公司名称"], ["position", "Position / 职位"], ["lengthOfService", "Year of Service / 入职日期"], ["officeAddress", "Office Address / 公司地址"], ["officeNumber", "Office No. / 公司联络号码"], ["natureOfBusiness", "Nature of Business / 公司业务性质"]]],
   ["💑 3. Spouse's Details 配偶资料", [["marital", "Single/Married / 婚姻状况"], ["spouseName", "Full Name as IC / 配偶身份证姓名"], ["spouseIc", "IC Number / 配偶身份证号码"], ["spousePhone", "Contact No. / 配偶联络号码"]]],
   ["🆘 4. Emergency Contact 紧急联系人资料", [["emName", "Full Name as IC / 紧急联系人身份证姓名"], ["emRelation", "Relationship / 关系"], ["emPhone", "Contact No. / 联络号码"], ["emAddress", "Residential Address / 居住地址"]]],
@@ -15341,7 +15345,7 @@ function VPasteFill({ v, onApply, onClose }) {
                 h("div", { style: { fontSize: 11.5, fontWeight: 800, color: val ? "#6366f1" : "#94a3b8" } }, lab),
                 h("input", { className: "keep-case", value: val, placeholder: "（没有）", onChange: e => { const x = e.target.value; setRes(r => ({ ...r, [k]: x })); setPick(p => ({ ...p, [k]: !!x.trim() })); }, onClick: e => e.preventDefault(), style: { width: "100%", boxSizing: "border-box", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 8px", fontSize: 13, fontWeight: 700, fontFamily: "inherit", textTransform: "none" } }),
                 old && old !== val ? h("div", { style: { fontSize: 11, color: "#b45309", marginTop: 2 } }, "原本：" + old) : null)); })))),
-        res && keys.length > 0 && h("button", { onClick: () => { const patch = {}; keys.forEach(k => { if (pick[k] && String(res[k] || "").trim()) patch[k] = k === "icNumber" || k === "spouseIc" ? fmtIC(res[k]) : res[k]; }); if (!Object.keys(patch).length) { alert("没有打勾"); return; } onApply(patch); onClose(); },
+        res && keys.length > 0 && h("button", { onClick: () => { const patch = {}; keys.forEach(k => { if (pick[k] && String(res[k] || "").trim()) patch[k] = k === "icNumber" || k === "spouseIc" || k === "motherIc" ? fmtIC(res[k]) : res[k]; }); if (!Object.keys(patch).length) { alert("没有打勾"); return; } onApply(patch); onClose(); },
           style: { padding: 12, borderRadius: 12, border: "none", background: "linear-gradient(120deg,#16a34a,#0d9488)", color: "#fff", fontWeight: 900, fontSize: 14.5, cursor: "pointer" } }, "✓ 填进去（" + nPick + " 项）"))));
 }
 function VerifyDetail({
@@ -15487,8 +15491,8 @@ function VerifyDetail({
       onChange: async e => { let val = e.target.value; if (val === "__add__") { val = await crmAddAgent(); if (!val) return; } setField("agent", val); },
       style: { flex: 1, border: "none", background: "transparent", padding: "8px 12px", fontSize: 14, fontWeight: 700, fontFamily: "inherit", outline: "none", cursor: "pointer" }
     }, /*#__PURE__*/React.createElement("option", { value: "" }, "— 选择 Agent —"), (CLOSING_AGENTS.includes(String(v.agent || "").toLowerCase()) || !v.agent ? CLOSING_AGENTS : [String(v.agent).toLowerCase(), ...CLOSING_AGENTS]).map(a => /*#__PURE__*/React.createElement("option", { key: a, value: a }, a.toUpperCase())), /*#__PURE__*/React.createElement("option", { value: "__add__" }, "＋ 新增 Agent…")) : /*#__PURE__*/React.createElement(VField, {
-      value: field === "icNumber" || field === "spouseIc" ? fmtIC(v[field]) : v[field],
-      onChange: val => setField(field, field === "icNumber" || field === "spouseIc" ? fmtIC(val) : val)
+      value: field === "icNumber" || field === "spouseIc" || field === "motherIc" ? fmtIC(v[field]) : v[field],
+      onChange: val => setField(field, field === "icNumber" || field === "spouseIc" || field === "motherIc" ? fmtIC(val) : val)
     })))), sec.key === "company" && /*#__PURE__*/React.createElement(VSalaryBlock, {
       v: v,
       onSave: onSave
