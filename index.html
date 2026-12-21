@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221162000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221163500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1890,13 +1890,24 @@ const dcClassify = (name, text) => { const n = " " + String(name || "").toUpperC
 const DC_SLOTS = [["app", "Application Form", "#0f766e", "申请表格"], ["ic", "IC", "#0891b2", "MyKad 前后"], ["lesen", "Lesen", "#65a30d", "驾驶执照"], ["ps", "Payslip", "#2563eb", "可以放几个月（一个月一个文件）"], ["cl", "CL", "#be185d", "Confirmation Letter"], ["of", "Offer Letter", "#9333ea", "OL / Offer Letter"], ["epf", "EPF", "#059669", "KWSP 供款 statement"], ["socso", "SOCSO", "#d97706", "PERKESO 供款 statement（有 EIS 也放这里）"], ["bs", "Bank Statement", "#7c3aed", "薪水入账的那几个月"]];
 const DC_FIELDS = [["name", "名字", "t"], ["ic", "IC", "t"], ["company", "公司", "t"], ["acc", "Bank Acc", "t"], ["ym", "月份 (YYYY-MM)", "t"], ["gross", "Gross / Total Earning", "n"], ["epf", "EPF 员工", "n"], ["repf", "EPF 雇主", "n"], ["socso", "SOCSO 员工", "n"], ["rsocso", "SOCSO 雇主", "n"], ["eis", "EIS 员工", "n"], ["reis", "EIS 雇主", "n"], ["pcb", "PCB", "n"], ["ded", "Total Deduction", "n"], ["net", "Net Pay", "n"]];
 
-const dcRunChecks = (files, web) => {
+/* MyKad：IC 号码 + 名字（号码下面第一行全大写、没有数字的就是名字） */
+const DC_IC_BAD = /MALAYSIA|KAD|PENGENALAN|IDENTITY|CARD|MYKAD|WARGANEGARA|LELAKI|PEREMPUAN|ISLAM|BUDDHA|KRISTIAN|HINDU|AGAMA|JALAN|TAMAN|LORONG|KAMPUNG|NO\b|LOT\b|BLOK|PERSIARAN|SELANGOR|JOHOR|KEDAH|PERAK|PAHANG|KELANTAN|TERENGGANU|MELAKA|SABAH|SARAWAK|PERLIS|PULAU|PINANG|NEGERI|SEMBILAN|KUALA|LUMPUR|PUTRAJAYA|LABUAN/;
+const dcParseIC = text => { const lines = String(text || "").toUpperCase().split(/\n/).map(l => l.replace(/[^A-Z0-9@'\/\-. ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean), f = {};
+  f.ic = dcFindIC(lines.join("\n")); const at = f.ic ? lines.findIndex(l => dcDigits(l).includes(dcDigits(f.ic))) : -1;
+  const ok = l => /^[A-Z@'\/\-. ]+$/.test(l) && l.replace(/[^A-Z]/g, "").length >= 5 && l.split(" ").filter(w => w.length >= 2).length >= 2 && !DC_IC_BAD.test(l);
+  for (let i = at >= 0 ? at + 1 : 0; i < lines.length; i++) if (ok(lines[i])) { let n = lines[i]; if (lines[i + 1] && ok(lines[i + 1]) && /\b(BIN|BINTI|A\/L|A\/P|AL|AP)$/.test(n)) n += " " + lines[i + 1]; f.name = n.replace(/\s+/g, " ").trim(); break; }
+  return f; };
+const dcRunChecks = (files, web, icInfo) => {
   const out = []; const add = (sec, st, title, detail) => out.push({ sec, st, title, detail });
   const ps = files.ps.filter(x => x.text != null), epfT = files.epf.map(x => x.text || "").join("\n"), soT = files.socso.map(x => x.text || "").join("\n"), bsT = files.bs.map(x => x.text || "").join("\n");
-  if (!ps.length) { if (files.ps && files.ps.length === 0) add("总", "info", "没有 Payslip", "Payslip 的检查（扣款、EPF / SOCSO 数目、BS 入账）跳过"); return out.concat(dcRunChecks2(files, web, null)); }
+  if (!ps.length) { if (files.ps && files.ps.length === 0) add("总", "info", "没有 Payslip", "Payslip 的检查（扣款、EPF / SOCSO 数目、BS 入账）跳过"); return out.concat(dcRunChecks2(files, web, icInfo && (icInfo.name || icInfo.ic) ? { name: icInfo.name || "", ic: icInfo.ic || "" } : null, icInfo)); }
   const P = ps.map(x => ({ ...x.f, _file: x.name }));
   /* 1. 几张 payslip 之间 */
-  const base = P.find(p => p.name) || P[0];
+  const basePs = P.find(p => p.name) || P[0], useIC = !!(icInfo && (icInfo.name || icInfo.ic));
+  const base = useIC ? { ...basePs, name: icInfo.name || basePs.name, ic: icInfo.ic || basePs.ic } : basePs;   /* 有 IC → 全部跟 IC 的名字 / 号码对 */
+  if (useIC) P.forEach(p => { const L = "Payslip " + dcYmLabel(p.ym);
+    if (icInfo.name && p.name) { const sc = dcNameScore(p.name, icInfo.name); add("IC ↔ 全部文件", sc >= 0.8 ? "ok" : "bad", L + " 的名字", sc >= 0.8 ? p.name + " ✓" : "Payslip 写 " + p.name + "，IC 是 " + icInfo.name); }
+    if (icInfo.ic && p.ic) { const okI = dcDigits(p.ic) === dcDigits(icInfo.ic); add("IC ↔ 全部文件", okI ? "ok" : "bad", L + " 的 IC", okI ? p.ic + " ✓" : "Payslip 写 " + p.ic + "，IC 是 " + icInfo.ic); } });
   if (P.length > 1) {
     const badN = P.filter(p => p.name && base.name && (dcNameScore(p.name, base.name) || 0) < 0.8); add("Payslip", badN.length ? "bad" : "ok", "每张 Payslip 名字一样", badN.length ? badN.map(p => p._file + "：" + p.name).join("；") + "（跟 " + base.name + " 不同）" : base.name || "");
     const ics = [...new Set(P.map(p => dcDigits(p.ic)).filter(Boolean))]; if (ics.length) add("Payslip", ics.length > 1 ? "bad" : "ok", "每张 Payslip IC 一样", ics.length > 1 ? "有 " + ics.length + " 个不同 IC：" + ics.join(" / ") : base.ic);
@@ -1952,12 +1963,12 @@ const dcRunChecks = (files, web) => {
   /* 3. 名字 / IC / 公司 / Bank Acc 在其他文件里有没有 */
   const who = [["EPF", epfT], ["SOCSO", soT], ["Bank Statement", bsT]].filter(x => x[1].trim());
   who.forEach(([lb, txt]) => {
-    if (base.name) { const sc = dcNameScore(txt, base.name); add(lb, sc >= 0.8 ? "ok" : sc >= 0.5 ? "warn" : "bad", lb + " 的名字", sc >= 0.8 ? base.name + " ✓" : "Payslip 名字 " + base.name + "，" + lb + " 里" + (sc >= 0.5 ? "只找到一部分" : "找不到")); }
+    if (base.name) { const sc = dcNameScore(txt, base.name); add(lb, sc >= 0.8 ? "ok" : sc >= 0.5 ? "warn" : "bad", lb + " 的名字", sc >= 0.8 ? base.name + " ✓" : (useIC ? "IC" : "Payslip") + " 名字 " + base.name + "，" + lb + " 里" + (sc >= 0.5 ? "只找到一部分" : "找不到")); }
     const icD = dcDigits(base.ic); if (icD.length === 12 && lb !== "Bank Statement") { const ok = dcDigits(txt).includes(icD) || txt.includes(base.ic); add(lb, ok ? "ok" : "bad", lb + " 的 IC", ok ? base.ic + " ✓" : "找不到 " + base.ic); }
     if (base.company && lb !== "Bank Statement") { const sc = dcHasCompany(txt, base.company); if (sc != null) add(lb, sc >= 0.67 ? "ok" : "warn", lb + " 的雇主名字", sc >= 0.67 ? base.company + " ✓" : "找不到 " + base.company + "（" + lb + " 写的雇主可能不同）"); }
     if (lb === "Bank Statement" && base.acc && base.acc.length >= 8) { const ok = dcDigits(txt).includes(base.acc); add(lb, ok ? "ok" : "warn", "Bank Acc 号码", ok ? base.acc + " ✓" : "Payslip 写 " + base.acc + "，BS 里找不到（可能是别的户口）"); }
   });
-  return out.concat(dcRunChecks2(files, web, base));
+  return out.concat(dcRunChecks2(files, web, base, icInfo));
 };
 
 /* ---------- Doc Check 第二部分：Application Form / CL / Offer Letter / 公司网站 → 名字、IC、职位、薪水、入职日期、公司名、电话、地址、NOB ---------- */
@@ -1998,7 +2009,7 @@ const dcParseInfo = (text, kind) => {
   return f;
 };
 const DC_STOP = new Set(["AND", "THE", "FOR", "OF", "IN", "ON", "SERVICES", "SERVICE", "OTHER", "OTHERS", "ACTIVITIES", "BUSINESS", "COMPANY", "SDN", "BHD", "TRADING", "GENERAL", "RELATED", "PRODUCTS", "WITH", "ETC", "DAN", "LAIN"]);
-const dcRunChecks2 = (files, web, base0) => {
+const dcRunChecks2 = (files, web, base0, icInfo) => {
   const out = [], add = (sec, st, title, detail) => out.push({ sec, st, title, detail });
   const T = k => (files[k] || []).map(x => x.text || "").join("\n");
   const txt = { app: T("app"), ic: T("ic"), lesen: T("lesen"), ps: T("ps"), cl: T("cl"), of: T("of"), epf: T("epf"), socso: T("socso"), bs: T("bs") }, w = String((web && web.text) || "");
@@ -2008,9 +2019,9 @@ const dcRunChecks2 = (files, web, base0) => {
   const pick = key => (base0 && base0[key]) || pf[key] || (I.app && I.app[key]) || (I.cl && I.cl[key]) || (I.of && I.of[key]) || "";
   const base = { name: pick("name"), ic: pick("ic"), company: pick("company") };
   if (!base0 && !base.name && !base.company) { if (Object.keys(I).length || txt.epf.trim() || txt.socso.trim() || txt.bs.trim()) add("总", "warn", "读不到名字和公司", "至少要有 Payslip / Application Form / CL 其中一份读得到名字"); return out; }
-  const src = base0 && base0.name ? "Payslip" : pf.name ? "Payslip" : I.app && I.app.name ? "Application Form" : I.cl && I.cl.name ? "CL" : "Offer Letter";
+  const src = icInfo && (icInfo.name || icInfo.ic) ? "IC" : base0 && base0.name ? "Payslip" : pf.name ? "Payslip" : I.app && I.app.name ? "Application Form" : I.cl && I.cl.name ? "CL" : "Offer Letter";
   /* 1. 名字 / IC：Application Form、CL、Offer Letter（没有 Payslip 的话 EPF / SOCSO / BS 也在这里对） */
-  const docs = ["app", "ic", "lesen", "cl", "of"].concat(base0 ? [] : ["epf", "socso", "bs"]).filter(k => txt[k].trim());
+  const docs = ["app"].concat(icInfo && (icInfo.name || icInfo.ic) ? [] : ["ic"], ["lesen", "cl", "of"], (files.ps || []).some(x => x.text != null) ? [] : ["epf", "socso", "bs"]).filter(k => txt[k].trim());
   docs.forEach(k => { const lb = LB[k], t = txt[k];
     if (base.name) { const sc = dcNameScore(t, base.name); add(lb, sc >= 0.8 ? "ok" : sc >= 0.5 ? "warn" : "bad", lb + " 的名字", sc >= 0.8 ? base.name + " ✓" : src + " 名字 " + base.name + "，" + lb + " 里" + (sc >= 0.5 ? "只找到一部分" : "找不到") + (I[k] && I[k].name ? "（" + lb + " 写 " + I[k].name + "）" : "")); }
     const icD = dcDigits(base.ic); if (icD.length === 12 && k !== "bs") { const has = dcDigits(t).includes(icD); const other = I[k] && I[k].ic && dcDigits(I[k].ic) !== icD; if (has || other || k !== "cl") add(lb, has ? "ok" : other ? "bad" : "warn", k === "ic" ? "IC 号码" : lb + " 的 IC", has ? base.ic + " ✓" : other ? lb + " 写 " + I[k].ic + "，跟 " + src + " 的 " + base.ic + " 不同" : "找不到 " + base.ic); }
@@ -2144,7 +2155,10 @@ function DocCheckPage({ currentUser }) {
     return from === "unk" ? { ...F, [to]: [...F[to], nx] } : { ...F, [from]: F[from].filter(x => x.id !== id), [to]: [...F[to], nx] }; });
   const busy = !!auto || Object.values(files).some(a => a.some(x => x.text == null));
   const hasAny = Object.values(files).some(a => a.length) || !!String(web.text || "").trim();
-  const checks = React.useMemo(() => busy || !hasAny ? [] : dcRunChecks(files, web), [files, busy, web.text, web.nob, hasAny]);
+  const icAuto = React.useMemo(() => { const t = (files.ic || []).map(x => x.text || "").join("\n"); return t.trim() ? dcParseIC(t) : {}; }, [files]);
+  const [icEdit, setIcEdit] = React.useState({});
+  const icInfo = (files.ic || []).length || icEdit.name || icEdit.ic ? { name: (icEdit.name != null ? icEdit.name : icAuto.name || "").trim().toUpperCase(), ic: fmtIC(icEdit.ic != null ? icEdit.ic : icAuto.ic || "") } : null;
+  const checks = React.useMemo(() => busy || !hasAny ? [] : dcRunChecks(files, web, icInfo), [files, busy, web.text, web.nob, hasAny, icInfo && icInfo.name, icInfo && icInfo.ic]);
   /* 之前在 Company Files 存过的公司网址：给你选，也会照文件里的公司名字自动找 */
   const [sites, setSites] = React.useState([]);
   React.useEffect(() => { Promise.all(["company_files", "company_files_3rd"].map(k => DB.get(k).then(v => v ? JSON.parse(v) : []).catch(() => []))).then(r => {
@@ -2165,7 +2179,7 @@ function DocCheckPage({ currentUser }) {
       h("div", { style: { fontSize: 22, fontWeight: 900, color: "#1e1b4b" } }, "📑 Doc Check"),
       h("div", { style: { fontSize: 12.5, color: "#64748b" } }, "上传 Payslip + EPF + SOCSO + Bank Statement → 自动对比，有不对的标红"),
       h("div", { style: { flex: 1 } }),
-      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); setUnk([]); setWeb({ url: "", text: "", status: "", nob: "", paste: false, touched: false }); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
+      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); setUnk([]); setIcEdit({}); setWeb({ url: "", text: "", status: "", nob: "", paste: false, touched: false }); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
     h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 14 } }, "文件只在这个浏览器里读，不会存进 CRM。照片 / 扫描的 PDF 用 OCR，第一次会比较久。"),
     h("div", { onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); addAuto(e.dataTransfer.files); }, onClick: () => !auto && zipRef.current && zipRef.current.click(),
         style: { border: "2px dashed #a5b4fc", background: "linear-gradient(120deg,#eef2ff,#f5f3ff)", borderRadius: 14, padding: "16px 18px", marginBottom: 12, cursor: auto ? "default" : "pointer", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" } },
@@ -2218,6 +2232,13 @@ function DocCheckPage({ currentUser }) {
             h("button", { onClick: () => rm(k, x.id), title: "拿掉", style: { border: "none", background: "none", color: "#ef4444", cursor: "pointer", fontSize: 14 } }, "✕")),
           x.status && h("div", { style: { fontSize: 11.5, color: /失败|读不到/.test(x.status) ? "#dc2626" : "#6366f1", marginTop: 2 } }, x.status),
           show[x.id] && h("pre", { style: { maxHeight: 220, overflow: "auto", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: 8, fontSize: 10.5, whiteSpace: "pre-wrap", margin: "6px 0 0" } }, x.text)))))),
+    icInfo && h("div", { style: { ...card, marginBottom: 12, borderTop: "4px solid #0891b2" } },
+      h("div", { style: { fontWeight: 900, color: "#0e7490", marginBottom: 4 } }, "🪪 读到的 IC 资料（全部文件都跟这个对）"),
+      h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 8 } }, "读错的话直接改，下面的检查会马上重新算"),
+      h("div", { style: { display: "flex", gap: 12, flexWrap: "wrap" } },
+        [["name", "IC 名字", 320], ["ic", "IC NUMBER", 180]].map(([k, lb, w]) => h("label", { key: k, style: { fontSize: 12, fontWeight: 800, color: "#475569", display: "flex", flexDirection: "column", gap: 3 } }, lb,
+          h("input", { value: k === "name" ? (icInfo.name || "") : (icInfo.ic || ""), onChange: e => { const v = e.target.value; setIcEdit(x => ({ ...x, [k]: v })); }, placeholder: "读不到，请自己填",
+            style: { width: w, padding: "7px 10px", border: "1px solid " + ((k === "name" ? icInfo.name : icInfo.ic) ? "#a5f3fc" : "#fde68a"), background: (k === "name" ? icInfo.name : icInfo.ic) ? "#fff" : "#fffbeb", borderRadius: 8, fontSize: 14, fontWeight: 800, fontFamily: "inherit" } }))))),
     ps.length > 0 && h("div", { style: { ...card, marginBottom: 16, overflowX: "auto" } },
       h("div", { style: { fontWeight: 900, color: "#1e1b4b", marginBottom: 4 } }, "读到的 Payslip 资料"),
       h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 8 } }, "读错或读不到的，直接在格子里改，下面的检查会马上重新算"),
