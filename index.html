@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221173000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221173500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9664,8 +9664,8 @@ function HouseCostingPage({ clients, onSaveClient }) {
       h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "Search name / agent / bank", style: { border: "1px solid #e2e8f0", borderRadius: 10, padding: "8px 12px", minWidth: 240, fontFamily: "inherit" } })),
     h("div", { style: { background: "#fff", borderRadius: 14, overflow: "auto", border: "1px solid #eef0f4", maxHeight: "calc(100vh - 220px)" } },
       h("table", { style: { width: "100%", borderCollapse: "collapse", minWidth: 1250 } },
-        h("thead", null, h("tr", null, ["#", "AGENT", "NAME", "BASE", "APPROVED DATE", "DISBURSED DATE", "BANK & AMOUNT", "CUST COM", "AGENT COM", "LUCAS", "COMPANY", "📎 其他", "STAFF", "归档"].map((x, i) => h("th", { key: i, title: i >= 7 && i <= 10 ? "数目下面可以放付款照片 / PDF" : undefined, style: { ...th, ...(i >= 7 && i <= 10 ? { textAlign: "right" } : i === 13 ? { textAlign: "center" } : {}) } }, x)))),
-        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 14, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan 有银行 Approved 就会自动出现）")) :
+        h("thead", null, h("tr", null, ["#", "AGENT", "NAME", "BASE", "APPROVED DATE", "DISBURSED DATE", "BANK & AMOUNT", "CUST COM", "AGENT COM", "LUCAS", "COMPANY", "STAFF", "归档"].map((x, i) => h("th", { key: i, title: i >= 7 && i <= 10 ? "数目下面可以放付款照片 / PDF" : undefined, style: { ...th, ...(i >= 7 && i <= 10 ? { textAlign: "right" } : i === 12 ? { textAlign: "center" } : {}) } }, x)))),
+        h("tbody", null, !vis.length ? h("tr", null, h("td", { colSpan: 13, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, rows.length ? "找不到" : "还没有（House Loan 有银行 Approved 就会自动出现）")) :
           vis.map((r, i) => { const bg = r.arc ? { background: "#f0fdf4" } : {};
             return h("tr", { key: r.id, onClick: () => setOpen(r.id), title: "点一下看 Calculation", style: { cursor: "pointer", ...bg } },
             h("td", { style: { ...td, color: "#94a3b8" } }, i + 1),
@@ -9680,8 +9680,8 @@ function HouseCostingPage({ clients, onSaveClient }) {
               h("div", null, v ? money(v) : "—"),
               h("div", { style: { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: 4, flexWrap: "wrap" } },
                 k === "agc" && (r.agFiles || []).length ? h("span", { title: "Agent Costing 里面 Commission 的照片（在 House Loan 的 Calculation 改）", style: { display: "inline-flex" } }, h(LfPhotos, { ids: r.agFiles, ro: true, lock: true, compact: true, onChange: () => {} })) : null,
-                h(LfPhotos, { ids: (r.hc["f_" + k]) || [], ro: ro || !!r.arc, compact: true, onChange: ids => setHc(r.id, { ["f_" + k]: ids }) })))),
-            h("td", { style: td, onClick: stop }, h(LfPhotos, { ids: r.hc.files || [], ro: ro || !!r.arc, compact: true, onChange: v => setHc(r.id, { files: v }) })),   /* 照片 / PDF：按 📷 选 · 或鼠标放上面 Ctrl+V 贴上 */
+                h(LfPhotos, { ids: k === "cust" ? [...(r.hc.f_cust || []), ...(r.hc.files || [])] : (r.hc["f_" + k]) || [], ro: ro || !!r.arc, compact: true, onChange: ids => setHc(r.id, k === "cust" ? { f_cust: ids, files: [] } : { ["f_" + k]: ids }) })))),
+            /* 「📎 其他」那一栏拿掉了：之前放的照片搬去 CUST COM 那格显示 */
             h("td", { style: td }, r.staff ? h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, czAvatar(r.staff, 22), String(r.staff).toUpperCase()) : "—"),
             h("td", { style: { ...td, textAlign: "center" }, onClick: stop }, h("button", { disabled: ro, onClick: () => toggleArc(r), title: r.arc ? "已归档（" + String(r.arc.by || "").toUpperCase() + " · " + new Date(r.arc.at).toLocaleDateString("en-GB") + "）" : "打勾 = 归档（set 死）",
               style: { width: 26, height: 26, borderRadius: 7, border: "2px solid " + (r.arc ? "#16a34a" : "#cbd5e1"), background: r.arc ? "#16a34a" : "#fff", color: "#fff", fontWeight: 900, cursor: ro ? "default" : "pointer", padding: 0 } }, r.arc ? "✓" : ""))); })))),
