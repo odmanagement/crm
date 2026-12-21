@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221153500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221154000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4765,6 +4765,8 @@ function CRM({ onLogout, currentUser }) {
   const renameBusy = React.useRef(false);
   const renameGuard = async (old, c, go) => {
     if (renameBusy.current) return; renameBusy.current = true;
+    const tip = document.createElement("div"); tip.style.cssText = "position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:100000;background:#1e1b4b;color:#fff;padding:10px 18px;border-radius:12px;font-weight:800;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25)";
+    tip.textContent = "🔎 正在找 CRM 里面有「" + String(old.name || "").trim() + "」的地方…"; document.body.appendChild(tip);
     try {
       const oN = String(old.name || "").trim(), nN = String(c.name || "").trim();
       let res = []; try { res = await crmRenameScan(oN, nN); } catch (e) {}
@@ -4773,13 +4775,16 @@ function CRM({ onLogout, currentUser }) {
       const same = clients.filter(x => x.id !== c.id && rnNorm(x.name) === o).length;
       const lines = [vc.n ? "• Verify：" + vc.n + " 处" : "", mc.n ? "• Mission：" + mc.n + " 处" : "", cc.n ? "• 这个客户的其他资料（Loan / Bank Statement…）：" + cc.n + " 处" : ""].concat(res.map(r => "• " + (RN_LABEL[r.key] || RN_LABEL[r.key.replace(/_\d.*$/, "")] || r.key) + "：" + r.n + " 处")).filter(Boolean);
       const msg = "确定把名字\n「" + oN + "」\n改成\n「" + nN + "」？\n\n" + (lines.length ? "CRM 里面这些地方会一起改：\n" + lines.join("\n") : "其他地方没有用到这个名字，只改这个客户。") + (same ? "\n\n⚠️ 还有 " + same + " 个客户也叫「" + oN + "」，其他页里同名的也会一起被改。" : "") + "\n\n（改之前会先自动备份）";
+      tip.style.display = "none";
       if (!window.confirm(msg)) return;
+      tip.style.display = ""; tip.textContent = "💾 备份中，然后全部改名字…";
       if (res.length || vc.n || mc.n) { try { await ensureFullBackup(true); } catch (e) {} }
       await crmRenameApply(res);
       if (vc.n) persistVerifications(vNext);
       if (mc.n) persistMissions(mNext);
       go({ ...cSelf, name: c.name }, true);
-    } finally { renameBusy.current = false; }
+      tip.textContent = "✅ 名字改好了"; await new Promise(r => setTimeout(r, 1200));
+    } catch (e) { alert("改名字失败：" + (e.message || e)); } finally { renameBusy.current = false; try { tip.remove(); } catch (e) {} }
   };
   const updateClient = (c, skipRename) => {
     const old = clients.find(x => x.id === c.id);
@@ -5669,7 +5674,13 @@ function rnDeep(x, o, nw, cnt) {
 }
 async function crmRenameScan(oldN, newN) {
   const o = rnNorm(oldN), res = []; if (o.length < 3) return res;
-  let keys = []; try { keys = (await crmAllKeys()).filter(k => !FULLBK_SKIP.test(k) && !RN_SKIP.test(k)); } catch (e) { keys = Object.keys(RN_LABEL); }
+  let keys = null;
+  /* 快：先叫 server 找出「有这个字」的那几行，不用一行一行下载 */
+  try { if (useCloud) { await DB._pick(); const s = DB._init(), tok = o.split(" ").sort((a, b) => b.length - a.length)[0].replace(/[%_\\]/g, ""), ks = []; let from = 0;
+      while (true) { const { data, error } = await s.from("crm_store").select("key").ilike("value", "%" + tok + "%").order("key").range(from, from + 499); if (error) throw error; (data || []).forEach(r => ks.push(r.key)); if (!data || data.length < 500) break; from += 500; }
+      const sp = Object.entries(DB._split || {}); keys = [...new Set(ks.map(k => { const e = sp.find(([, p]) => k.indexOf(p) === 0); return e ? e[0] : k; }))]; } } catch (e) { keys = null; }
+  if (!keys) { try { keys = await crmAllKeys(); } catch (e) { keys = Object.keys(RN_LABEL); } }
+  keys = keys.filter(k => !FULLBK_SKIP.test(k) && !RN_SKIP.test(k));
   for (const key of keys) { try { const raw = await DB.get(key); if (!raw || raw.length > 4e6 || String(raw).toUpperCase().indexOf(o.split(" ")[0]) < 0) continue; const d = JSON.parse(raw), cnt = { n: 0 }, nd = rnDeep(d, o, newN, cnt); if (cnt.n) res.push({ key, n: cnt.n, data: nd }); } catch (e) {} }
   return res;
 }
