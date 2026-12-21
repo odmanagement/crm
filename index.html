@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221103000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -13266,7 +13266,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     if (open && (simple || /(_Payslip_Generator|_Confirmation_Letter|_BL|_OL)\.html$/i.test(open.tool.file || ""))) try { formICAutoDash(d); setTimeout(() => { try { formICAutoDash(d); } catch (e) {} }, 800); } catch (e) {}   /* Companies（Payslip / CL / OF / BL）：IC 自动变 xxxxxx-xx-xxxx */
     if (open && /_Payslip_Generator\.html$/i.test(open.tool.file || "")) try {   /* Companies Payslip：PRINT / PDF 文件名 = PAYSLIP 2026-11 - NAME */
       const w = frameRef.current.contentWindow, op = w.print.bind(w);
-      w.print = function () {
+      const mkT = () => {
         let t = "";
         try {
           const wd = w.document, f2 = (y, m) => y + "-" + String(m + 1).padStart(2, "0");
@@ -13278,16 +13278,21 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
           }
         } catch (e) {}
         if (!t) try {   /* 其他 Payslip：名字 + 月份 */
-          const wd = w.document, own = String(wd.title || "").trim();
-          if (/PAYSLIP/i.test(own) && !/OD CRM/i.test(own)) t = own;
-          else { const v = formReadValues(wd), nm = String(((wd.querySelector('[data-f="name"]') || {}).value) || psValsGet(v, "name", "fName")).trim().toUpperCase(), mo = psMonthOf(v);
-            t = ("PAYSLIP " + (mo || "") + (nm ? " - " + nm : "")).replace(/\s+/g, " ").trim(); }
+          const wd = w.document, own = String(wd.title || "").trim();   /* 先用名字 + 月份；生成器自己的标题（「Payslip 生成器 · …」）不要用 */
+          const v = formReadValues(wd), nm = String(((wd.querySelector('[data-f="name"]') || {}).value) || psValsGet(v, "name", "fName")).trim().toUpperCase(), mo = psMonthOf(v);
+          if (nm || mo) t = ("PAYSLIP " + (mo || "") + (nm ? " - " + nm : "")).replace(/\s+/g, " ").trim();
+          else if (/PAYSLIP/i.test(own) && !/OD CRM|生成器|GENERATOR/i.test(own)) t = own;
         } catch (e) {}
-        if (!t) return op();
+        return t; };
+      w.print = function () {
+        const t = mkT(); if (!t) return op();
         const o1 = w.document.title, o2 = document.title;
         try { w.document.title = t; document.title = t; } catch (e) {}
         op(); setTimeout(() => { try { w.document.title = o1; document.title = o2; } catch (e) {} }, 1500);
       };
+      let bp1 = null, bp2 = null;   /* 直接按 Ctrl+P 也一样：文件名 = PAYSLIP 月份 - 名字 */
+      w.addEventListener("beforeprint", () => { const t = mkT(); if (!t || w.document.title === t) return; bp1 = w.document.title; bp2 = document.title; try { w.document.title = t; document.title = t; } catch (e) {} });
+      w.addEventListener("afterprint", () => { if (bp1 == null) return; const a1 = bp1, a2 = bp2; bp1 = bp2 = null; setTimeout(() => { try { w.document.title = a1; document.title = a2; } catch (e) {} }, 300); });
     } catch (e) {}   /* Agreement：IC 自动变 xxxxxx-xx-xxxx */
     if (open && !ltrKind(open.tool.file || "") && !/_Payslip_Generator\.html$|AGREEMENT/i.test(open.tool.file || "")) try {   /* 其他表格：PDF 文件名 = 表格自己的标题 / 表格名 + 名字，不再是「(6) OD CRM」 */
       const w = frameRef.current.contentWindow, op = w.print.bind(w), fn = open.tool.name || "";
