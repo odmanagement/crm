@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221143800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221144500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2089,7 +2089,16 @@ function DocCheckPage({ currentUser }) {
     if (from === "unk") setUnk(u => u.filter(x => x.id !== id));
     return from === "unk" ? { ...F, [to]: [...F[to], nx] } : { ...F, [from]: F[from].filter(x => x.id !== id), [to]: [...F[to], nx] }; });
   const busy = !!auto || Object.values(files).some(a => a.some(x => x.text == null));
-  const checks = React.useMemo(() => busy ? [] : dcRunChecks(files, web), [files, busy, web.text, web.nob]);
+  const hasAny = Object.values(files).some(a => a.length) || !!String(web.text || "").trim();
+  const checks = React.useMemo(() => busy || !hasAny ? [] : dcRunChecks(files, web), [files, busy, web.text, web.nob, hasAny]);
+  /* 之前在 Company Files 存过的公司网址：给你选，也会照文件里的公司名字自动找 */
+  const [sites, setSites] = React.useState([]);
+  React.useEffect(() => { Promise.all(["company_files", "company_files_3rd"].map(k => DB.get(k).then(v => v ? JSON.parse(v) : []).catch(() => []))).then(r => {
+    const seen = new Set(); setSites([].concat(...r).filter(x => x && x.web && String(x.web).trim()).map(x => ({ name: String(x.name || "").trim(), full: String(x.full || "").trim(), web: String(x.web).trim() })).filter(x => { const k = x.web.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.name.localeCompare(b.name))); }); }, []);
+  const docCo = React.useMemo(() => { const p = (files.ps || []).find(x => x.f && x.f.company); if (p) return p.f.company; for (const k of ["cl", "of", "app"]) { const t = (files[k] || []).map(x => x.text || "").join("\n"); if (t.trim()) { const c = dcParseInfo(t, k).company; if (c) return c; } } return ""; }, [files]);
+  React.useEffect(() => { if (!docCo || web.touched || String(web.url || "").trim() || !sites.length) return;
+    let best = null, bs = 0; sites.forEach(x => { const sc = Math.max(dcHasCompany(x.name + " " + x.full, docCo) || 0, dcHasCompany(docCo, x.full || x.name) || 0); if (sc > bs) { bs = sc; best = x; } });
+    if (best && bs >= 0.67) setWeb(w => ({ ...w, url: best.web, status: "自动找到「" + (best.full || best.name) + "」存过的网址 → 按「读取网站」" })); }, [docCo, sites]);
   const readSite = async () => { setWeb(w => ({ ...w, status: "读取网站中…" })); try { const t = await dcFetchSite(web.url); setWeb(w => ({ ...w, text: t, status: "读到 " + t.length + " 个字" })); } catch (e) { setWeb(w => ({ ...w, status: e.message || String(e), paste: true })); } };
   const nBad = checks.filter(c => c.st === "bad").length, nWarn = checks.filter(c => c.st === "warn").length, nOk = checks.filter(c => c.st === "ok").length;
   const ST = { info: ["ℹ️", "#eff6ff", "#1e40af", "#bfdbfe"], ok: ["✅", "#ecfdf5", "#065f46", "#a7f3d0"], warn: ["⚠️", "#fffbeb", "#92400e", "#fde68a"], bad: ["❌", "#fef2f2", "#991b1b", "#fecaca"] };
@@ -2102,7 +2111,7 @@ function DocCheckPage({ currentUser }) {
       h("div", { style: { fontSize: 22, fontWeight: 900, color: "#1e1b4b" } }, "📑 Doc Check"),
       h("div", { style: { fontSize: 12.5, color: "#64748b" } }, "上传 Payslip + EPF + SOCSO + Bank Statement → 自动对比，有不对的标红"),
       h("div", { style: { flex: 1 } }),
-      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); setUnk([]); setWeb({ url: "", text: "", status: "", nob: "", paste: false }); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
+      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); setUnk([]); setWeb({ url: "", text: "", status: "", nob: "", paste: false, touched: false }); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
     h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 14 } }, "文件只在这个浏览器里读，不会存进 CRM。照片 / 扫描的 PDF 用 OCR，第一次会比较久。"),
     h("div", { onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); addAuto(e.dataTransfer.files); }, onClick: () => !auto && zipRef.current && zipRef.current.click(),
         style: { border: "2px dashed #a5b4fc", background: "linear-gradient(120deg,#eef2ff,#f5f3ff)", borderRadius: 14, padding: "16px 18px", marginBottom: 12, cursor: auto ? "default" : "pointer", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" } },
@@ -2115,11 +2124,14 @@ function DocCheckPage({ currentUser }) {
     h("div", { style: { ...card, borderTop: "4px solid #0ea5e9", marginBottom: 12 } },
       h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
         h("div", { style: { fontWeight: 900, color: "#0369a1", fontSize: 15, whiteSpace: "nowrap" } }, "🌐 公司网站"),
-        h("input", { value: web.url, placeholder: "例：www.hyppstudio.com", onChange: e => setWeb(w => ({ ...w, url: e.target.value })), onKeyDown: e => { if (e.key === "Enter") readSite(); }, style: { flex: 1, minWidth: 200, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, fontFamily: "inherit" } }),
+        sites.length > 0 && h("select", { value: "", title: "选之前在 Company Files 存过的网址", onChange: e => { const v = e.target.value; if (v) setWeb(w => ({ ...w, url: v, touched: true, status: "" })); }, style: { padding: "7px 8px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, maxWidth: 220, background: "#fff", fontFamily: "inherit" } },
+          h("option", { value: "" }, "📂 选存过的网址（" + sites.length + "）"), sites.map(x => h("option", { key: x.web, value: x.web }, (x.name || x.full) + " · " + x.web))),
+        h("input", { value: web.url, list: "dcSiteList", placeholder: "或自己填：www.xxx.com", onChange: e => setWeb(w => ({ ...w, url: e.target.value, touched: true })), onKeyDown: e => { if (e.key === "Enter") readSite(); }, style: { flex: 1, minWidth: 200, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, fontFamily: "inherit" } }),
         h("input", { value: web.nob, placeholder: "NOB（Application Form 有的话自动用）", onChange: e => setWeb(w => ({ ...w, nob: e.target.value.toUpperCase() })), style: { flex: 1, minWidth: 180, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, fontFamily: "inherit" } }),
         h("button", { onClick: readSite, style: { padding: "7px 13px", borderRadius: 8, border: "none", background: "#0284c7", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "读取网站"),
         h("button", { onClick: () => setWeb(w => ({ ...w, paste: !w.paste })), style: { border: "none", background: "none", color: "#64748b", cursor: "pointer", fontSize: 12 } }, web.paste ? "收起" : "自己贴文字")),
-      h("div", { style: { fontSize: 11.5, color: /读不到|失败|HTTP/.test(web.status) ? "#dc2626" : "#94a3b8", marginTop: 5 } }, web.status || "对公司名字、电话、地址、NOB（会顺便读 Contact / About 页面）"),
+      h("datalist", { id: "dcSiteList" }, sites.map(x => h("option", { key: x.web, value: x.web }, x.name || x.full))),
+      h("div", { style: { fontSize: 11.5, color: /读不到|失败|HTTP/.test(web.status) ? "#dc2626" : /自动找到/.test(web.status) ? "#0369a1" : "#94a3b8", marginTop: 5 } }, web.status || "对公司名字、电话、地址、NOB（会顺便读 Contact / About 页面）"),
       web.paste && h("textarea", { value: web.text, onChange: e => setWeb(w => ({ ...w, text: e.target.value })), placeholder: "打开公司网站（首页 + Contact Us），全选复制，贴在这里", style: { width: "100%", boxSizing: "border-box", minHeight: 90, marginTop: 6, padding: 8, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 12, fontFamily: "inherit" } })),
     unk.length > 0 && h("div", { style: { ...card, borderTop: "4px solid #94a3b8", marginBottom: 12 } },
       h("div", { style: { fontWeight: 900, color: "#475569", marginBottom: 4 } }, "❓ 看不出是哪一种（" + unk.length + "）— 请选"),
