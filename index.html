@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221153000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221153500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14599,23 +14599,29 @@ const BANK_LIST = ["MAYBANK","CIMB","PBB","RHB","HLB","AMBANK","UOB","OCBC","HSB
 const BANK_ALIAS = { "ALB": "ALLIANCE", "ALLIANCE BANK": "ALLIANCE", "AEON .C": "AEON CREDIT", "AEON.C": "AEON CREDIT", "AEON.B": "AEON BANK", "AMB": "AMBANK", "ALRAHJI": "ALRAJHI", "GXBANK": "GX BANK", "GX": "GX BANK", "AEON": "AEON BANK", "MAY BANK": "MAYBANK", "MBB": "MAYBANK", "AM BANK": "AMBANK", "AGRO BANK": "AGROBANK", "KUWAIT FINANCE HOUSE": "KFH", "SCB": "STANDARD CHARTERED", "HONG LEONG": "HLB", "HONG LEONG BANK": "HLB", "BANK RAKYAT": "B.RAKYAT", "RAKYAT": "B.RAKYAT", "PUBLIC BANK": "PBB", "PUBLIC": "PBB", "AL RAJHI": "ALRAJHI", "AL-RAJHI": "ALRAJHI" };
 const bankKey = b => { const k = String(b || "").trim().toUpperCase().replace(/\s+/g, " "); return BANK_ALIAS[k] || k; };
 /* Personal / Car / House 上面：COLLECT 总数、APPROVED 总数、每个月 Approved（跟着 Approve 的日期自动归月） */
-const lsAmt = v => Number(String(v || 0).replace(/,/g, "")) || 0;
+const lsAmt = v => { if (typeof v === "number") return v || 0; let t = String(v || ""); if (t.includes("=")) t = t.split("=").pop();   /* 「450,000 X90% =405,000」→ 拿 = 后面的 405,000 */
+  const m = t.replace(/,/g, "").match(/-?\d+(?:\.\d+)?/); return m ? Number(m[0]) || 0 : 0; };
 function LoanSumBar({ rows, yr: yrP, setYr: setYrP }) {
   const h = React.createElement;
   const [yrS, setYrS] = React.useState(new Date().getFullYear());
   const yr = yrP != null ? yrP : yrS, setYr = setYrP || setYrS;
-  let collect = 0, approved = 0; const mon = Array(12).fill(0), cnt = Array(12).fill(0), cmon = Array(12).fill(0), ccnt = Array(12).fill(0);
+  const [detail, setDetail] = React.useState(null);   /* 按「全年」→ 看每一笔怎样算 */
+  let collect = 0, approved = 0; const mon = Array(12).fill(0), cnt = Array(12).fill(0), cmon = Array(12).fill(0), ccnt = Array(12).fill(0), alog = [], clog = [];
   const inYr = d => { const m = /^(\d{4})-/.exec(String(d || "")); return !!m && +m[1] === yr; };
-  const addM = (d, a) => { const m = /^(\d{4})-(\d{2})/.exec(String(d || "")); if (m && +m[1] === yr) { approved += a; mon[+m[2] - 1] += a; cnt[+m[2] - 1]++; } };
-  (rows || []).forEach(({ loan: l }) => {
+  let _cur = null;
+  const addM = (d, a, bk, src) => { const m = /^(\d{4})-(\d{2})/.exec(String(d || "")); const ok = !!(m && +m[1] === yr); if (ok) { approved += a; mon[+m[2] - 1] += a; cnt[+m[2] - 1]++; }
+    alog.push({ name: _cur, bank: bk, amt: a, date: d || "", ok, why: ok ? (+m[2]) + "月" : !d ? "没有 Approve 日期" : !m ? "日期看不懂：" + d : "日期是 " + m[1] + " 年", src }); };
+  (rows || []).forEach(({ loan: l, client: cl }) => { _cur = String((cl && cl.name) || "").toUpperCase();
     let got = 0; const ab = [];
     (l.banks || []).forEach(b => {
       if (!b) return;
-      if (b.dis === "collect") { const m = /^(\d{4})-(\d{2})/.exec(String(b.collectAt || b.date || "")); if (m && +m[1] === yr) { const a = lsAmt(b.amount); collect += a; cmon[+m[2] - 1] += a; ccnt[+m[2] - 1]++; } }   /* COLLECT / APPROVED 也跟着年份 */
-      if (b.status === "approved" || b.status === "disbursed") { const a = lsAmt(b.amount); ab.push(b); if (a) { got += a; addM(b.approvedAt || b.date, a); } }
+      if (b.dis === "collect") { const cd = b.collectAt || b.date || "", m = /^(\d{4})-(\d{2})/.exec(String(cd)), a = lsAmt(b.amount), ok = !!(m && +m[1] === yr); if (ok) { collect += a; cmon[+m[2] - 1] += a; ccnt[+m[2] - 1]++; }   /* COLLECT / APPROVED 也跟着年份 */
+        clog.push({ name: _cur, bank: bankLabel(b.bank, l.type), amt: a, date: cd, ok, why: ok ? (+m[2]) + "月" : !cd ? "没有 Collect 日期" : "日期是 " + (m ? m[1] + " 年" : cd) }); }
+      if (b.status === "approved" || b.status === "disbursed") { const a = lsAmt(b.amount); ab.push(b); if (a) { got += a; addM(b.approvedAt || b.date, a, bankLabel(b.bank, l.type), "银行数目"); } }
     });
     /* House Loan：银行没写数目 → 用贷款的 Amount */
-    if (!got && l.type === "house" && houseApproved(l) && lsAmt(l.amount)) { const a = lsAmt(l.amount); addM((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date, a); }
+    if (!got && l.type === "house" && houseApproved(l) && lsAmt(l.amount)) { const a = lsAmt(l.amount); addM((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date, a, ab[0] ? bankLabel(ab[0].bank, l.type) : "—", "银行没写数目 → 用 Loan Amount"); }
+    else if (!got && ab.length) alog.push({ name: _cur, bank: bankLabel(ab[0].bank, l.type), amt: 0, date: ab[0].approvedAt || ab[0].date || "", ok: false, why: "银行没写数目", src: "" });
   });
   const fmt = n => "RM " + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
   const box = (label, val, c, bg) => h("div", { style: { flex: "0 0 auto", minWidth: 170, background: bg, border: "1.5px solid " + c + "55", borderRadius: 14, padding: "8px 16px" } },
@@ -14633,12 +14639,22 @@ function LoanSumBar({ rows, yr: yrP, setYr: setYrP }) {
         h("button", { onClick: () => setYr(y => y - 1), style: { border: "none", background: "transparent", cursor: "pointer", color: "#7c3aed", fontWeight: 900 } }, "◀"),
         h("span", { style: { fontWeight: 900, fontSize: 12.5, color: "#4c1d95" } }, yr),
         h("button", { onClick: () => setYr(y => y + 1), style: { border: "none", background: "transparent", cursor: "pointer", color: "#7c3aed", fontWeight: 900 } }, "▶"),
-        h("span", { style: { marginLeft: "auto", fontSize: 12, fontWeight: 900, color: "#4c1d95" } }, "全年 " + fmt(mon.reduce((a, b) => a + b, 0)))),
+        alog.some(x => !x.ok) && h("span", { onClick: () => setDetail("a"), title: "有些 Approved 没算进 " + yr + "，按一下看", style: { marginLeft: "auto", fontSize: 11.5, fontWeight: 900, color: "#b45309", background: "#fef3c7", borderRadius: 999, padding: "1px 8px", cursor: "pointer" } }, "⚠ " + alog.filter(x => !x.ok).length + " 笔没算"),
+        h("span", { onClick: () => setDetail("a"), title: "按一下看每一笔怎样算", style: { marginLeft: alog.some(x => !x.ok) ? 0 : "auto", fontSize: 12, fontWeight: 900, color: "#4c1d95", cursor: "pointer", textDecoration: "underline dotted" } }, "全年 " + fmt(mon.reduce((a, b) => a + b, 0)))),
       grid(mon, cnt, "Approved", "#7c3aed", "#ede9fe", "#faf5ff", true),
       h("div", { style: { display: "flex", alignItems: "center", gap: 8, margin: "6px 0 4px" } },
         h("span", { style: { fontSize: 11.5, fontWeight: 900, color: "#0d9488", letterSpacing: .5 } }, "MONTH COLLECT"),
-        h("span", { style: { marginLeft: "auto", fontSize: 12, fontWeight: 900, color: "#115e59" } }, "全年 " + fmt(cmon.reduce((a, b) => a + b, 0)))),
-      grid(cmon, ccnt, "Collect", "#0d9488", "#ccfbf1", "#f0fdfa", false)));
+        h("span", { onClick: () => setDetail("c"), title: "按一下看每一笔怎样算", style: { marginLeft: "auto", fontSize: 12, fontWeight: 900, color: "#115e59", cursor: "pointer", textDecoration: "underline dotted" } }, "全年 " + fmt(cmon.reduce((a, b) => a + b, 0)))),
+      grid(cmon, ccnt, "Collect", "#0d9488", "#ccfbf1", "#f0fdfa", false)),
+    detail && (() => { const L = (detail === "a" ? alog : clog).slice().sort((x, y) => (y.ok - x.ok) || String(x.date).localeCompare(String(y.date))), tot = L.filter(x => x.ok).reduce((t, x) => t + x.amt, 0), miss = L.filter(x => !x.ok), cell = { padding: "6px 10px", borderBottom: "1px solid #f1f5f9", fontSize: 12.5, textAlign: "left" };
+      return h("div", { onClick: () => setDetail(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.45)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
+        h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 16, width: "min(860px,100%)", maxHeight: "85vh", overflow: "auto", padding: 18 } },
+          h("div", { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10 } }, h("div", { style: { fontWeight: 900, fontSize: 16 } }, (detail === "a" ? "APPROVED" : "COLLECT") + " " + yr + " 怎样算"), h("div", { style: { flex: 1 } }), h("button", { onClick: () => setDetail(null), style: { border: "none", background: "none", fontSize: 20, cursor: "pointer" } }, "✕")),
+          h("div", { style: { fontSize: 13, marginBottom: 8 } }, "算进去 ", h("b", null, L.filter(x => x.ok).length + " 笔 = " + fmt(tot)), miss.length ? h("span", { style: { color: "#b45309" } }, " ｜ 没算 " + miss.length + " 笔 = " + fmt(miss.reduce((t, x) => t + x.amt, 0))) : null),
+          h("table", { style: { width: "100%", borderCollapse: "collapse" } },
+            h("thead", null, h("tr", null, ["客户", "银行", "数目", "日期", "算在"].map(x => h("th", { key: x, style: { ...cell, background: "#f8fafc", fontWeight: 900 } }, x)))),
+            h("tbody", null, L.map((x, i) => h("tr", { key: i, style: { background: x.ok ? "#fff" : "#fffbeb" } }, h("td", { style: { ...cell, fontWeight: 700 } }, x.name), h("td", { style: cell }, x.bank), h("td", { style: { ...cell, textAlign: "right", fontVariantNumeric: "tabular-nums" } }, fmt(x.amt), x.src && x.src !== "银行数目" ? h("div", { style: { fontSize: 10.5, color: "#94a3b8" } }, x.src) : null), h("td", { style: cell }, x.date ? String(x.date).slice(0, 10).split("-").reverse().join("/") : "—"), h("td", { style: { ...cell, fontWeight: 800, color: x.ok ? "#15803d" : "#b45309" } }, x.ok ? "✓ " + x.why : "✗ " + x.why))))),
+          miss.length > 0 && h("div", { style: { fontSize: 12, color: "#92400e", marginTop: 10 } }, "「没算」的：去那个客户的银行那一格补上 Approve 日期（或改成正确的年份），就会算进去。"))); })());
 }
 function TypePage({
   type,
