@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221151500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221153000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2056,6 +2056,28 @@ const dcFetchSite = async url => { let u = String(url || "").trim(); if (!u) thr
   let main = ""; try { main = await get(u); } catch (e) { try { const r = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(u)); if (!r.ok) throw e; const d = new DOMParser().parseFromString(await r.text(), "text/html"); main = (d.body && d.body.innerText) || d.documentElement.textContent || ""; } catch (e2) { throw new Error("网站读不到，请把网站的文字贴进来"); } }
   const base = u.replace(/\/+$/, ""), extra = await Promise.all(["/contact", "/contact-us", "/about", "/about-us"].map(p => get(base + p).catch(() => "")));
   return [main].concat(extra.filter(t => t && t.length > 80 && !/404|not found/i.test(t.slice(0, 300)))).join("\n\n"); };
+/* Google Drive：贴文件夹 link → 用 Google 账号登入（只读）→ 自动下载里面全部文件 */
+const dcLoadGis = () => window.google && window.google.accounts && window.google.accounts.oauth2 ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = () => res(); s.onerror = () => rej(new Error("Google 登入工具载入失败（网络）")); document.head.appendChild(s); });
+let _dcTok = null;
+const dcDriveToken = async clientId => { if (_dcTok && _dcTok.exp > Date.now() + 60000) return _dcTok.t; await dcLoadGis();
+  return await new Promise((res, rej) => { try { const c = window.google.accounts.oauth2.initTokenClient({ client_id: clientId, scope: "https://www.googleapis.com/auth/drive.readonly",
+    callback: r => { if (r && r.access_token) { _dcTok = { t: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3500) * 1000 }; res(r.access_token); } else rej(new Error((r && (r.error_description || r.error)) || "登入失败")); },
+    error_callback: e => rej(new Error(e && e.type === "popup_closed" ? "登入窗口被关掉了" : e && e.type === "popup_failed_to_open" ? "浏览器挡了登入窗口，请允许 popup" : "登入失败")) }); c.requestAccessToken({ prompt: _dcTok ? "" : "select_account" }); } catch (e) { rej(e); } }); };
+const dcDriveId = link => { const u = String(link || "").trim(); let m = u.match(/\/folders\/([A-Za-z0-9_-]{10,})/) || u.match(/\/file\/d\/([A-Za-z0-9_-]{10,})/) || u.match(/[?&]id=([A-Za-z0-9_-]{10,})/) || u.match(/\/d\/([A-Za-z0-9_-]{10,})/); if (m) return m[1]; return /^[A-Za-z0-9_-]{20,}$/.test(u) ? u : ""; };
+const DC_GEXPORT = { "application/vnd.google-apps.document": "application/pdf", "application/vnd.google-apps.spreadsheet": "application/pdf", "application/vnd.google-apps.presentation": "application/pdf" };
+const dcDriveFiles = async (link, clientId, onStep) => {
+  const id = dcDriveId(link); if (!id) throw new Error("看不懂这个 Drive link"); const tok = await dcDriveToken(clientId), H = { Authorization: "Bearer " + tok }, API = "https://www.googleapis.com/drive/v3/files";
+  const j = async u => { const r = await fetch(u, { headers: H }); if (r.status === 401) { _dcTok = null; throw new Error("Google 登入过期，再按一次"); } if (r.status === 404) throw new Error("找不到这个文件夹（这个 Google 账号没有权限？）"); if (!r.ok) throw new Error("Drive 错误 " + r.status); return r.json(); };
+  const meta = await j(API + "/" + id + "?fields=id,name,mimeType,size&supportsAllDrives=true"), out = [], todo = [];
+  const walk = async (fid, path, depth) => { let pt = ""; do { const r = await j(API + "?q=" + encodeURIComponent("'" + fid + "' in parents and trashed=false") + "&fields=nextPageToken,files(id,name,mimeType,size)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true" + (pt ? "&pageToken=" + pt : ""));
+      for (const f of r.files || []) { if (f.mimeType === "application/vnd.google-apps.folder") { if (depth < 3) await walk(f.id, path + f.name + "/", depth + 1); } else todo.push({ ...f, path }); } pt = r.nextPageToken || ""; } while (pt); };
+  if (meta.mimeType === "application/vnd.google-apps.folder") await walk(id, "", 0); else todo.push({ ...meta, path: "" });
+  const ok = todo.filter(f => DC_GEXPORT[f.mimeType] || /\.(pdf|jpe?g|png|webp|zip)$/i.test(f.name) || /^image\/|pdf|zip/.test(f.mimeType || ""));
+  for (let i = 0; i < ok.length; i++) { const f = ok[i]; onStep && onStep("下载 " + (i + 1) + " / " + ok.length + "：" + f.name);
+    const ex = DC_GEXPORT[f.mimeType], r = await fetch(API + "/" + f.id + (ex ? "/export?mimeType=" + encodeURIComponent(ex) : "?alt=media&supportsAllDrives=true"), { headers: H }); if (!r.ok) continue;
+    const b = await r.blob(), nm = ex ? f.name + ".pdf" : f.name; out.push(new File([b], nm, { type: ex || f.mimeType || dcTypeOf(nm) })); }
+  return { name: meta.name, files: out, skipped: todo.length - ok.length };
+};
 function DocCheckPage({ currentUser }) {
   const h = React.createElement;
   const empty = { app: [], ic: [], lesen: [], ps: [], cl: [], of: [], epf: [], socso: [], bs: [] };
@@ -2075,7 +2097,13 @@ function DocCheckPage({ currentUser }) {
       catch (e) { upd(k, it.id, { status: "失败：" + (e.message || e), text: "" }); } }
   };
   const rm = (k, id) => setFiles(F => ({ ...F, [k]: F[k].filter(x => x.id !== id) }));
-  const [drive, setDrive] = React.useState("");
+  const [drive, setDrive] = React.useState(""), [gcid, setGcid] = React.useState(""), [showCid, setShowCid] = React.useState(false);
+  React.useEffect(() => { DB.get("gdrive_client_id").then(v => { if (v) setGcid(String(JSON.parse(v) || "")); }).catch(() => {}); }, []);
+  const saveCid = v => { const t = String(v || "").trim(); setGcid(t); DB.set("gdrive_client_id", JSON.stringify(t)).catch(() => {}); };
+  const readDrive = async () => { if (!gcid) { setShowCid(true); alert("先设定 Google Client ID（只要设定一次）"); return; } if (!dcDriveId(drive)) { alert("请贴 Google Drive 文件夹的 link"); return; }
+    try { setAuto("连接 Google Drive…（第一次会跳 Google 登入）"); const r = await dcDriveFiles(drive, gcid, t => setAuto(t)); setAuto("");
+      if (!r.files.length) { alert("「" + r.name + "」里面没有 PDF / 照片"); return; } await addAuto(r.files); if (r.skipped) setTimeout(() => alert(r.skipped + " 个文件不是 PDF / 照片，跳过了"), 50); }
+    catch (e) { setAuto(""); alert("Drive 读取失败：" + (e.message || e)); } };
   const [auto, setAuto] = React.useState(""), [unk, setUnk] = React.useState([]), zipRef = React.useRef(null);
   /* 📦 ZIP / 一堆文件 → 自己分 */
   const addAuto = async list => {
@@ -2128,10 +2156,14 @@ function DocCheckPage({ currentUser }) {
         h("div", { style: { fontWeight: 900, color: "#3730a3", fontSize: 15 } }, "放 Google Drive 下载的 ZIP（或一次选很多文件）"),
         h("div", { style: { fontSize: 12, color: "#6366f1", marginTop: 2 } }, auto || "系统自己分：Application Form / IC / Lesen / Payslip / CL / Offer Letter / EPF / SOCSO / Bank Statement。分错了可以在文件旁边改。")),
       !auto && h("div", { style: { padding: "8px 14px", borderRadius: 9, background: "#4f46e5", color: "#fff", fontWeight: 800, fontSize: 13 } }, "＋ 选 ZIP / 文件"),
-      h("div", { onClick: e => e.stopPropagation(), style: { display: "flex", gap: 6, alignItems: "center", flexBasis: "100%", marginTop: 4 } },
-        h("input", { value: drive, onChange: e => setDrive(e.target.value), placeholder: "📁 贴客户的 Google Drive link（文件夹）", style: { flex: 1, minWidth: 200, padding: "7px 10px", border: "1px solid #c7d2fe", borderRadius: 8, fontSize: 13, fontFamily: "inherit", background: "#fff" } }),
-        h("button", { onClick: () => { const u = String(drive || "").trim(); if (!/^https?:\/\/(drive|docs)\.google\.com\//i.test(u)) { alert("请贴 Google Drive 的 link"); return; } window.open(u, "_blank"); }, style: { padding: "7px 12px", borderRadius: 8, border: "1px solid #4f46e5", background: "#fff", color: "#4f46e5", fontWeight: 800, fontSize: 12.5, cursor: "pointer", whiteSpace: "nowrap" } }, "打开 Drive ↗"),
-        h("span", { style: { fontSize: 11.5, color: "#6366f1" } }, "打开后全选 → 下载（会变 ZIP）→ 放进来")),
+      h("div", { onClick: e => e.stopPropagation(), style: { display: "flex", gap: 6, alignItems: "center", flexBasis: "100%", marginTop: 4, flexWrap: "wrap", cursor: "default" } },
+        h("input", { value: drive, onChange: e => setDrive(e.target.value), onKeyDown: e => { if (e.key === "Enter") readDrive(); }, placeholder: "📁 贴客户的 Google Drive link（文件夹）", style: { flex: 1, minWidth: 200, padding: "7px 10px", border: "1px solid #c7d2fe", borderRadius: 8, fontSize: 13, fontFamily: "inherit", background: "#fff" } }),
+        h("button", { onClick: readDrive, disabled: !!auto, style: { padding: "7px 14px", borderRadius: 8, border: "none", background: auto ? "#a5b4fc" : "#4f46e5", color: "#fff", fontWeight: 800, fontSize: 13, cursor: auto ? "default" : "pointer", whiteSpace: "nowrap" } }, "⚡ 自动读取"),
+        drive && /^https?:\/\//.test(drive.trim()) && h("a", { href: drive.trim(), target: "_blank", rel: "noopener", style: { fontSize: 12, color: "#6366f1", fontWeight: 700 } }, "打开 ↗"),
+        h("button", { onClick: () => setShowCid(v => !v), title: "Google Client ID 设定", style: { border: "none", background: "none", cursor: "pointer", fontSize: 14, color: gcid ? "#16a34a" : "#f59e0b" } }, gcid ? "⚙" : "⚙ 设定"),
+        showCid && h("div", { style: { flexBasis: "100%", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } },
+          h("input", { defaultValue: gcid, placeholder: "Google OAuth Client ID（xxxx.apps.googleusercontent.com）", onBlur: e => saveCid(e.target.value), style: { flex: 1, minWidth: 260, padding: "6px 9px", border: "1px solid #fcd34d", borderRadius: 8, fontSize: 12, fontFamily: "monospace", background: "#fffbeb" } }),
+          h("span", { style: { fontSize: 11, color: "#92400e" } }, "设定一次，全部人共用"))),
       h("input", { ref: zipRef, type: "file", multiple: true, accept: ".zip,application/zip,application/x-zip-compressed,application/pdf,image/*", style: { display: "none" }, onChange: e => { addAuto(e.target.files); e.target.value = ""; } })),
     h("div", { style: { ...card, borderTop: "4px solid #0ea5e9", marginBottom: 12 } },
       h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
