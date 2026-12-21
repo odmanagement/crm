@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221115000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1861,6 +1861,23 @@ const dcEpfB = w => w <= 5000 ? Math.ceil(w / 20) * 20 : (w <= 20000 ? Math.ceil
 const dcMid = w => { if (w <= 0) return 0; if (w > 6000) return 5950; const b = [[30, 20], [50, 40], [70, 60], [100, 85], [140, 120], [200, 170]]; for (let i = 0; i < b.length; i++) if (w <= b[i][0]) return b[i][1]; return Math.ceil(w / 100) * 100 - 50; };
 const dcUp05 = x => Math.ceil(dcR2(x) * 20 - 1e-6) / 20;
 
+/* 📦 一次过：ZIP（Google Drive 下载）或一堆文件 → 自己分 Payslip / EPF / SOCSO / BS */
+const dcLoadZip = () => window.JSZip ? Promise.resolve(window.JSZip) : new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"; s.onload = () => res(window.JSZip); s.onerror = () => rej(new Error("ZIP 工具载入失败（网络）")); document.head.appendChild(s); });
+const dcIsZip = f => /\.zip$/i.test(f.name || "") || /zip/i.test(f.type || "");
+const dcTypeOf = n => /\.pdf$/i.test(n) ? "application/pdf" : /\.jpe?g$/i.test(n) ? "image/jpeg" : /\.png$/i.test(n) ? "image/png" : /\.webp$/i.test(n) ? "image/webp" : /\.(heic|heif)$/i.test(n) ? "" : /\.(bmp|gif)$/i.test(n) ? "image/" + n.split(".").pop().toLowerCase() : "";
+const dcUnzip = async (f, depth) => { const Z = await dcLoadZip(), z = await Z.loadAsync(await f.arrayBuffer()), out = [];
+  for (const p of Object.keys(z.files)) { const e = z.files[p]; if (e.dir || /(^|\/)(__MACOSX|\.)/.test(p)) continue; const nm = p.split("/").pop();
+    if (/\.zip$/i.test(nm) && (depth || 0) < 2) { out.push(...await dcUnzip(new File([await e.async("blob")], nm), (depth || 0) + 1)); continue; }
+    const ty = dcTypeOf(nm); if (!ty) continue; out.push(new File([await e.async("blob")], nm, { type: ty })); }
+  return out; };
+/* 看文件名 + 内容猜是哪一种 */
+const dcClassify = (name, text) => { const n = String(name || "").toUpperCase(), t = String(text || "").toUpperCase(), sc = { ps: 0, epf: 0, socso: 0, bs: 0 };
+  if (/PAY ?SLIP|SLIP ?GAJI|SALARY ?SLIP|\bPS\b/.test(n)) sc.ps += 6; if (/\bEPF\b|KWSP/.test(n)) sc.epf += 6; if (/SOCSO|PERKESO|\bEIS\b|\bSIP\b/.test(n)) sc.socso += 6; if (/\bBS\b|BANK|STATEMENT|STMT|PENYATA ?AKAUN|MAYBANK|CIMB|PUBLIC|RHB|HONG ?LEONG|HLB|AMBANK|BSN|BANK ?ISLAM|AFFIN|ALLIANCE|OCBC|UOB|HSBC|MUAMALAT|RAKYAT/.test(n)) sc.bs += 5;
+  if (/PAY ?SLIP|SLIP ?GAJI|SALARY ?SLIP|PAYMENT ?ADVICE/.test(t)) sc.ps += 5; if (/NET ?PAY|NET ?SALARY|GAJI ?BERSIH|NETT/.test(t)) sc.ps += 3; if (/EARNING|PENDAPATAN|BASIC/.test(t) && /DEDUCTION|POTONGAN/.test(t)) sc.ps += 3;
+  if (/KUMPULAN ?WANG ?SIMPANAN|EMPLOYEES ?PROVIDENT|KWSP/.test(t)) sc.epf += 5; if (/PENYATA ?AHLI|MEMBER ?STATEMENT|SYER ?AHLI|SYER ?MAJIKAN|NO\.? ?AHLI|AKAUN ?\d|I-?AKAUN/.test(t)) sc.epf += 3;
+  if (/PERTUBUHAN ?KESELAMATAN ?SOSIAL|PERKESO|SOCIAL ?SECURITY ?ORGANI/.test(t)) sc.socso += 5; if (/SISTEM ?INSURANS ?PEKERJAAN|EMPLOYMENT ?INSURANCE|\bASSIST\b|CARUMAN ?(BULANAN|PEKERJA)/.test(t)) sc.socso += 2;
+  if (/STATEMENT ?OF ?ACCOUNT|PENYATA ?AKAUN|ACCOUNT ?STATEMENT|BANK ?STATEMENT/.test(t)) sc.bs += 5; if (/OPENING ?BALANCE|CLOSING ?BALANCE|BAKI ?(AWAL|AKHIR)|BEGINNING ?BALANCE|ENDING ?BALANCE/.test(t)) sc.bs += 4; if (/\b(DEBIT|CREDIT|DEPOSIT|WITHDRAWAL)\b/.test(t) && /BALANCE|BAKI/.test(t)) sc.bs += 2;
+  const best = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0]; return sc[best] > 0 ? best : ""; };
 const DC_SLOTS = [["ps", "Payslip", "#2563eb", "可以放几个月（一个月一个文件）"], ["epf", "EPF", "#059669", "KWSP 供款 statement"], ["socso", "SOCSO", "#d97706", "PERKESO 供款 statement（有 EIS 也放这里）"], ["bs", "Bank Statement", "#7c3aed", "薪水入账的那几个月"]];
 const DC_FIELDS = [["name", "名字", "t"], ["ic", "IC", "t"], ["company", "公司", "t"], ["acc", "Bank Acc", "t"], ["ym", "月份 (YYYY-MM)", "t"], ["gross", "Gross / Total Earning", "n"], ["epf", "EPF 员工", "n"], ["repf", "EPF 雇主", "n"], ["socso", "SOCSO 员工", "n"], ["rsocso", "SOCSO 雇主", "n"], ["eis", "EIS 员工", "n"], ["reis", "EIS 雇主", "n"], ["pcb", "PCB", "n"], ["ded", "Total Deduction", "n"], ["net", "Net Pay", "n"]];
 
@@ -1952,12 +1969,30 @@ function DocCheckPage({ currentUser }) {
       catch (e) { upd(k, it.id, { status: "失败：" + (e.message || e), text: "" }); } }
   };
   const rm = (k, id) => setFiles(F => ({ ...F, [k]: F[k].filter(x => x.id !== id) }));
-  const busy = Object.values(files).some(a => a.some(x => x.text == null));
+  const [auto, setAuto] = React.useState(""), [unk, setUnk] = React.useState([]), zipRef = React.useRef(null);
+  /* 📦 ZIP / 一堆文件 → 自己分 */
+  const addAuto = async list => {
+    let arr = []; try { setAuto("打开文件…");
+      for (const f of Array.from(list || [])) { if (dcIsZip(f)) arr.push(...await dcUnzip(f)); else if (f.type === "application/pdf" || /\.pdf$/i.test(f.name) || /^image\//.test(f.type)) arr.push(f); }
+    } catch (e) { setAuto(""); alert("打不开 ZIP：" + (e.message || e)); return; }
+    if (!arr.length) { setAuto(""); alert("里面没有 PDF 或照片"); return; }
+    const miss = [];
+    for (let i = 0; i < arr.length; i++) { const f = arr[i]; setAuto("读取 " + (i + 1) + " / " + arr.length + "：" + f.name);
+      let txt = "", st = ""; try { txt = await dcReadText(f, s => setAuto("读取 " + (i + 1) + " / " + arr.length + "：" + f.name + " · " + s)); if (!txt.trim()) st = "读不到字"; } catch (e) { st = "失败：" + (e.message || e); }
+      const k = dcClassify(f.name, txt) || "", it = { id: uid(), name: f.name, status: st, text: txt, f: k === "ps" ? dcParsePayslip(txt) : {} };
+      if (k) setFiles(F => ({ ...F, [k]: [...F[k], it] })); else miss.push(it); }
+    setAuto(""); if (miss.length) setUnk(u => [...u, ...miss]);
+  };
+  const move = (from, id, to) => setFiles(F => { const src = from === "unk" ? unk : F[from], it = src.find(x => x.id === id); if (!it) return F;
+    const nx = { ...it, f: to === "ps" ? (Object.keys(it.f || {}).length ? it.f : dcParsePayslip(it.text || "")) : it.f };
+    if (from === "unk") setUnk(u => u.filter(x => x.id !== id));
+    return from === "unk" ? { ...F, [to]: [...F[to], nx] } : { ...F, [from]: F[from].filter(x => x.id !== id), [to]: [...F[to], nx] }; });
+  const busy = !!auto || Object.values(files).some(a => a.some(x => x.text == null));
   const checks = React.useMemo(() => busy ? [] : dcRunChecks(files), [files, busy]);
   const nBad = checks.filter(c => c.st === "bad").length, nWarn = checks.filter(c => c.st === "warn").length, nOk = checks.filter(c => c.st === "ok").length;
   const ST = { ok: ["✅", "#ecfdf5", "#065f46", "#a7f3d0"], warn: ["⚠️", "#fffbeb", "#92400e", "#fde68a"], bad: ["❌", "#fef2f2", "#991b1b", "#fecaca"] };
   const card = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 14 };
-  const any = Object.values(files).some(a => a.length);
+  const any = Object.values(files).some(a => a.length) || unk.length > 0;
   const secs = []; checks.forEach(c => { if (onlyBad && c.st === "ok") return; let s = secs.find(x => x.sec === c.sec); if (!s) secs.push(s = { sec: c.sec, list: [] }); s.list.push(c); });
   const ps = files.ps.filter(x => x.text != null && x.text !== "");
   return h("div", { style: { padding: "18px 20px 60px", maxWidth: 1200, margin: "0 auto" } },
@@ -1965,8 +2000,22 @@ function DocCheckPage({ currentUser }) {
       h("div", { style: { fontSize: 22, fontWeight: 900, color: "#1e1b4b" } }, "📑 Doc Check"),
       h("div", { style: { fontSize: 12.5, color: "#64748b" } }, "上传 Payslip + EPF + SOCSO + Bank Statement → 自动对比，有不对的标红"),
       h("div", { style: { flex: 1 } }),
-      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
+      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); setUnk([]); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
     h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 14 } }, "文件只在这个浏览器里读，不会存进 CRM。照片 / 扫描的 PDF 用 OCR，第一次会比较久。"),
+    h("div", { onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); addAuto(e.dataTransfer.files); }, onClick: () => !auto && zipRef.current && zipRef.current.click(),
+        style: { border: "2px dashed #a5b4fc", background: "linear-gradient(120deg,#eef2ff,#f5f3ff)", borderRadius: 14, padding: "16px 18px", marginBottom: 12, cursor: auto ? "default" : "pointer", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" } },
+      h("div", { style: { fontSize: 30 } }, "📦"),
+      h("div", { style: { flex: 1, minWidth: 220 } },
+        h("div", { style: { fontWeight: 900, color: "#3730a3", fontSize: 15 } }, "一次过放全部：Google Drive 下载的 ZIP（或一次选很多文件）"),
+        h("div", { style: { fontSize: 12, color: "#6366f1", marginTop: 2 } }, auto || "系统自己看是 Payslip / EPF / SOCSO / Bank Statement，分进下面的格子。分错了可以在文件旁边改。")),
+      !auto && h("div", { style: { padding: "8px 14px", borderRadius: 9, background: "#4f46e5", color: "#fff", fontWeight: 800, fontSize: 13 } }, "＋ 选 ZIP / 文件"),
+      h("input", { ref: zipRef, type: "file", multiple: true, accept: ".zip,application/zip,application/x-zip-compressed,application/pdf,image/*", style: { display: "none" }, onChange: e => { addAuto(e.target.files); e.target.value = ""; } })),
+    unk.length > 0 && h("div", { style: { ...card, borderTop: "4px solid #94a3b8", marginBottom: 12 } },
+      h("div", { style: { fontWeight: 900, color: "#475569", marginBottom: 4 } }, "❓ 看不出是哪一种（" + unk.length + "）— 请选"),
+      unk.map(x => h("div", { key: x.id, style: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, borderTop: "1px solid #f1f5f9", padding: "6px 0", flexWrap: "wrap" } },
+        h("div", { style: { flex: 1, minWidth: 160, fontWeight: 600, color: "#334155", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: x.name }, "📄 " + x.name + (x.status ? "（" + x.status + "）" : "")),
+        DC_SLOTS.map(([k2, lb2, col2]) => h("button", { key: k2, onClick: () => move("unk", x.id, k2), style: { padding: "4px 9px", borderRadius: 7, border: "1px solid " + col2, background: "#fff", color: col2, fontWeight: 700, fontSize: 12, cursor: "pointer" } }, lb2)),
+        h("button", { onClick: () => setUnk(u => u.filter(y => y.id !== x.id)), style: { border: "none", background: "none", color: "#ef4444", cursor: "pointer", fontSize: 14 } }, "✕")))),
     h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))", gap: 12, marginBottom: 16 } },
       DC_SLOTS.map(([k, lb, col, hint]) => h("div", { key: k, style: { ...card, borderTop: "4px solid " + col },
           onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); addFiles(k, e.dataTransfer.files); } },
@@ -1981,6 +2030,7 @@ function DocCheckPage({ currentUser }) {
           h("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12.5 } },
             h("div", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600, color: "#334155" }, title: x.name }, "📄 " + x.name),
             k === "ps" && x.f && x.f.ym && h("span", { style: { background: "#eff6ff", color: "#1d4ed8", borderRadius: 999, padding: "1px 7px", fontSize: 11, fontWeight: 800 } }, dcYmLabel(x.f.ym)),
+            x.text != null && h("select", { value: k, title: "分错了？换去别的格子", onChange: e => move(k, x.id, e.target.value), style: { fontSize: 11, padding: "1px 2px", border: "1px solid #e2e8f0", borderRadius: 6, color: "#64748b", background: "#fff", maxWidth: 70 } }, DC_SLOTS.map(([k2, lb2]) => h("option", { key: k2, value: k2 }, lb2))),
             x.text ? h("button", { onClick: () => setShow(S => ({ ...S, [x.id]: !S[x.id] })), style: { border: "none", background: "none", color: "#64748b", cursor: "pointer", fontSize: 11.5 } }, show[x.id] ? "收起" : "看文字") : null,
             h("button", { onClick: () => rm(k, x.id), title: "拿掉", style: { border: "none", background: "none", color: "#ef4444", cursor: "pointer", fontSize: 14 } }, "✕")),
           x.status && h("div", { style: { fontSize: 11.5, color: /失败|读不到/.test(x.status) ? "#dc2626" : "#6366f1", marginTop: 2 } }, x.status),
