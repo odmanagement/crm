@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221163500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221164500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -16713,7 +16713,9 @@ function CalcSection({
       its.forEach(it => { txt += (it.name || "-") + " : " + fmt(effAmt(it, ci)) + "\n"; });
     }
     txt += "Total Net : " + fmt(netOf(c, ci));
-    if (ci !== 0) txt += "\n\n" + String(clientName || "用户名字").toUpperCase() + " : " + (c.cname || "") + "\nLucas : " + (c.lucas || "") + "\nAgent : " + (c.agent || "");
+    if (ci !== 0) { const dp = numOf(c.dp), cm = (c.agcom || []).reduce((t, x) => t + numOf(x.amt), 0);
+      txt += "\n\n" + String(clientName || "用户名字").toUpperCase() + " : " + (c.cname || "") + (dp && numOf(c.cname) ? " - " + fmt(dp) + " = " + fmt(numOf(c.cname) - dp) : "") + "\nLucas : " + (c.lucas || "") + "\nAgent : " + (c.agent || "") + (cm && numOf(c.agent) ? " - " + fmt(cm) + " = " + fmt(numOf(c.agent) - cm) : "");
+      (c.agcom || []).forEach(x => { txt += "\n  " + (x.name || "Commission") + " : " + fmt(numOf(x.amt)); }); }
     navigator.clipboard.writeText(txt).then(() => {}, () => {});
   };
   const [copied, setCopied] = React.useState(-1);
@@ -16796,7 +16798,7 @@ function CalcSection({
   }, h("span", { style: { fontSize: 14, fontWeight: 700, color: "#0f172a" } }, "Total Net"),
     h("span", { style: { fontSize: 17, fontWeight: 700, color: netOf(c) < 0 ? "#dc2626" : "#15803d", fontVariantNumeric: "tabular-nums" } }, "RM " + fmt(netOf(c)))),
   ci !== 0 && h("div", { style: { marginTop: 8, paddingTop: 4, borderTop: "1px solid #e2e8f0" } },
-    h("div", { className: "calc-row", style: row },
+    h("div", { className: "calc-row", style: { ...row, borderBottom: "2px solid #0f172a", paddingBottom: 8, marginBottom: 4 } },   /* Down Payment 下面拉线 */
       h("span", { style: { flex: 1, fontSize: 14, fontWeight: 600, color: "#334155" } }, "Down Payment："),
       h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(c.dp), title: "只是记录，不影响 Total Net",
         onCommit: v => updCalc(ci, { dp: String(v).replace(/,/g, "") }) }),
@@ -16809,7 +16811,16 @@ function CalcSection({
         placeholder: "-",
         value: val,
         onCommit: v => updCalc(ci, { [k]: v })
-      }))))))));
+      }),
+      /* 客户：− Down Payment = Balance ｜ Agent：− 加的 Commission = Balance（自动） */
+      k === "cname" && numOf(c.dp) > 0 && numOf(val) ? h("span", { style: { fontSize: 13, fontWeight: 700, color: "#64748b", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" } }, "− " + fmt(numOf(c.dp)) + " = ", h("b", { style: { color: numOf(val) - numOf(c.dp) < 0 ? "#dc2626" : "#15803d" } }, fmt(numOf(val) - numOf(c.dp)))) : null,
+      k === "agent" && (c.agcom || []).length && numOf(val) ? h("span", { style: { fontSize: 13, fontWeight: 700, color: "#64748b", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" } }, "− " + fmt((c.agcom || []).reduce((t, x) => t + numOf(x.amt), 0)) + " = ", h("b", { style: { color: numOf(val) - (c.agcom || []).reduce((t, x) => t + numOf(x.amt), 0) < 0 ? "#dc2626" : "#15803d" } }, fmt(numOf(val) - (c.agcom || []).reduce((t, x) => t + numOf(x.amt), 0)))) : null)),
+    (c.agcom || []).map((x, xi) => h("div", { key: x.id || xi, className: "calc-row", style: { ...row, paddingLeft: 18 } },
+      h("span", { style: { color: "#94a3b8", fontWeight: 900 } }, "↳"),
+      h(DebouncedInput, { className: "calc-in", style: { flex: 1, color: "#334155" }, placeholder: "Commission 给谁 / 什么", value: x.name || "", onCommit: v => updCalc(ci, { agcom: (c.agcom || []).map((y, yi) => yi === xi ? { ...y, name: v } : y) }) }),
+      h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(x.amt), onCommit: v => updCalc(ci, { agcom: (c.agcom || []).map((y, yi) => yi === xi ? { ...y, amt: String(v).replace(/,/g, "") } : y) }) }),
+      h("button", { onClick: () => updCalc(ci, { agcom: (c.agcom || []).filter((y, yi) => yi !== xi) }), title: "删除", style: { background: "none", border: "none", cursor: "pointer", width: 20, padding: 0, display: "flex", justifyContent: "center" } }, h(X, { size: 14, color: "#94a3b8" })))),
+    h("button", { onClick: () => updCalc(ci, { agcom: [...(c.agcom || []), { id: uid(), name: "", amt: "" }] }), style: { background: "none", color: "#7c3aed", border: "none", padding: "6px 0", fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, "+ Add Commission"))))));
 }
 function LoanBlock({
   loan,
