@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221125000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221133000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1871,20 +1871,24 @@ const dcUnzip = async (f, depth) => { const Z = await dcLoadZip(), z = await Z.l
     const ty = dcTypeOf(nm); if (!ty) continue; out.push(new File([await e.async("blob")], nm, { type: ty })); }
   return out; };
 /* 看文件名 + 内容猜是哪一种 */
-const dcClassify = (name, text) => { const n = String(name || "").toUpperCase(), t = String(text || "").toUpperCase(), sc = { ps: 0, epf: 0, socso: 0, bs: 0 };
+const dcClassify = (name, text) => { const n = " " + String(name || "").toUpperCase().replace(/\.[A-Z0-9]+$/, "").replace(/[_\-.()\[\]]+/g, " ") + " ", t = String(text || "").toUpperCase(), sc = { app: 0, ps: 0, cl: 0, of: 0, epf: 0, socso: 0, bs: 0 };
+  if (/\bAPP\b|APPLICATION|BORANG|\bFORM\b|PERMOHONAN/.test(n)) sc.app += 6; if (/\bCL\b|CONFIRMATION|PENGESAHAN/.test(n)) sc.cl += 6; if (/\bOF\b|\bOL\b|OFFER|APPOINTMENT|TAWARAN/.test(n)) sc.of += 6;
+  if (/APPLICATION\s*FORM|BORANG\s*PERMOHONAN|APPLICANT'?S?\s*(DETAILS|PARTICULARS|INFORMATION|NAME)|BUTIRAN\s*PEMOHON|DECLARATION\s*BY\s*APPLICANT/.test(t)) sc.app += 8;
+  if (/CONFIRMATION\s*OF\s*EMPLOYMENT|EMPLOYMENT\s*(DETAILS\s*)?CONFIRMATION|CONFIRMATION\s*LETTER|PENGESAHAN\s*(JAWATAN|PERKHIDMATAN)/.test(t)) sc.cl += 8; if (/TO\s*WHOM\s*IT\s*MAY\s*CONCERN/.test(t)) sc.cl += 3;
+  if (/LETTER\s*OF\s*(OFFER|APPOINTMENT)|OFFER\s*OF\s*EMPLOYMENT|OFFER\s*LETTER|SURAT\s*TAWARAN|LETTER\s*OF\s*EMPLOYMENT/.test(t)) sc.of += 8;
   if (/PAY ?SLIP|SLIP ?GAJI|SALARY ?SLIP|\bPS\b/.test(n)) sc.ps += 6; if (/\bEPF\b|KWSP/.test(n)) sc.epf += 6; if (/SOCSO|PERKESO|\bEIS\b|\bSIP\b/.test(n)) sc.socso += 6; if (/\bBS\b|BANK|STATEMENT|STMT|PENYATA ?AKAUN|MAYBANK|CIMB|PUBLIC|RHB|HONG ?LEONG|HLB|AMBANK|BSN|BANK ?ISLAM|AFFIN|ALLIANCE|OCBC|UOB|HSBC|MUAMALAT|RAKYAT/.test(n)) sc.bs += 5;
   if (/PAY ?SLIP|SLIP ?GAJI|SALARY ?SLIP|PAYMENT ?ADVICE/.test(t)) sc.ps += 5; if (/NET ?PAY|NET ?SALARY|GAJI ?BERSIH|NETT/.test(t)) sc.ps += 3; if (/EARNING|PENDAPATAN|BASIC/.test(t) && /DEDUCTION|POTONGAN/.test(t)) sc.ps += 3;
   if (/KUMPULAN ?WANG ?SIMPANAN|EMPLOYEES ?PROVIDENT|KWSP/.test(t)) sc.epf += 5; if (/PENYATA ?AHLI|MEMBER ?STATEMENT|SYER ?AHLI|SYER ?MAJIKAN|NO\.? ?AHLI|AKAUN ?\d|I-?AKAUN/.test(t)) sc.epf += 3;
   if (/PERTUBUHAN ?KESELAMATAN ?SOSIAL|PERKESO|SOCIAL ?SECURITY ?ORGANI/.test(t)) sc.socso += 5; if (/SISTEM ?INSURANS ?PEKERJAAN|EMPLOYMENT ?INSURANCE|\bASSIST\b|CARUMAN ?(BULANAN|PEKERJA)/.test(t)) sc.socso += 2;
   if (/STATEMENT ?OF ?ACCOUNT|PENYATA ?AKAUN|ACCOUNT ?STATEMENT|BANK ?STATEMENT/.test(t)) sc.bs += 5; if (/OPENING ?BALANCE|CLOSING ?BALANCE|BAKI ?(AWAL|AKHIR)|BEGINNING ?BALANCE|ENDING ?BALANCE/.test(t)) sc.bs += 4; if (/\b(DEBIT|CREDIT|DEPOSIT|WITHDRAWAL)\b/.test(t) && /BALANCE|BAKI/.test(t)) sc.bs += 2;
   const best = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0]; return sc[best] > 0 ? best : ""; };
-const DC_SLOTS = [["ps", "Payslip", "#2563eb", "可以放几个月（一个月一个文件）"], ["epf", "EPF", "#059669", "KWSP 供款 statement"], ["socso", "SOCSO", "#d97706", "PERKESO 供款 statement（有 EIS 也放这里）"], ["bs", "Bank Statement", "#7c3aed", "薪水入账的那几个月"]];
+const DC_SLOTS = [["app", "Application Form", "#0f766e", "申请表格"], ["ps", "Payslip", "#2563eb", "可以放几个月（一个月一个文件）"], ["cl", "CL", "#be185d", "Confirmation Letter"], ["of", "Offer Letter", "#9333ea", "OL / Offer Letter"], ["epf", "EPF", "#059669", "KWSP 供款 statement"], ["socso", "SOCSO", "#d97706", "PERKESO 供款 statement（有 EIS 也放这里）"], ["bs", "Bank Statement", "#7c3aed", "薪水入账的那几个月"]];
 const DC_FIELDS = [["name", "名字", "t"], ["ic", "IC", "t"], ["company", "公司", "t"], ["acc", "Bank Acc", "t"], ["ym", "月份 (YYYY-MM)", "t"], ["gross", "Gross / Total Earning", "n"], ["epf", "EPF 员工", "n"], ["repf", "EPF 雇主", "n"], ["socso", "SOCSO 员工", "n"], ["rsocso", "SOCSO 雇主", "n"], ["eis", "EIS 员工", "n"], ["reis", "EIS 雇主", "n"], ["pcb", "PCB", "n"], ["ded", "Total Deduction", "n"], ["net", "Net Pay", "n"]];
 
-const dcRunChecks = files => {
+const dcRunChecks = (files, web) => {
   const out = []; const add = (sec, st, title, detail) => out.push({ sec, st, title, detail });
   const ps = files.ps.filter(x => x.text != null), epfT = files.epf.map(x => x.text || "").join("\n"), soT = files.socso.map(x => x.text || "").join("\n"), bsT = files.bs.map(x => x.text || "").join("\n");
-  if (!ps.length) { add("总", "warn", "还没有 Payslip", "先上传 Payslip，其他文件才可以对"); return out; }
+  if (!ps.length) { if (files.ps && files.ps.length === 0) add("总", "info", "没有 Payslip", "Payslip 的检查（扣款、EPF / SOCSO 数目、BS 入账）跳过"); return out.concat(dcRunChecks2(files, web, null)); }
   const P = ps.map(x => ({ ...x.f, _file: x.name }));
   /* 1. 几张 payslip 之间 */
   const base = P.find(p => p.name) || P[0];
@@ -1948,12 +1952,107 @@ const dcRunChecks = files => {
     if (base.company && lb !== "Bank Statement") { const sc = dcHasCompany(txt, base.company); if (sc != null) add(lb, sc >= 0.67 ? "ok" : "warn", lb + " 的雇主名字", sc >= 0.67 ? base.company + " ✓" : "找不到 " + base.company + "（" + lb + " 写的雇主可能不同）"); }
     if (lb === "Bank Statement" && base.acc && base.acc.length >= 8) { const ok = dcDigits(txt).includes(base.acc); add(lb, ok ? "ok" : "warn", "Bank Acc 号码", ok ? base.acc + " ✓" : "Payslip 写 " + base.acc + "，BS 里找不到（可能是别的户口）"); }
   });
+  return out.concat(dcRunChecks2(files, web, base));
+};
+
+/* ---------- Doc Check 第二部分：Application Form / CL / Offer Letter / 公司网站 → 名字、IC、职位、薪水、入职日期、公司名、电话、地址、NOB ---------- */
+const DC_MFULL = { JAN: 1, FEB: 2, MAR: 3, MAC: 3, APR: 4, MAY: 5, MEI: 5, JUN: 6, JUL: 7, AUG: 8, OGO: 8, SEP: 9, OCT: 10, OKT: 10, NOV: 11, DEC: 12, DIS: 12 };
+const dcDate = s => { const t = String(s || "").toUpperCase(); let m;
+  if ((m = t.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/))) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+  if ((m = t.match(/\b(\d{1,2})[.\/-](\d{1,2})[.\/-](20\d{2}|19\d{2})\b/))) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  if ((m = t.match(/\b(\d{1,2})(?:ST|ND|RD|TH)?\s+(JAN|FEB|MAR|MAC|APR|MAY|MEI|JUN|JUL|AUG|OGO|SEP|OCT|OKT|NOV|DEC|DIS)[A-Z]*\.?,?\s+(20\d{2}|19\d{2})\b/))) return m[3] + "-" + String(DC_MFULL[m[2]]).padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  if ((m = t.match(/\b(JAN|FEB|MAR|MAC|APR|MAY|MEI|JUN|JUL|AUG|OGO|SEP|OCT|OKT|NOV|DEC|DIS)[A-Z]*\.?\s+(\d{1,2})(?:ST|ND|RD|TH)?,?\s+(20\d{2}|19\d{2})\b/))) return m[3] + "-" + String(DC_MFULL[m[1]]).padStart(2, "0") + "-" + m[2].padStart(2, "0");
+  return ""; };
+const dcDateLabel = iso => { if (!iso) return "—"; const [y, m, d] = iso.split("-"); return +d + " " + DC_MNAME[+m] + " " + y; };
+/* 马来西亚电话：01x-xxx xxxx / 03-xxxx xxxx / +60… → 只留数字，0 开头 */
+const dcPhones = text => { const out = new Set(); let m; const re = /(?<!\d)(?:\+?6)?0(?:1\d[\s-]?\d{3,4}[\s-]?\d{4}|[3-9][\s-]?\d{3,4}[\s-]?\d{4})(?!\d)/g; const t = String(text || ""); while ((m = re.exec(t))) { let d = dcDigits(m[0]); if (d.indexOf("60") === 0) d = d.slice(1); if (d.length >= 9 && d.length <= 11) out.add(d); } return [...out]; };
+const dcPhoneFmt = d => d.indexOf("01") === 0 ? d.slice(0, 3) + "-" + d.slice(3) : d.slice(0, 2) + "-" + d.slice(2);
+/* 邮编 + 地方：47810 PETALING JAYA */
+const dcPostcodes = text => { const out = new Map(); let m; const re = /(?<![\d,.])(\d{5})(?![\d,.])\s*,?\s+([A-Za-z][A-Za-z.]+(?:\s+[A-Za-z][A-Za-z.]+)?)/g; const t = String(text || ""); while ((m = re.exec(t))) { if (/^(RM|MYR|SDN|BHD|TO|AND|OR)$/i.test(m[2].split(" ")[0])) continue; if (!out.has(m[1])) out.set(m[1], m[2].toUpperCase()); } return [...out].map(([pc, place]) => ({ pc, place })); };
+const DC_LBL_CUT = /\s+(?=(I\/?C\b|NRIC|IC\s*NO|NO\.?\s*K\/?P|MYKAD|POSITION|JAWATAN|DESIGNATION|DEPARTMENT|DEPT|JOIN|DATE|TARIKH|EMP(LOYEE)?\s*(NO|ID|CODE)|STAFF\s*(NO|ID)|TEL|PHONE|H\/?P|MOBILE|EMAIL|E-MAIL|ADDRESS|ALAMAT|GENDER|SEX|AGE|DOB|NATIONALITY|RACE|MARITAL|SALARY|INCOME|BANK|ACC|SOCSO|EPF|STATUS))/i;
+const dcLabel = (lines, re, bad) => { for (const l of lines) { const m = l.match(re); if (!m) continue; const pre = l.slice(0, m.index || 0); if (bad && bad.test(pre + " " + m[0].slice(0, 30))) continue; const v = String(m[m.length - 1] || "").split(DC_LBL_CUT)[0].replace(/^[\s:：.\-]+/, "").replace(/\s+/g, " ").trim(); if (v.length >= 2) return v; } return ""; };
+const dcParseInfo = (text, kind) => {
+  const lines = String(text || "").split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean), all = lines.join("\n"), up = all.toUpperCase(), f = {};
+  const BADN = /COMPANY|EMPLOYER|SYARIKAT|MAJIKAN|BANK|SIGN|SPOUSE|MOTHER|FATHER|EMERGENCY|REFEREE|KIN|SUAMI|ISTERI|IBU|BAPA|WARIS|CONTACT|DIRECTOR|PERSON|BRANCH|HR\b/i;
+  let nm = dcLabel(lines, /(?:EMPLOYEE'?S?\s*(?:FULL\s*)?NAME|STAFF\s*NAME|APPLICANT'?S?\s*(?:FULL\s*)?NAME|NAME\s*OF\s*APPLICANT|FULL\s*NAME(?:\s*AS\s*PER\s*(?:IC|NRIC|MYKAD))?|NAMA\s*(?:PENUH|PEMOHON)?|\bNAME)\s*(?:\(.*?\))?\s*[:：]\s*(.+)/i, BADN);
+  if (!nm) { const m = all.match(/\bDEAR\s+(?:MR|MS|MRS|MISS|MDM|ENCIK|EN|PUAN|PN|CIK)\.?\s+([A-Za-z][A-Za-z@'.\/ -]{2,60}?)\s*[,\n]/i) || all.match(/\b(?:MR|MS|MRS|MISS|MDM)\.?\s+([A-Z][A-Z@'.\/ -]{3,60}?)\s+(?:IS\b|HAS\b|WITH\b|\(|,|BEARING|HOLDING|NRIC|I\/C)/); if (m) nm = m[1]; }
+  if (nm) f.name = nm.replace(/[^A-Za-z@'.\/\- ]/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+  const ic = up.match(/\b(\d{6})[-\s]?(\d{2})[-\s]?(\d{4})\b/); if (ic) f.ic = ic[1] + "-" + ic[2] + "-" + ic[3];
+  let co = dcLabel(lines, /(?:NAME\s*OF\s*(?:EMPLOYER|COMPANY)|EMPLOYER'?S?\s*NAME|COMPANY\s*NAME|NAMA\s*(?:MAJIKAN|SYARIKAT)|\bEMPLOYER)\s*[:：]\s*(.+)/i);
+  if (!co) for (const l of up.split("\n")) { if (/BANK\b|A\/C|ACC\b/.test(l)) continue; const m = l.match(/([A-Z0-9&().,'\-\s]*?\b(?:SDN\.?\s*BHD\.?|SENDIRIAN\s+BERHAD|BERHAD|PLT|ENTERPRISE)\b)/); if (m && dcCompanyCore(m[1]).length >= 2) { co = m[1]; break; } }
+  if (co) f.company = co.toUpperCase().replace(/^[\s,.\-]+/, "").replace(/\s+/g, " ").trim();
+  let pos = dcLabel(lines, /(?:POSITION|DESIGNATION|JAWATAN|JOB\s*TITLE|OCCUPATION|PEKERJAAN)\s*(?:HELD)?\s*[:：]\s*(.+)/i, /APPLIED/i);
+  if (!pos) { const m = all.match(/\b(?:employment|employed|confirm(?:ed)?|appointed|offer you employment)\b[^.]{0,120}?\bas\s+(?:an?\s+)?(?:<b>)?([A-Z][A-Za-z&\/\- ]{2,40}?)(?:<\/b>)?\s*(?:,|\.|\bwith effect|\bon the|\beffective|\bstarting|\bin\b)/i); if (m) pos = m[1]; }
+  if (pos) f.position = pos.replace(/\s+/g, " ").trim().toUpperCase();
+  for (const l of lines) if (/BASIC\s*SALARY|GAJI\s*(POKOK|ASAS)|REMUNERATION|MONTHLY\s*(SALARY|INCOME|GROSS)|GROSS\s*(SALARY|INCOME)|BASIC\s*PAY|SALARY\b|INCOME\b|PENDAPATAN/i.test(l)) { const ms = dcMoneys(l.replace(/RM\s*/gi, "")); const ms2 = ms.length ? ms : (l.match(/RM\s*([\d,]{3,})/i) ? [parseFloat(l.match(/RM\s*([\d,]{3,})/i)[1].replace(/,/g, ""))] : []); if (ms2.length && ms2[0] >= 300) { f.salary = ms2[0]; break; } }
+  const jd = dcLabel(lines, /(?:DATE\s*JOINED|JOIN(?:ING)?\s*DATE|COMMENCEMENT\s*DATE|DATE\s*OF\s*(?:JOIN(?:ING)?|EMPLOYMENT|COMMENCEMENT)|DATE\s*EMPLOYED|EMPLOYMENT\s*DATE|TARIKH\s*(?:MULA|MASUK|LANTIKAN)|SINCE)\s*[:：]?\s*(.{6,40})/i); if (jd) f.join = dcDate(jd);
+  if (!f.join && kind === "cl") { const m = all.match(/with effect from\s+(.{6,30})/i); if (m) f.join = dcDate(m[1]); }
+  const nob = dcLabel(lines, /(?:NATURE\s*OF\s*(?:BUSINESS|COMPANY)|BUSINESS\s*NATURE|TYPE\s*OF\s*(?:BUSINESS|INDUSTRY)|INDUSTRY|JENIS\s*PERNIAGAAN|SEKTOR|\bNOB\b)\s*[:：\-]?\s*(.+)/i); if (nob) f.nob = nob.toUpperCase();
+  f.phones = dcPhones(all).filter(p => !f.ic || !dcDigits(f.ic).includes(p));
+  f.postcodes = dcPostcodes(all);
+  return f;
+};
+const DC_STOP = new Set(["AND", "THE", "FOR", "OF", "IN", "ON", "SERVICES", "SERVICE", "OTHER", "OTHERS", "ACTIVITIES", "BUSINESS", "COMPANY", "SDN", "BHD", "TRADING", "GENERAL", "RELATED", "PRODUCTS", "WITH", "ETC", "DAN", "LAIN"]);
+const dcRunChecks2 = (files, web, base0) => {
+  const out = [], add = (sec, st, title, detail) => out.push({ sec, st, title, detail });
+  const T = k => (files[k] || []).map(x => x.text || "").join("\n");
+  const txt = { app: T("app"), ps: T("ps"), cl: T("cl"), of: T("of"), epf: T("epf"), socso: T("socso"), bs: T("bs") }, w = String((web && web.text) || "");
+  const LB = { app: "Application Form", ps: "Payslip", cl: "CL", of: "Offer Letter", epf: "EPF", socso: "SOCSO", bs: "Bank Statement", web: "公司网站" };
+  const I = {}; ["app", "ps", "cl", "of"].forEach(k => { if (txt[k].trim()) I[k] = dcParseInfo(txt[k], k); });
+  const ps0 = (files.ps || []).find(x => x.f && (x.f.name || x.f.gross)), pf = ps0 ? ps0.f : {};
+  const pick = key => (base0 && base0[key]) || pf[key] || (I.app && I.app[key]) || (I.cl && I.cl[key]) || (I.of && I.of[key]) || "";
+  const base = { name: pick("name"), ic: pick("ic"), company: pick("company") };
+  if (!base0 && !base.name && !base.company) { if (Object.keys(I).length || txt.epf.trim() || txt.socso.trim() || txt.bs.trim()) add("总", "warn", "读不到名字和公司", "至少要有 Payslip / Application Form / CL 其中一份读得到名字"); return out; }
+  const src = base0 && base0.name ? "Payslip" : pf.name ? "Payslip" : I.app && I.app.name ? "Application Form" : I.cl && I.cl.name ? "CL" : "Offer Letter";
+  /* 1. 名字 / IC：Application Form、CL、Offer Letter（没有 Payslip 的话 EPF / SOCSO / BS 也在这里对） */
+  const docs = ["app", "cl", "of"].concat(base0 ? [] : ["epf", "socso", "bs"]).filter(k => txt[k].trim());
+  docs.forEach(k => { const lb = LB[k], t = txt[k];
+    if (base.name) { const sc = dcNameScore(t, base.name); add(lb, sc >= 0.8 ? "ok" : sc >= 0.5 ? "warn" : "bad", lb + " 的名字", sc >= 0.8 ? base.name + " ✓" : src + " 名字 " + base.name + "，" + lb + " 里" + (sc >= 0.5 ? "只找到一部分" : "找不到") + (I[k] && I[k].name ? "（" + lb + " 写 " + I[k].name + "）" : "")); }
+    const icD = dcDigits(base.ic); if (icD.length === 12 && k !== "bs") { const has = dcDigits(t).includes(icD); const other = I[k] && I[k].ic && dcDigits(I[k].ic) !== icD; if (has || other || k !== "cl") add(lb, has ? "ok" : other ? "bad" : "warn", lb + " 的 IC", has ? base.ic + " ✓" : other ? lb + " 写 " + I[k].ic + "，跟 " + src + " 的 " + base.ic + " 不同" : "找不到 " + base.ic); }
+    if (base.company && k !== "bs") { const sc = dcHasCompany(t, base.company); if (sc != null) add(lb, sc >= 0.67 ? "ok" : "bad", lb + " 的公司名字", sc >= 0.67 ? base.company + " ✓" : "找不到 " + base.company + (I[k] && I[k].company ? "（" + lb + " 写 " + I[k].company + "）" : "")); }
+  });
+  /* 2. 职位 / 薪水 / 入职日期：几份文件要一样 */
+  const cmp = (title, key, fmt, same) => { const vals = [["ps", pf[key] || (I.ps && I.ps[key])], ["app", I.app && I.app[key]], ["cl", I.cl && I.cl[key]], ["of", I.of && I.of[key]]].filter(x => x[1] != null && x[1] !== "");
+    if (vals.length < 2) return; const b = vals[0][1], diff = vals.filter(x => !same(x[1], b));
+    add("员工资料", diff.length ? "warn" : "ok", title + (diff.length ? " 不一样" : " 一样"), vals.map(x => LB[x[0]] + "：" + fmt(x[1])).join(" ｜ ")); };
+  const normPos = s => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+  cmp("职位", "position", v => v, (a, b) => { const A = normPos(a), B = normPos(b); return A === B; });
+  const salOf = k => k === "ps" ? dcNum(pf.gross) : null; if (salOf("ps") != null && I.ps) I.ps.salary = I.ps.salary || salOf("ps");
+  cmp("薪水", "salary", v => "RM " + dcFmt(dcNum(v)), (a, b) => Math.abs(dcNum(a) - dcNum(b)) < 1);
+  if (I.ps && !I.ps.join) { const m = txt.ps.match(/JOIN(?:ING)?\s*DATE\s*[:：]?\s*(.{6,20})/i); if (m) I.ps.join = dcDate(m[1]); }
+  cmp("入职日期", "join", dcDateLabel, (a, b) => a === b);
+  if (I.cl && I.cl.join && I.of && I.of.join && I.cl.join < I.of.join) add("员工资料", "bad", "CL 的日期比 Offer Letter 早", "CL " + dcDateLabel(I.cl.join) + "，Offer Letter " + dcDateLabel(I.of.join));
+  /* 3. 公司资料：公司名 / 电话 / 地址 / NOB ←→ 公司网站 */
+  const coDocs = ["app", "ps", "cl", "of"].filter(k => I[k]);
+  const phones = new Map(), pcs = new Map(); coDocs.forEach(k => { (I[k].phones || []).forEach(p => { if (!phones.has(p)) phones.set(p, []); phones.get(p).push(LB[k]); }); (I[k].postcodes || []).forEach(x => { if (!pcs.has(x.pc)) pcs.set(x.pc, { place: x.place, by: [] }); pcs.get(x.pc).by.push(LB[k]); }); });
+  const cos = coDocs.filter(k => I[k].company).map(k => [k, I[k].company]);
+  if (cos.length > 1) { const d = cos.filter(x => (dcHasCompany(x[1], base.company) || 0) < 0.67); add("公司资料", d.length ? "bad" : "ok", "每份文件的公司名字", cos.map(x => LB[x[0]] + "：" + x[1]).join(" ｜ ")); }
+  if (pcs.size > 1) add("公司资料", "warn", "文件里有 " + pcs.size + " 个不同的邮编", [...pcs].map(([pc, v]) => pc + " " + v.place + "（" + [...new Set(v.by)].join("、") + "）").join(" ｜ ") + " — 有一个可能是员工自己的地址，请看一下");
+  if (!w.trim()) { if (coDocs.length) add("公司网站", "info", "还没有读公司网站", "在上面填网站，可以对公司名、电话、地址、NOB"); return out; }
+  if (base.company) { const sc = dcHasCompany(w, base.company); add("公司网站", sc >= 0.67 ? "ok" : sc >= 0.34 ? "warn" : "bad", "网站的公司名字", sc >= 0.67 ? base.company + " ✓" : "网站里" + (sc >= 0.34 ? "只找到一部分" : "找不到") + " " + base.company); }
+  const wPh = dcPhones(w); if (phones.size) { const hit = [...phones.keys()].filter(p => wPh.includes(p));
+    add("公司网站", hit.length ? "ok" : "warn", "电话", hit.length ? hit.map(dcPhoneFmt).join("、") + " 网站有 ✓" + ([...phones.keys()].length > hit.length ? "（其他：" + [...phones.keys()].filter(p => !hit.includes(p)).map(p => dcPhoneFmt(p) + "·" + [...new Set(phones.get(p))].join("/")).join("、") + " 网站没有）" : "") : "文件的电话 " + [...phones.keys()].map(p => dcPhoneFmt(p) + "（" + [...new Set(phones.get(p))].join("/") + "）").join("、") + " — 网站" + (wPh.length ? "写的是 " + wPh.slice(0, 4).map(dcPhoneFmt).join("、") : "没有找到电话")); }
+  else if (wPh.length) add("公司网站", "info", "网站的电话", wPh.slice(0, 4).map(dcPhoneFmt).join("、") + "（文件里没读到公司电话）");
+  const wPc = dcPostcodes(w); if (pcs.size) { const hit = [...pcs.keys()].filter(pc => wPc.some(x => x.pc === pc));
+    add("公司网站", hit.length ? "ok" : "warn", "地址（邮编）", hit.length ? hit.map(pc => pc + " " + pcs.get(pc).place).join("、") + " 网站有 ✓" : "文件：" + [...pcs].map(([pc, v]) => pc + " " + v.place).join("、") + " — 网站" + (wPc.length ? "写的是 " + wPc.slice(0, 3).map(x => x.pc + " " + x.place).join("、") : "没有找到地址")); }
+  else if (wPc.length) add("公司网站", "info", "网站的地址", wPc.slice(0, 3).map(x => x.pc + " " + x.place).join("、"));
+  const nob = (I.app && I.app.nob) || (web && web.nob) || "";
+  if (nob) { const words = nob.split(/[^A-Z]+/).filter(x => x.length >= 4 && !DC_STOP.has(x)), W = " " + w.toUpperCase().replace(/[^A-Z]+/g, " ") + " ", hit = words.filter(x => W.includes(" " + x) );
+    add("公司网站", !words.length ? "info" : hit.length / words.length >= 0.5 ? "ok" : hit.length ? "warn" : "bad", "NOB：" + nob, !words.length ? "NOB 太短，没办法对" : hit.length ? "网站有提到：" + hit.join("、") + (hit.length < words.length ? "（没有：" + words.filter(x => !hit.includes(x)).join("、") + "）" : "") : "网站完全没有提到 " + words.join("、") + " — 公司做的生意可能跟 NOB 不一样"); }
+  const desc = w.replace(/\s+/g, " ").match(/(?:Title:\s*)?(.{0,160})/); if (desc && desc[1].trim()) add("公司网站", "info", "网站内容（开头）", desc[1].trim() + "…");
   return out;
 };
 
+/* 公司网站 → 文字（r.jina.ai 帮忙读，读不到可以自己贴） */
+const dcFetchSite = async url => { let u = String(url || "").trim(); if (!u) throw new Error("先填网站"); if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  const get = async x => { const r = await fetch("https://r.jina.ai/" + x); if (!r.ok) throw new Error("HTTP " + r.status); return await r.text(); };
+  let main = ""; try { main = await get(u); } catch (e) { try { const r = await fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(u)); if (!r.ok) throw e; const d = new DOMParser().parseFromString(await r.text(), "text/html"); main = (d.body && d.body.innerText) || d.documentElement.textContent || ""; } catch (e2) { throw new Error("网站读不到，请把网站的文字贴进来"); } }
+  const base = u.replace(/\/+$/, ""), extra = await Promise.all(["/contact", "/contact-us", "/about", "/about-us"].map(p => get(base + p).catch(() => "")));
+  return [main].concat(extra.filter(t => t && t.length > 80 && !/404|not found/i.test(t.slice(0, 300)))).join("\n\n"); };
 function DocCheckPage({ currentUser }) {
   const h = React.createElement;
-  const empty = { ps: [], epf: [], socso: [], bs: [] };
+  const empty = { app: [], ps: [], cl: [], of: [], epf: [], socso: [], bs: [] };
+  const [web, setWeb] = React.useState({ url: "", text: "", status: "", nob: "", paste: false });
   const [files, setFiles] = React.useState(empty);
   const [show, setShow] = React.useState({});
   const [onlyBad, setOnlyBad] = React.useState(false);
@@ -1990,28 +2089,38 @@ function DocCheckPage({ currentUser }) {
     if (from === "unk") setUnk(u => u.filter(x => x.id !== id));
     return from === "unk" ? { ...F, [to]: [...F[to], nx] } : { ...F, [from]: F[from].filter(x => x.id !== id), [to]: [...F[to], nx] }; });
   const busy = !!auto || Object.values(files).some(a => a.some(x => x.text == null));
-  const checks = React.useMemo(() => busy ? [] : dcRunChecks(files), [files, busy]);
+  const checks = React.useMemo(() => busy ? [] : dcRunChecks(files, web), [files, busy, web.text, web.nob]);
+  const readSite = async () => { setWeb(w => ({ ...w, status: "读取网站中…" })); try { const t = await dcFetchSite(web.url); setWeb(w => ({ ...w, text: t, status: "读到 " + t.length + " 个字" })); } catch (e) { setWeb(w => ({ ...w, status: e.message || String(e), paste: true })); } };
   const nBad = checks.filter(c => c.st === "bad").length, nWarn = checks.filter(c => c.st === "warn").length, nOk = checks.filter(c => c.st === "ok").length;
-  const ST = { ok: ["✅", "#ecfdf5", "#065f46", "#a7f3d0"], warn: ["⚠️", "#fffbeb", "#92400e", "#fde68a"], bad: ["❌", "#fef2f2", "#991b1b", "#fecaca"] };
+  const ST = { info: ["ℹ️", "#eff6ff", "#1e40af", "#bfdbfe"], ok: ["✅", "#ecfdf5", "#065f46", "#a7f3d0"], warn: ["⚠️", "#fffbeb", "#92400e", "#fde68a"], bad: ["❌", "#fef2f2", "#991b1b", "#fecaca"] };
   const card = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 14 };
   const any = Object.values(files).some(a => a.length) || unk.length > 0;
-  const secs = []; checks.forEach(c => { if (onlyBad && c.st === "ok") return; let s = secs.find(x => x.sec === c.sec); if (!s) secs.push(s = { sec: c.sec, list: [] }); s.list.push(c); });
+  const secs = []; checks.forEach(c => { if (onlyBad && (c.st === "ok" || c.st === "info")) return; let s = secs.find(x => x.sec === c.sec); if (!s) secs.push(s = { sec: c.sec, list: [] }); s.list.push(c); });
   const ps = files.ps.filter(x => x.text != null && x.text !== "");
   return h("div", { style: { padding: "18px 20px 60px", maxWidth: 1200, margin: "0 auto" } },
     h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 } },
       h("div", { style: { fontSize: 22, fontWeight: 900, color: "#1e1b4b" } }, "📑 Doc Check"),
       h("div", { style: { fontSize: 12.5, color: "#64748b" } }, "上传 Payslip + EPF + SOCSO + Bank Statement → 自动对比，有不对的标红"),
       h("div", { style: { flex: 1 } }),
-      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); setUnk([]); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
+      any && h("button", { onClick: () => { if (window.confirm("清空全部文件？")) { setFiles(empty); setShow({}); setUnk([]); setWeb({ url: "", text: "", status: "", nob: "", paste: false }); } }, style: { padding: "7px 12px", borderRadius: 9, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", fontWeight: 700, cursor: "pointer" } }, "🗑 清空")),
     h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 14 } }, "文件只在这个浏览器里读，不会存进 CRM。照片 / 扫描的 PDF 用 OCR，第一次会比较久。"),
     h("div", { onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); addAuto(e.dataTransfer.files); }, onClick: () => !auto && zipRef.current && zipRef.current.click(),
         style: { border: "2px dashed #a5b4fc", background: "linear-gradient(120deg,#eef2ff,#f5f3ff)", borderRadius: 14, padding: "16px 18px", marginBottom: 12, cursor: auto ? "default" : "pointer", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" } },
       h("div", { style: { fontSize: 30 } }, "📦"),
       h("div", { style: { flex: 1, minWidth: 220 } },
         h("div", { style: { fontWeight: 900, color: "#3730a3", fontSize: 15 } }, "放 Google Drive 下载的 ZIP（或一次选很多文件）"),
-        h("div", { style: { fontSize: 12, color: "#6366f1", marginTop: 2 } }, auto || "系统自己看是 Payslip / EPF / SOCSO / Bank Statement，分进下面的格子。分错了可以在文件旁边改。")),
+        h("div", { style: { fontSize: 12, color: "#6366f1", marginTop: 2 } }, auto || "系统自己分：Application Form / Payslip / CL / Offer Letter / EPF / SOCSO / Bank Statement。分错了可以在文件旁边改。")),
       !auto && h("div", { style: { padding: "8px 14px", borderRadius: 9, background: "#4f46e5", color: "#fff", fontWeight: 800, fontSize: 13 } }, "＋ 选 ZIP / 文件"),
       h("input", { ref: zipRef, type: "file", multiple: true, accept: ".zip,application/zip,application/x-zip-compressed,application/pdf,image/*", style: { display: "none" }, onChange: e => { addAuto(e.target.files); e.target.value = ""; } })),
+    h("div", { style: { ...card, borderTop: "4px solid #0ea5e9", marginBottom: 12 } },
+      h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
+        h("div", { style: { fontWeight: 900, color: "#0369a1", fontSize: 15, whiteSpace: "nowrap" } }, "🌐 公司网站"),
+        h("input", { value: web.url, placeholder: "例：www.hyppstudio.com", onChange: e => setWeb(w => ({ ...w, url: e.target.value })), onKeyDown: e => { if (e.key === "Enter") readSite(); }, style: { flex: 1, minWidth: 200, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, fontFamily: "inherit" } }),
+        h("input", { value: web.nob, placeholder: "NOB（Application Form 有的话自动用）", onChange: e => setWeb(w => ({ ...w, nob: e.target.value.toUpperCase() })), style: { flex: 1, minWidth: 180, padding: "7px 10px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 13, fontFamily: "inherit" } }),
+        h("button", { onClick: readSite, style: { padding: "7px 13px", borderRadius: 8, border: "none", background: "#0284c7", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer" } }, "读取网站"),
+        h("button", { onClick: () => setWeb(w => ({ ...w, paste: !w.paste })), style: { border: "none", background: "none", color: "#64748b", cursor: "pointer", fontSize: 12 } }, web.paste ? "收起" : "自己贴文字")),
+      h("div", { style: { fontSize: 11.5, color: /读不到|失败|HTTP/.test(web.status) ? "#dc2626" : "#94a3b8", marginTop: 5 } }, web.status || "对公司名字、电话、地址、NOB（会顺便读 Contact / About 页面）"),
+      web.paste && h("textarea", { value: web.text, onChange: e => setWeb(w => ({ ...w, text: e.target.value })), placeholder: "打开公司网站（首页 + Contact Us），全选复制，贴在这里", style: { width: "100%", boxSizing: "border-box", minHeight: 90, marginTop: 6, padding: 8, border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 12, fontFamily: "inherit" } })),
     unk.length > 0 && h("div", { style: { ...card, borderTop: "4px solid #94a3b8", marginBottom: 12 } },
       h("div", { style: { fontWeight: 900, color: "#475569", marginBottom: 4 } }, "❓ 看不出是哪一种（" + unk.length + "）— 请选"),
       unk.map(x => h("div", { key: x.id, style: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, borderTop: "1px solid #f1f5f9", padding: "6px 0", flexWrap: "wrap" } },
