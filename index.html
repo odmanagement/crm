@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221155000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14638,8 +14638,10 @@ function LoanSumBar({ rows, yr: yrP, setYr: setYrP }) {
   let collect = 0, approved = 0; const mon = Array(12).fill(0), cnt = Array(12).fill(0), cmon = Array(12).fill(0), ccnt = Array(12).fill(0), alog = [], clog = [];
   const inYr = d => { const m = /^(\d{4})-/.exec(String(d || "")); return !!m && +m[1] === yr; };
   let _cur = null;
+  const thisYr = new Date().getFullYear(); let nodate = 0, nodateN = 0;
   const addM = (d, a, bk, src) => { const m = /^(\d{4})-(\d{2})/.exec(String(d || "")); const ok = !!(m && +m[1] === yr); if (ok) { approved += a; mon[+m[2] - 1] += a; cnt[+m[2] - 1]++; }
-    alog.push({ name: _cur, bank: bk, amt: a, date: d || "", ok, why: ok ? (+m[2]) + "月" : !d ? "没有 Approve 日期" : !m ? "日期看不懂：" + d : "日期是 " + m[1] + " 年", src }); };
+    const nd = !ok && !m && yr === thisYr; if (nd) { approved += a; nodate += a; nodateN++; }   /* 没有 Approve 日期 → 算在今年（不放进哪个月） */
+    alog.push({ name: _cur, bank: bk, amt: a, date: d || "", ok: ok || nd, why: ok ? (+m[2]) + "月" : nd ? "没有日期 → 算今年" : !d ? "没有 Approve 日期（只算在 " + thisYr + " 年）" : !m ? "日期看不懂：" + d : "日期是 " + m[1] + " 年", src }); };
   (rows || []).forEach(({ loan: l, client: cl }) => { _cur = String((cl && cl.name) || "").toUpperCase();
     let got = 0; const ab = [];
     (l.banks || []).forEach(b => {
@@ -14669,7 +14671,8 @@ function LoanSumBar({ rows, yr: yrP, setYr: setYrP }) {
         h("span", { style: { fontWeight: 900, fontSize: 12.5, color: "#4c1d95" } }, yr),
         h("button", { onClick: () => setYr(y => y + 1), style: { border: "none", background: "transparent", cursor: "pointer", color: "#7c3aed", fontWeight: 900 } }, "▶"),
         alog.some(x => !x.ok) && h("span", { onClick: () => setDetail("a"), title: "有些 Approved 没算进 " + yr + "，按一下看", style: { marginLeft: "auto", fontSize: 11.5, fontWeight: 900, color: "#b45309", background: "#fef3c7", borderRadius: 999, padding: "1px 8px", cursor: "pointer" } }, "⚠ " + alog.filter(x => !x.ok).length + " 笔没算"),
-        h("span", { onClick: () => setDetail("a"), title: "按一下看每一笔怎样算", style: { marginLeft: alog.some(x => !x.ok) ? 0 : "auto", fontSize: 12, fontWeight: 900, color: "#4c1d95", cursor: "pointer", textDecoration: "underline dotted" } }, "全年 " + fmt(mon.reduce((a, b) => a + b, 0)))),
+        nodate > 0 && h("span", { onClick: () => setDetail("a"), title: nodateN + " 笔没有 Approve 日期，算在今年，但不放进哪个月", style: { marginLeft: alog.some(x => !x.ok) ? 0 : "auto", fontSize: 11.5, fontWeight: 900, color: "#6d28d9", background: "#ede9fe", borderRadius: 999, padding: "1px 8px", cursor: "pointer" } }, "没日期 " + nodateN + " 笔 " + fmt(nodate)),
+        h("span", { onClick: () => setDetail("a"), title: "按一下看每一笔怎样算", style: { marginLeft: alog.some(x => !x.ok) || nodate > 0 ? 0 : "auto", fontSize: 12, fontWeight: 900, color: "#4c1d95", cursor: "pointer", textDecoration: "underline dotted" } }, "全年 " + fmt(approved))),
       grid(mon, cnt, "Approved", "#7c3aed", "#ede9fe", "#faf5ff", true),
       h("div", { style: { display: "flex", alignItems: "center", gap: 8, margin: "6px 0 4px" } },
         h("span", { style: { fontSize: 11.5, fontWeight: 900, color: "#0d9488", letterSpacing: .5 } }, "MONTH COLLECT"),
