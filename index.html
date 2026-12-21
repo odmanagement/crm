@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221170000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9630,9 +9630,10 @@ function HouseCostingPage({ clients, onSaveClient }) {
       staff: l.hlStaff || "", cust: ac.cname || "", agc: ac.agent || "", co: (() => {   /* COMPANY = Agent Costing 的 Company（LUCAS 另外一栏） */
         const nm = v => Number(String(v == null ? "" : v).replace(/[^0-9.-]/g, "")) || 0, ci = (ac.items || []).filter(it => String(it.name || "").trim().toLowerCase() === "company");
         let comp = ci.reduce((t, it) => t + nm(it.amount), 0); if (ci.length && !comp && nm(l.amount) && nm(l.lucasCost)) comp = nm(l.lucasCost) - nm(l.amount);
-        return comp ? String(Math.round(comp * 100) / 100) : ""; })(), lucas: ac.lucas || "" };
+        return comp ? String(Math.round(comp * 100) / 100) : ""; })(), lucas: ac.lucas || "",
+      agFiles: (ac.agcom || []).flatMap(x => x && x.files || []) };   /* Agent Costing 里面 Commission 的照片 → 外面 AGENT COM 也看得到 */
     const hc = hcOf(l.id), arc = hc.arc;
-    const sn = arc && arc.snap ? { ...arc.snap, apDate: arc.snap.apDate != null ? arc.snap.apDate : apDate, dbDate: arc.snap.dbDate != null ? arc.snap.dbDate : arc.snap.date, co: arc.snap.co != null ? arc.snap.co : live.co, lucas: arc.snap.lucas != null ? arc.snap.lucas : live.lucas } : null;
+    const sn = arc && arc.snap ? { ...arc.snap, apDate: arc.snap.apDate != null ? arc.snap.apDate : apDate, dbDate: arc.snap.dbDate != null ? arc.snap.dbDate : arc.snap.date, co: arc.snap.co != null ? arc.snap.co : live.co, lucas: arc.snap.lucas != null ? arc.snap.lucas : live.lucas, agFiles: arc.snap.agFiles || live.agFiles } : null;
     rows.push({ id: l.id, c, l, hc, arc, ...(sn || live) }); }));   /* 打勾归档了 → 用打勾那时候的资料（set 死，House Loan 改了也不变） */
   rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.name).localeCompare(String(b.name)));
   const years = Array.from(new Set([String(new Date().getFullYear()), ...rows.map(r => String(r.date).slice(0, 4)).filter(Boolean)])).sort().reverse();
@@ -9649,7 +9650,7 @@ function HouseCostingPage({ clients, onSaveClient }) {
   const toggleArc = r => { if (ro) return;
     if (r.arc) { if (!canUnArc) { alert("已经归档（set 死）· 只有老板 / Sam 可以取消"); return; } if (!window.confirm("取消归档「" + r.name + "」？（取消后会跟 House Loan 的资料走）")) return; setHc(r.id, { arc: null }); return; }
     if (!window.confirm("打勾归档「" + r.name + "」？\n打勾后资料 set 死，不能再改。")) return;
-    const snap = { agent: r.agent, name: r.name, base: r.base, date: r.date, apDate: r.apDate || "", dbDate: r.dbDate || "", banks: r.banks, staff: r.staff, cust: r.cust, agc: r.agc, co: r.co || "", lucas: r.lucas || "" };
+    const snap = { agent: r.agent, name: r.name, base: r.base, date: r.date, apDate: r.apDate || "", dbDate: r.dbDate || "", banks: r.banks, staff: r.staff, cust: r.cust, agc: r.agc, co: r.co || "", lucas: r.lucas || "", agFiles: r.agFiles || [] };
     setHc(r.id, { arc: { by: me, at: Date.now(), snap } }); };
   const stop = e => e.stopPropagation();
   const yBtn = (v, lb) => h("button", { key: v, onClick: () => { setYr(v); setYm("all"); }, style: { border: "1px solid " + (yr === v ? "#db2777" : "#e2e8f0"), background: yr === v ? "#db2777" : "#fff", color: yr === v ? "#fff" : "#334155", borderRadius: 999, padding: "6px 14px", fontWeight: 900, cursor: "pointer", fontFamily: "inherit" } }, lb);
@@ -9677,7 +9678,9 @@ function HouseCostingPage({ clients, onSaveClient }) {
             /* 每个数目下面放自己的付款照片 / PDF */
             [["cust", r.cust, "#1d4ed8"], ["agc", r.agc, "#7c3aed"], ["lucas", r.lucas, "#0f766e"], ["co", r.co, "#b45309"]].map(([k, v, col]) => h("td", { key: k, style: { ...td, textAlign: "right", color: col, fontVariantNumeric: "tabular-nums" }, onClick: stop },
               h("div", null, v ? money(v) : "—"),
-              h("div", { style: { display: "flex", justifyContent: "flex-end", marginTop: 4 } }, h(LfPhotos, { ids: (r.hc["f_" + k]) || [], ro: ro || !!r.arc, compact: true, onChange: ids => setHc(r.id, { ["f_" + k]: ids }) })))),
+              h("div", { style: { display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 4, marginTop: 4, flexWrap: "wrap" } },
+                k === "agc" && (r.agFiles || []).length ? h("span", { title: "Agent Costing 里面 Commission 的照片（在 House Loan 的 Calculation 改）", style: { display: "inline-flex" } }, h(LfPhotos, { ids: r.agFiles, ro: true, lock: true, compact: true, onChange: () => {} })) : null,
+                h(LfPhotos, { ids: (r.hc["f_" + k]) || [], ro: ro || !!r.arc, compact: true, onChange: ids => setHc(r.id, { ["f_" + k]: ids }) })))),
             h("td", { style: td, onClick: stop }, h(LfPhotos, { ids: r.hc.files || [], ro: ro || !!r.arc, compact: true, onChange: v => setHc(r.id, { files: v }) })),   /* 照片 / PDF：按 📷 选 · 或鼠标放上面 Ctrl+V 贴上 */
             h("td", { style: td }, r.staff ? h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6 } }, czAvatar(r.staff, 22), String(r.staff).toUpperCase()) : "—"),
             h("td", { style: { ...td, textAlign: "center" }, onClick: stop }, h("button", { disabled: ro, onClick: () => toggleArc(r), title: r.arc ? "已归档（" + String(r.arc.by || "").toUpperCase() + " · " + new Date(r.arc.at).toLocaleDateString("en-GB") + "）" : "打勾 = 归档（set 死）",
