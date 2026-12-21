@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221133000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221140000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4490,8 +4490,9 @@ function CRM({ onLogout, currentUser }) {
     }
     setSaving(false);
   };
-  const saveClient = c => {
-    const exists = clients.some(x => x.id === c.id);
+  const saveClient = (c, skipRename) => {
+    const exists = clients.some(x => x.id === c.id), old0 = exists && clients.find(x => x.id === c.id);
+    if (old0 && skipRename !== true && rnNorm(old0.name) !== rnNorm(c.name) && rnNorm(old0.name).length >= 3 && String(c.name || "").trim()) { renameGuard(old0, c, saveClient); return; }
     persist(exists ? clients.map(x => x.id === c.id ? c : x) : [...clients, c]);
     if (!exists) {
       // 新客户自动加进 Verify
@@ -4704,10 +4705,31 @@ function CRM({ onLogout, currentUser }) {
     }
     setOpenId(null);
   };
-  const updateClient = c => {
+  /* 改名字：先找出 CRM 里面有这个名字的地方 → confirm → 全部一起改 */
+  const renameBusy = React.useRef(false);
+  const renameGuard = async (old, c, go) => {
+    if (renameBusy.current) return; renameBusy.current = true;
+    try {
+      const oN = String(old.name || "").trim(), nN = String(c.name || "").trim();
+      let res = []; try { res = await crmRenameScan(oN, nN); } catch (e) {}
+      const o = rnNorm(oN), vc = { n: 0 }, vNext = rnDeep(verifications, o, nN, vc), mc = { n: 0 }, mNext = rnDeep(missions, o, nN, mc);
+      const cc = { n: 0 }, cSelf = rnDeep({ ...c, name: "" }, o, nN, cc);
+      const same = clients.filter(x => x.id !== c.id && rnNorm(x.name) === o).length;
+      const lines = [vc.n ? "• Verify：" + vc.n + " 处" : "", mc.n ? "• Mission：" + mc.n + " 处" : "", cc.n ? "• 这个客户的其他资料（Loan / Bank Statement…）：" + cc.n + " 处" : ""].concat(res.map(r => "• " + (RN_LABEL[r.key] || RN_LABEL[r.key.replace(/_\d.*$/, "")] || r.key) + "：" + r.n + " 处")).filter(Boolean);
+      const msg = "确定把名字\n「" + oN + "」\n改成\n「" + nN + "」？\n\n" + (lines.length ? "CRM 里面这些地方会一起改：\n" + lines.join("\n") : "其他地方没有用到这个名字，只改这个客户。") + (same ? "\n\n⚠️ 还有 " + same + " 个客户也叫「" + oN + "」，其他页里同名的也会一起被改。" : "") + "\n\n（改之前会先自动备份）";
+      if (!window.confirm(msg)) return;
+      if (res.length || vc.n || mc.n) { try { await ensureFullBackup(true); } catch (e) {} }
+      await crmRenameApply(res);
+      if (vc.n) persistVerifications(vNext);
+      if (mc.n) persistMissions(mNext);
+      go({ ...cSelf, name: c.name }, true);
+    } finally { renameBusy.current = false; }
+  };
+  const updateClient = (c, skipRename) => {
     const old = clients.find(x => x.id === c.id);
+    if (old && skipRename !== true && rnNorm(old.name) !== rnNorm(c.name) && rnNorm(old.name).length >= 3 && String(c.name || "").trim()) { renameGuard(old, c, updateClient); return; }
     // 同步到 Verify（名字 / IC / 电话 还没填的话）
-    if (old) {
+    if (old && skipRename !== true) {
       const vs = verifications.filter(v => v.clientId === c.id);
       if (vs.length) {
         let changed = false;
@@ -5577,6 +5599,26 @@ function useCloudList(key) {
     setList(next); clCachePut(key, next); DB.set(key, JSON.stringify(next)); try { window.dispatchEvent(new CustomEvent("crm-cloudlist", { detail: { key, next } })); } catch (e) {} };
   React.useEffect(() => { const f = e => { if (e.detail && e.detail.key === key) setList(e.detail.next); }; window.addEventListener("crm-cloudlist", f); return () => window.removeEventListener("crm-cloudlist", f); }, [key]);
   return [list, save, fresh];
+}
+/* ---------- 客户改名字 → CRM 里面全部地方一起改（先问 confirm） ---------- */
+const RN_SKIP = /^(clients|verifications|missions|mission_done|mission_notices|bankers|user_avatars|todo_|crm_|sheet_size_|referral_cfg|blindbox_cfg|acc_sal_cfg|colist3_meta|costing_meta)/;
+const RN_LABEL = { acc_salary: "Account Salary", bank_stmt_people: "Bank Statement", bank_stmt_people_rencai: "Bank Statement（Rencai）", bs_return_salary: "BS Return Salary", return_salary: "Return Salary", car_appts: "Car 预约", car_rental: "代租车", commission_list: "Commission", doc_tracking: "Customer Docs", form_drafts: "Agreement / Forms 存档", house_costing: "House Costing", lending_fee: "Lending Fee", od_collection: "Collection", od_credit_card: "Credit Card", od_payments: "OD Payment", phone_sims: "Phone / SIM", phones: "Phone", receipts: "Receipt", referrals: "Referral", salary_confirm: "Salary Confirm", salary_status: "Salary Status", sales_sheet: "Sales", submissions: "Submission", leaves: "On Leave", property_list: "Property", company_list: "Company List", costing_extras: "Costing", form_files: "Forms 文件", lending: "Lending" };
+const rnNorm = s => String(s == null ? "" : s).toUpperCase().replace(/\s+/g, " ").trim();
+const rnCase = (orig, nw) => orig === orig.toUpperCase() ? String(nw).toUpperCase() : nw;
+function rnDeep(x, o, nw, cnt) {
+  if (typeof x === "string") { if (x.length < 160 && rnNorm(x) === o) { cnt.n++; return rnCase(x, nw); } return x; }
+  if (Array.isArray(x)) { let ch = false; const y = x.map(v => { const r = rnDeep(v, o, nw, cnt); if (r !== v) ch = true; return r; }); return ch ? y : x; }
+  if (x && typeof x === "object") { let ch = false; const y = {}; for (const k of Object.keys(x)) { let nk = k; if (k.length < 160 && rnNorm(k) === o) { const kk = rnCase(k, nw); if (!(kk in x)) { nk = kk; cnt.n++; ch = true; } } const r = rnDeep(x[k], o, nw, cnt); if (r !== x[k]) ch = true; y[nk] = r; } return ch ? y : x; }
+  return x;
+}
+async function crmRenameScan(oldN, newN) {
+  const o = rnNorm(oldN), res = []; if (o.length < 3) return res;
+  let keys = []; try { keys = (await crmAllKeys()).filter(k => !FULLBK_SKIP.test(k) && !RN_SKIP.test(k)); } catch (e) { keys = Object.keys(RN_LABEL); }
+  for (const key of keys) { try { const raw = await DB.get(key); if (!raw || raw.length > 4e6 || String(raw).toUpperCase().indexOf(o.split(" ")[0]) < 0) continue; const d = JSON.parse(raw), cnt = { n: 0 }, nd = rnDeep(d, o, newN, cnt); if (cnt.n) res.push({ key, n: cnt.n, data: nd }); } catch (e) {} }
+  return res;
+}
+async function crmRenameApply(res) {
+  for (const r of res) { try { _clMem[r.key] = r.data; clCachePut(r.key, r.data); await DB.set(r.key, JSON.stringify(r.data)); window.dispatchEvent(new CustomEvent("crm-cloudlist", { detail: { key: r.key, next: r.data } })); } catch (e) { console.error(e); } }
 }
 const pillSel = (hue, extra) => ({ ...S.bankerInput, ...czPill(hue, { padding: "5px 10px", width: "auto", ...(extra || {}) }), fontWeight: 700 });
 
