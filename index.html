@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221161000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221161500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9601,7 +9601,7 @@ function HouseCostingPage({ clients, onSaveClient }) {
     const dbs = (l.banks || []).filter(b => b && b.status === "disbursed"), aps = (l.banks || []).filter(b => b && (b.status === "approved" || b.status === "disbursed"));
     if (!aps.length && !["approved", "disbursed"].includes(l.stage)) return;   /* House Loan 一 Approved 就出现（不用等 Disbursed） */
     const apDate = isoD(aps.map(b => b.approvedAt).filter(Boolean).sort()[0] || ""), dbDate = dbs.length || l.stage === "disbursed" ? isoD(dbs.map(b => b.disbursedAt || b.date).filter(Boolean).sort()[0] || "") : "";
-    const date = apDate || dbDate || isoD(l.date);
+    const date = apDate || dbDate || "";   /* 没有日期（旧资料）→ 算在今年 */
     const ac = (l.calcs || [])[1] || {};
     const live = { agent: l.agent || "", name: c.name || "", base: l.base || "", date, apDate, dbDate, banks: (dbs.length ? dbs : (l.banks || []).filter(b => b && b.status === "approved")).map(b => ({ bank: b.bank || "", amt: b.amount || "" })),
       staff: l.hlStaff || "", cust: ac.cname || "", agc: ac.agent || "" };
@@ -9610,7 +9610,8 @@ function HouseCostingPage({ clients, onSaveClient }) {
     rows.push({ id: l.id, c, l, hc, arc, ...(sn || live) }); }));   /* 打勾归档了 → 用打勾那时候的资料（set 死，House Loan 改了也不变） */
   rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.name).localeCompare(String(b.name)));
   const years = Array.from(new Set([String(new Date().getFullYear()), ...rows.map(r => String(r.date).slice(0, 4)).filter(Boolean)])).sort().reverse();
-  const inYr = rows.filter(r => yr === "all" || String(r.date).slice(0, 4) === yr);
+  const thisY = String(new Date().getFullYear());
+  const inYr = rows.filter(r => yr === "all" || (r.date ? String(r.date).slice(0, 4) === yr : yr === thisY));
   const yms = Array.from(new Set(inYr.map(r => String(r.date).slice(0, 7)).filter(Boolean))).sort().reverse();
   const ql = q.trim().toLowerCase();
   const vis = inYr.filter(r => (ym === "all" || String(r.date).slice(0, 7) === ym) && (!ql || [r.agent, r.name, r.base, r.staff, r.banks.map(b => b.bank).join(" ")].join(" ").toLowerCase().includes(ql)));
@@ -16912,7 +16913,7 @@ function LoanBlock({
     if (i >= 0) return setBank(i, k, v);
     if (v === "" || v == null) return;
     carPend(k, v);
-    onUpdate({ ...loan, banks: [...banks, { bank: b.bank, officer: "", status: "submitted", amount: "", date: today(), dis: "", [k]: v, ...(k === "status" && (v === "approved" || v === "disbursed") ? { approvedAt: today() } : {}), ...(k === "dis" && v === "collect" ? { collectAt: today() } : {}) }] });
+    onUpdate({ ...loan, banks: [...banks, { bank: b.bank, officer: "", status: "submitted", amount: "", date: today(), dis: "", [k]: v, ...(k === "status" && (v === "approved" || v === "disbursed") ? { approvedAt: today() } : {}), ...(k === "status" && v === "disbursed" ? { disbursedAt: today() } : {}), ...(k === "dis" && v === "collect" ? { collectAt: today() } : {}) }] });
   };
   if (editingLoan) return /*#__PURE__*/React.createElement(LoanForm, {
     initial: loan,
