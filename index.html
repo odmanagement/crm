@@ -972,7 +972,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261221121500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261221125000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1976,12 +1976,14 @@ function DocCheckPage({ currentUser }) {
       for (const f of Array.from(list || [])) { if (dcIsZip(f)) arr.push(...await dcUnzip(f)); else if (f.type === "application/pdf" || /\.pdf$/i.test(f.name) || /^image\//.test(f.type)) arr.push(f); }
     } catch (e) { setAuto(""); alert("打不开 ZIP：" + (e.message || e)); return; }
     if (!arr.length) { setAuto(""); alert("里面没有 PDF 或照片"); return; }
-    const miss = [];
+    const miss = [], seen = new Set([...Object.values(files).flat(), ...unk].map(x => x.name + "|" + (x.size || "")));
+    let dup = 0; arr = arr.filter(f => { const key = f.name + "|" + f.size; if (seen.has(key)) { dup++; return false; } seen.add(key); return true; });
+    if (!arr.length) { setAuto(""); alert("这些文件已经放过了"); return; }
     for (let i = 0; i < arr.length; i++) { const f = arr[i]; setAuto("读取 " + (i + 1) + " / " + arr.length + "：" + f.name);
       let txt = "", st = ""; try { txt = await dcReadText(f, s => setAuto("读取 " + (i + 1) + " / " + arr.length + "：" + f.name + " · " + s)); if (!txt.trim()) st = "读不到字"; } catch (e) { st = "失败：" + (e.message || e); }
-      const k = dcClassify(f.name, txt) || "", it = { id: uid(), name: f.name, status: st, text: txt, f: k === "ps" ? dcParsePayslip(txt) : {} };
+      const k = dcClassify(f.name, txt) || "", it = { id: uid(), name: f.name, size: f.size, status: st, text: txt, f: k === "ps" ? dcParsePayslip(txt) : {} };
       if (k) setFiles(F => ({ ...F, [k]: [...F[k], it] })); else miss.push(it); }
-    setAuto(""); if (miss.length) setUnk(u => [...u, ...miss]);
+    setAuto(""); if (miss.length) setUnk(u => [...u, ...miss]); if (dup) alert(dup + " 个文件之前已经放过了，没有重复加");
   };
   const move = (from, id, to) => setFiles(F => { const src = from === "unk" ? unk : F[from], it = src.find(x => x.id === id); if (!it) return F;
     const nx = { ...it, f: to === "ps" ? (Object.keys(it.f || {}).length ? it.f : dcParsePayslip(it.text || "")) : it.f };
@@ -2006,7 +2008,7 @@ function DocCheckPage({ currentUser }) {
         style: { border: "2px dashed #a5b4fc", background: "linear-gradient(120deg,#eef2ff,#f5f3ff)", borderRadius: 14, padding: "16px 18px", marginBottom: 12, cursor: auto ? "default" : "pointer", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" } },
       h("div", { style: { fontSize: 30 } }, "📦"),
       h("div", { style: { flex: 1, minWidth: 220 } },
-        h("div", { style: { fontWeight: 900, color: "#3730a3", fontSize: 15 } }, "一次过放全部：Google Drive 下载的 ZIP（或一次选很多文件）"),
+        h("div", { style: { fontWeight: 900, color: "#3730a3", fontSize: 15 } }, "放 Google Drive 下载的 ZIP（或一次选很多文件）"),
         h("div", { style: { fontSize: 12, color: "#6366f1", marginTop: 2 } }, auto || "系统自己看是 Payslip / EPF / SOCSO / Bank Statement，分进下面的格子。分错了可以在文件旁边改。")),
       !auto && h("div", { style: { padding: "8px 14px", borderRadius: 9, background: "#4f46e5", color: "#fff", fontWeight: 800, fontSize: 13 } }, "＋ 选 ZIP / 文件"),
       h("input", { ref: zipRef, type: "file", multiple: true, accept: ".zip,application/zip,application/x-zip-compressed,application/pdf,image/*", style: { display: "none" }, onChange: e => { addAuto(e.target.files); e.target.value = ""; } })),
@@ -2017,14 +2019,12 @@ function DocCheckPage({ currentUser }) {
         DC_SLOTS.map(([k2, lb2, col2]) => h("button", { key: k2, onClick: () => move("unk", x.id, k2), style: { padding: "4px 9px", borderRadius: 7, border: "1px solid " + col2, background: "#fff", color: col2, fontWeight: 700, fontSize: 12, cursor: "pointer" } }, lb2)),
         h("button", { onClick: () => setUnk(u => u.filter(y => y.id !== x.id)), style: { border: "none", background: "none", color: "#ef4444", cursor: "pointer", fontSize: 14 } }, "✕")))),
     h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))", gap: 12, marginBottom: 16 } },
-      DC_SLOTS.map(([k, lb, col, hint]) => h("div", { key: k, style: { ...card, borderTop: "4px solid " + col },
-          onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); addFiles(k, e.dataTransfer.files); } },
+      DC_SLOTS.map(([k, lb, col, hint]) => h("div", { key: k, style: { ...card, borderTop: "4px solid " + col } },
         h("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
           h("div", { style: { fontWeight: 900, color: col, fontSize: 15 } }, lb),
           h("div", { style: { flex: 1 } }),
-          h("button", { onClick: () => refs[k].current && refs[k].current.click(), style: { padding: "6px 11px", borderRadius: 8, border: "none", background: col, color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" } }, "＋ 上传"),
-          h("input", { ref: refs[k], type: "file", multiple: true, accept: "application/pdf,image/*", style: { display: "none" }, onChange: e => { addFiles(k, e.target.files); e.target.value = ""; } })),
-        h("div", { style: { fontSize: 11, color: "#94a3b8", margin: "3px 0 8px" } }, hint + " · 可以拖进来"),
+          files[k].length > 0 && h("span", { style: { fontSize: 12, color: col, fontWeight: 800 } }, files[k].length + " 份")),
+        h("div", { style: { fontSize: 11, color: "#94a3b8", margin: "3px 0 8px" } }, hint),
         !files[k].length && h("div", { style: { fontSize: 12, color: "#cbd5e1", padding: "10px 0", textAlign: "center", border: "1px dashed #e2e8f0", borderRadius: 9 } }, "还没有文件"),
         files[k].map(x => h("div", { key: x.id, style: { borderTop: "1px solid #f1f5f9", padding: "6px 0" } },
           h("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12.5 } },
