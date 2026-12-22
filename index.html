@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222143500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222154000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -5650,7 +5650,7 @@ const OWN_FREE_DEEP = {
   verifications: /^(status|verifiedBy|verifiedAt|clientId)$/, od_payments: /photos|paid|^pays$|payDate|payTime|ret(Done|Photos)|^id$/i };
 /* 代填：某人建立的资料，这些人也可以改（Bank Statement / Rencai：谁建的 Chialing 都可以填） */
 /* 某些人可以改别人资料的某几格：Boss Take 的名字（from）→ CHIALING 可以改全部人的（包括老板） */
-const OWN_FIELD_DELEGATE = { receipts: { chialing: /^from$/, sam: /^from$/ }, bs_return_salary: { chialing: /^done$/, sam: /^done$/ } };   /* Sam 权限跟 Chialing 一样 */   /* Return Salary（Bank Statement）：CHIALING 也可以按 DONE */
+const OWN_FIELD_DELEGATE = { receipts: { chialing: /^(from|nameFixed)$/, sam: /^(from|nameFixed)$/ }, bs_return_salary: { chialing: /^done$/, sam: /^done$/ } };   /* Sam 权限跟 Chialing 一样 */   /* Return Salary（Bank Statement）：CHIALING 也可以按 DONE */
 const ownFieldOk = (key, me, k) => { try { const m = key && OWN_FIELD_DELEGATE[key], re = m && m[canonUser(me)]; return !!(re && re.test(k)); } catch (e) { return false; } };
 const OWN_DELEGATE = { bank_stmt_people: { "*": ["chialing", "sam"] }, bank_stmt_people_rencai: { "*": ["chialing", "sam"] }, verifications: { "*": ["money"] } };   /* Verify：Money 可以改 / 删全部人的 */   /* "*" = 谁建的都可以 */
 const ownDelegate = (key, ow, me) => { try { const m = key && OWN_DELEGATE[key]; return !!(m && [...(m[canonUser(ow)] || []), ...(m["*"] || [])].includes(canonUser(me))); } catch (e) { return false; } };
@@ -10444,8 +10444,8 @@ function ReceiptPage({ currentUser, clients }) {
   /* 改错名字（一次性）：JANICE LEE → JANICE LEE SZE CHEE，KHONG CHIA WYE → KHONG CHIU WYE */
   React.useEffect(() => { if (!list || READONLY_USERS.includes(me)) return; const FIX = { "JANICE LEE": "JANICE LEE SZE CHEE", "KHONG CHIA WYE": "KHONG CHIU WYE", "SYAMIL": "SYAMIL HAFIZI BIN SABARUDIN" };
     const key = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
-    const fx = n => FIX[key(n)] || rcFullName(n);
-    if (items.some(x => fx(x.from) && fx(x.from) !== key(x.from))) save(items.map(x => { const v = fx(x.from); return v && v !== key(x.from) ? { ...x, from: v } : x; })); }, [list, bsP1, bsP2, clients && clients.length]);
+    const fx = x => x.nameFixed ? "" : (FIX[key(x.from)] || rcFullName(x.from));   /* ✎ 自己改过的名字 → 不再自动换 */
+    if (items.some(x => fx(x) && fx(x) !== key(x.from))) save(items.map(x => { const v = fx(x); return v && v !== key(x.from) ? { ...x, from: v } : x; })); }, [list, bsP1, bsP2, clients && clients.length]);
   /* 名字只打一半（例 SYAMIL）→ Bank Statement / 客户名单里只有一个是这样开头的，就换成 fullname */
   const fullPool = Array.from(new Set([...(bsP1 || []).map(p => p.name), ...(bsP2 || []).map(p => p.name), ...(clients || []).map(c => c && (c.name || c.fullName))].map(n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ")).filter(Boolean)));
   const rcFullName = n => { const k = String(n || "").trim().toUpperCase().replace(/\s+/g, " "); if (!k || fullPool.includes(k)) return ""; const m = fullPool.filter(x => x.startsWith(k + " ")); return m.length === 1 ? m[0] : ""; };
@@ -10455,7 +10455,7 @@ function ReceiptPage({ currentUser, clients }) {
   const renSame = ren ? items.filter(x => x.id !== ren.r.id && String(x.from || "").trim().toUpperCase() === String(ren.r.from || "").trim().toUpperCase()) : [];
   const doRename = all => { const nv = String(ren.v || "").trim().toUpperCase().replace(/\s+/g, " "); if (!nv) return;
     const ids = new Set([ren.r.id, ...(all ? renSame.map(x => x.id) : [])]);
-    save(items.map(x => ids.has(x.id) ? { ...x, from: nv } : x)); setRen(null); };
+    save(items.map(x => ids.has(x.id) ? { ...x, from: nv, nameFixed: true } : x)); setRen(null); };
   const blank = () => ({ date: today(), from: "", amount: "", atm: false, paid: false, remark: "" });
   const [f, setF] = React.useState(blank());
   const [q, setQ] = React.useState("");
