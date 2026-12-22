@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222181500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222182000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14937,7 +14937,7 @@ function TypePage({
   const rows = clients.flatMap(c => (c.loans || []).filter(l => l.type === type).map(l => ({
     loan: l,
     client: c
-  }))).filter(r => stageFilter === "all" || r.loan.stage === stageFilter).filter(r => !isP || pgFilter === "all" || (r.loan.banks || []).some(b => b && b.dis === pgFilter && !["rejected", "unable", "fraud"].includes(b.status))).filter(r => {
+  }))).filter(r => stageFilter === "all" || r.loan.stage === stageFilter || (stageFilter === "pending" && (!r.loan.stage || r.loan.stage === "lead" || r.loan.stage === "docs")))   /* 新加的（New / Collecting Docs）算在 PENDING */.filter(r => !isP || pgFilter === "all" || (r.loan.banks || []).some(b => b && b.dis === pgFilter && !["rejected", "unable", "fraud"].includes(b.status))).filter(r => {
     if (!q) return true;
     const s = q.toLowerCase();
     return [r.client.name, r.client.phone, r.loan.bank, r.loan.subject].filter(Boolean).join(" ").toLowerCase().includes(s);
@@ -15008,7 +15008,7 @@ React.createElement(LoanSumBar, { rows: statRows, yr: sumYr, setYr: setSumYr }),
   onClick: () => setStageFilter("all"),
   label: "All Stages"
 }), STAGES.filter(s => s.id !== "lead" && s.id !== "docs").map(s => {   /* NEW / COLLECTING DOCS 不用显示 */
-  const n = clients.flatMap(c => c.loans || []).filter(l => l.type === type && l.stage === s.id).length;
+  const n = clients.flatMap(c => c.loans || []).filter(l => l.type === type && (l.stage === s.id || (s.id === "pending" && (!l.stage || l.stage === "lead" || l.stage === "docs")))).length;
   return /*#__PURE__*/React.createElement(Chip, {
     key: s.id,
     active: stageFilter === s.id,
