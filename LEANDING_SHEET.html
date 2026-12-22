@@ -283,7 +283,8 @@ function calc(){
     const n=rw.querySelector('.name input'), v=rw.querySelector('.amt input');
     if(n && v && /MAJIKAN|VERIFY|LAWYER/i.test(n.value||'')) mv+=parse(v.value);
   });
-  document.getElementById('tobank').textContent=fmt(r2(intAmt+mv));
+  // CRM 旧的记录（TB_NEW=false）照旧：Part B + 30%
+  document.getElementById('tobank').textContent=fmt(window.TB_NEW===false ? r2(b+intAmt) : r2(intAmt+mv));
 }
 function toggleChk(el, otherId){
   if(el.textContent==='✓'){ el.textContent=''; }

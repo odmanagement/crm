@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222160500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222161000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2521,7 +2521,7 @@ const FORMS_TOOLS = [{
 }];
 const HTML_TOOLS = FORMS_TOOLS;
 /* Agreement 页面（从 Forms 搬出来）：跟 Costing 一样的列表 */
-const FORM_FILE_VER = "635";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
+const FORM_FILE_VER = "636";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
 const AGREE_TOOLS = [{ name: "Finpro Agreement", file: "FINPRO_AGREEMENT.html", grp: "agree_finpro" }, { name: "Future Agreement", file: "FUTURE_AGREEMENT.html", grp: "agree_future" }];
 /* 别人（例如老板）改了我建的存档 → 提醒原本建的人（同一份 10 分钟内只提醒一次） */
 const _editNoticeAt = {};
@@ -6650,8 +6650,9 @@ function lfStat(r) {
   const b = r2(epf + socso + (r.charges || []).reduce((t, x) => t + lsNum(x.amount), 0));
   const principal = r2(a + b), pct = lsNum(r.interest), intAmt = r2(principal * pct / 100);
   /* TOTAL TO BANK IN CLIENT'S ACCT = 30% 的数目（FUNDER FEE）+ MAJIKAN & VERIFY + LAWYER FEE（22/12/2026 改；EPF / SOCSO 不算） */
+  /* 旧的（22/12/2026 以前开的，没有 tbNew）照旧：Part B + 30% */
   const mvLaw = r2((r.charges || []).filter(x => /MAJIKAN|VERIFY|LAWYER/i.test(String(x.desc || ""))).reduce((t, x) => t + lsNum(x.amount), 0));
-  return { m, pcbAuto, epfAuto, socAuto, epf, socso, a, b, principal, pct, intAmt, grand: r2(principal + intAmt), tobank: r2(intAmt + mvLaw) };
+  return { m, pcbAuto, epfAuto, socAuto, epf, socso, a, b, principal, pct, intAmt, grand: r2(principal + intAmt), tobank: r.tbNew ? r2(intAmt + mvLaw) : r2(b + intAmt) };
 }
 function lsForceFunder(win, r) {
   const fut = String((r && r.funder) || "").trim().toUpperCase() === "FUTURE"; if (!win || !win.document) return;
@@ -6683,7 +6684,7 @@ function lsFill(win, r) {
   if (sel && oth) { if (!bk || LS_BANKS.includes(bk)) { sel.value = bk; sel.style.display = "inline-block"; oth.style.display = "none"; oth.value = ""; } else { sel.value = "__OTHER__"; sel.style.display = "none"; oth.style.display = "inline-block"; oth.value = bk; } }
   set("acct", r.acct || "");
   [["epfAmt", "epfManual", "epf"], ["socsoAmt", "socsoManual", "socso"]].forEach(([id, mk, vk]) => { const el = g(id); if (!el) return; if (r[mk]) { el.dataset.manual = "1"; el.value = lsFmt(lsNum(r[vk])); } else delete el.dataset.manual; });
-  try { win.calcDue(); win.calcStat(); } catch (e) {}
+  try { win.TB_NEW = !!(r && r.tbNew); win.calcDue(); win.calcStat(); } catch (e) {}
   /* FUTURE 的：整份 Lending Sheet 里面所有「FINPRO AGREEMENT」都换成「FUTURE AGREEMENT」（Lending Sheet 自己后来改回去 / 打印时再放也会再换） */
   lsForceFunder(win, r);
   const t = id => lsNum((g(id) || {}).textContent);
@@ -6974,11 +6975,11 @@ function LendingFeePage({ currentUser }) {
       if (f.lfId) { const it = (list || []).find(x => x && x.id === f.lfId); if (!it) return; window.__crmFocus = null; setQ(""); setForm(JSON.parse(JSON.stringify(it))); return; }
       window.__crmFocus = null; if (f.newName) { setForm({ ...blank(), name: f.newName }); return; } setQ(String(f.name || "")); };
     go(); window.addEventListener("crm-focus", go); return () => window.removeEventListener("crm-focus", go); }, [list]);
-  const blank = () => ({ funder: "FINPRO", name: "", tel: "", date: today(), months: "3", interest: "30", basic: "", settlement: [{ id: uid(), desc: "", acc: "", amount: "" }], charges: [{ id: uid(), desc: "MAJIKAN & VERIFY", amount: "" }, { id: uid(), desc: "LAWYER FEES", amount: "800" }], bank: "", acct: "" });
+  const blank = () => ({ funder: "FINPRO", name: "", tel: "", date: today(), months: "3", interest: "30", basic: "", settlement: [{ id: uid(), desc: "", acc: "", amount: "" }], charges: [{ id: uid(), desc: "MAJIKAN & VERIFY", amount: "" }, { id: uid(), desc: "LAWYER FEES", amount: "800" }], bank: "", acct: "", tbNew: true });
   const submit = async () => {
     if (!form.name.trim()) { alert("请填 NAME"); return; }
     setBusy(true);
-    const rec = { ...form, name: form.name.trim().toUpperCase(), tel: lfTel(form.tel), settlement: (form.settlement || []).filter(x => x.desc || x.acc || x.amount), charges: (form.charges || []).filter(x => x.desc || x.amount) };
+    const rec = { ...form, ...(form.id ? {} : { tbNew: true }), name: form.name.trim().toUpperCase(), tel: lfTel(form.tel), settlement: (form.settlement || []).filter(x => x.desc || x.acc || x.amount), charges: (form.charges || []).filter(x => x.desc || x.amount) };
     const calc = await lsCompute(rec);
     const out = { ...rec, ...(calc ? { calc, settleTotal: calc.totA, funderFee: calc.intAmt } : {}), updatedAt: Date.now(), updatedBy: me };
     if (rec.id) save(items.map(x => x.id === rec.id ? out : x)); else save([{ ...out, id: uid(), by: me, at: Date.now() }, ...items]);
