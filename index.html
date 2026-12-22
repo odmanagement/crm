@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222155000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222160500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2521,7 +2521,7 @@ const FORMS_TOOLS = [{
 }];
 const HTML_TOOLS = FORMS_TOOLS;
 /* Agreement 页面（从 Forms 搬出来）：跟 Costing 一样的列表 */
-const FORM_FILE_VER = "634";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
+const FORM_FILE_VER = "635";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
 const AGREE_TOOLS = [{ name: "Finpro Agreement", file: "FINPRO_AGREEMENT.html", grp: "agree_finpro" }, { name: "Future Agreement", file: "FUTURE_AGREEMENT.html", grp: "agree_future" }];
 /* 别人（例如老板）改了我建的存档 → 提醒原本建的人（同一份 10 分钟内只提醒一次） */
 const _editNoticeAt = {};
@@ -6649,7 +6649,9 @@ function lfStat(r) {
   const a = r2((r.settlement || []).reduce((t, x) => t + lsNum(x.amount), 0));
   const b = r2(epf + socso + (r.charges || []).reduce((t, x) => t + lsNum(x.amount), 0));
   const principal = r2(a + b), pct = lsNum(r.interest), intAmt = r2(principal * pct / 100);
-  return { m, pcbAuto, epfAuto, socAuto, epf, socso, a, b, principal, pct, intAmt, grand: r2(principal + intAmt), tobank: r2(b + intAmt) };
+  /* TOTAL TO BANK IN CLIENT'S ACCT = 30% 的数目（FUNDER FEE）+ MAJIKAN & VERIFY + LAWYER FEE（22/12/2026 改；EPF / SOCSO 不算） */
+  const mvLaw = r2((r.charges || []).filter(x => /MAJIKAN|VERIFY|LAWYER/i.test(String(x.desc || ""))).reduce((t, x) => t + lsNum(x.amount), 0));
+  return { m, pcbAuto, epfAuto, socAuto, epf, socso, a, b, principal, pct, intAmt, grand: r2(principal + intAmt), tobank: r2(intAmt + mvLaw) };
 }
 function lsForceFunder(win, r) {
   const fut = String((r && r.funder) || "").trim().toUpperCase() === "FUTURE"; if (!win || !win.document) return;

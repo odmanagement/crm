@@ -140,7 +140,7 @@ const parse = s => parseFloat(String(s).replace(/,/g,''))||0;
 
 function rowHTML(name='', amt='') {
   return `<div class="row">
-    <div class="name"><input value="${name}" placeholder="Description"></div>
+    <div class="name"><input value="${name}" oninput="calc()" placeholder="Description"></div>
     <div class="amt"><input class="num" value="${amt}" oninput="calc()" onblur="fmtInput(this)" placeholder="0.00"></div>
     <button class="del" onclick="this.parentElement.remove();calc()">×</button>
   </div>`;
@@ -277,8 +277,13 @@ function calc(){
   document.getElementById('intAmt').textContent=fmt(intAmt);
   const grand=r2(principal+intAmt);
   document.getElementById('grand').textContent=fmt(grand);
-  // to bank = Part B total + interest amount
-  document.getElementById('tobank').textContent=fmt(r2(b+intAmt));
+  // to bank = 30% interest amount + MAJIKAN & VERIFY + LAWYER FEE（EPF / SOCSO 不算）
+  let mv=0;
+  document.querySelectorAll('#chargesTop .row, #chargesBottom .row').forEach(rw=>{
+    const n=rw.querySelector('.name input'), v=rw.querySelector('.amt input');
+    if(n && v && /MAJIKAN|VERIFY|LAWYER/i.test(n.value||'')) mv+=parse(v.value);
+  });
+  document.getElementById('tobank').textContent=fmt(r2(intAmt+mv));
 }
 function toggleChk(el, otherId){
   if(el.textContent==='✓'){ el.textContent=''; }
