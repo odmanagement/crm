@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222162500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222171500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4856,6 +4856,31 @@ function CRM({ onLogout, currentUser }) {
     const withHist = entries.length ? { ...c, history: [...entries, ...(c.history || [])].slice(0, 300) } : c;
     persist(clients.map(x => x.id === c.id ? withHist : x));
   };
+  /* Car Costing（CAR_SALES_QUOTATION）每一页的 FINANCING + LOAN AMOUNT → 那个顾客 Car Loan 同一家银行的 Amount 跟着填
+     （空的才填；之前是跟 Costing 填的 → Costing 改了也跟着改；自己在 Car Loan 改过别的数目 → 不动） */
+  const [ccDrafts, , ccFresh] = useCloudList("form_drafts");
+  React.useEffect(() => { if (loading || !ccFresh || READONLY_USERS.includes(currentUser) || !(clients || []).length) return; try {
+    const carK = v => { const t = String(v || "").trim().toUpperCase().replace(/\s+/g, " "); if (!t) return ""; if (/^AEON/.test(t)) return "AEON CREDIT"; if (/^(AMB|AM ?BANK)/.test(t)) return "AMBANK"; if (/^(PBB|PUBLIC)/.test(t)) return "PBB"; if (/^(HLB|HONG LEONG)/.test(t)) return "HLB"; if (/^CIMB/.test(t)) return "CIMB"; if (/^X ?-?STAR/.test(t)) return "X STAR"; if (/^OE/.test(t)) return "OE CAPITAL"; if (/MUAMALAT/.test(t)) return "MUAMALAT";
+      const m = CAR_BANKS.find(x => x[0] === t || x[1] === t); return m ? m[0] : ""; };
+    const newest = {};
+    (ccDrafts || []).filter(d => d && !d.deleted && /^CAR_SALES_QUOTATION\.html$/i.test(d.file || "")).forEach(d => { const nm = rnNorm(carClientName(d)); if (!nm || nm.length < 3) return; if (!newest[nm] || (d.at || 0) > (newest[nm].at || 0)) newest[nm] = d; });
+    let changed = false;
+    const next = clients.map(c => { if (!c) return c; const nm = rnNorm(c.name), d = newest[nm]; if (!d) return c;
+      if (clients.filter(x => x && rnNorm(x.name) === nm).length !== 1) return c;
+      const li = (c.loans || []).findIndex(l => l && l.type === "car"); if (li < 0) return c;
+      let loan = c.loans[li], lch = false;
+      const pages = (d.native && d.native.data && d.native.data.pages) || [];
+      pages.forEach(pg => { const inp = (pg && pg.inputs) || [], k = carK(inp[9]), amt = lsAmt(inp[5]); if (!k || !(amt > 0)) return;
+        const banks = loan.banks || [], bi = banks.findIndex(b => b && carK(b.bank) === k), val = amt.toLocaleString("en-US", { maximumFractionDigits: 2 });
+        if (bi < 0) { loan = { ...loan, banks: [...banks, { bank: k, officer: "", status: "", amount: val, date: "", dis: "", costSync: amt }] }; lch = true; return; }
+        const b = banks[bi], cur = lsAmt(b.amount);
+        if (cur === amt) { if (b.costSync !== amt && !b.amount) return; return; }
+        const mine = !String(b.amount || "").trim() || (b.costSync != null && cur === b.costSync);
+        if (!mine) return;
+        loan = { ...loan, banks: banks.map((x, i) => i === bi ? { ...x, amount: val, costSync: amt } : x) }; lch = true; });
+      if (!lch) return c; changed = true; return { ...c, loans: c.loans.map((l, i) => i === li ? loan : l) }; });
+    if (changed) persist(next);
+  } catch (e) { console.warn("car costing → car loan", e); } }, [loading, ccFresh, ccDrafts, clients]);
   const importSeed = () => {
     const existing = new Set(clients.map(c => c.name));
     const toAdd = SEED.filter(c => !existing.has(c.name)).map(c => ({
