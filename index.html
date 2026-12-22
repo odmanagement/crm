@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222175000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14913,6 +14913,7 @@ function TypePage({
   const [q, setQ] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
   const [pgFilter, setPgFilter] = useState("all");   /* Personal / Car：分类 Pending Sign / Pending Disbursement（银行后面那个选单） */
+  const [showHold, setShowHold] = useState(false);   /* ON HOLD：客户里按了 ⏸ ON HOLD 的 → 搬去这边 */
   const [showClosed, setShowClosed] = useState(false);   /* Personal / Car：CLOSING = 点了号码（紫色）已经 Close 的 */
   const [sumYr, setSumYr] = useState(new Date().getFullYear());   /* 上面的年份（◀ 2026 ▶）：CLOSING 也跟着这个年份 */
   const closeYr = String(sumYr), setCloseYr = y => setSumYr(+y);
@@ -14931,6 +14932,8 @@ function TypePage({
   });
   /* 主页面的数目（Total / COLLECT / APPROVED / 每个月）：搬去 CLOSING 的也继续算，不会变；CLOSING 那边只算 CLOSING 的 */
   const statRows = isP && showClosed ? rows.filter(r => !!r.loan.closedMark && clYear(r.loan) === curClYr) : rows.slice();
+  if (!(isP && showClosed)) for (let i = rows.length - 1; i >= 0; i--) { if (showHold ? !rows[i].loan.hold : !!rows[i].loan.hold) rows.splice(i, 1); }
+  const holdN = clients.reduce((n, c) => n + (c.loans || []).filter(l => l.type === type && l.hold && !l.closedMark).length, 0);
   for (let i = rows.length - 1; i >= 0; i--) { const r = rows[i]; if (isP && (showClosed ? !(r.loan.closedMark && clYear(r.loan) === curClYr) : !!r.loan.closedMark)) rows.splice(i, 1); }
   /* Personal / Car：总数只算 Approved + Disbursed 的银行；House 照旧 */
   /* House Loan：跟着 Date 排（旧到新）；没日期的放最后 */
@@ -14972,7 +14975,11 @@ React.createElement(LoanSumBar, { rows: statRows, yr: sumYr, setYr: setSumYr }),
   onClick: onNew
 }, /*#__PURE__*/React.createElement(Plus, {
   size: 16
-}), " New Client"), isP && React.createElement("button", {
+}), " New Client"), !(isP && showClosed) && (holdN > 0 || showHold) && React.createElement("button", {
+  onClick: () => setShowHold(v => !v),
+  title: showHold ? "回去主页面" : "看 ON HOLD 的客户",
+  style: { ...S.addBtn, background: showHold ? "linear-gradient(135deg,#f97316,#c2410c)" : "#fff", color: showHold ? "#fff" : "#c2410c", border: "2px solid #f97316", boxShadow: "none", whiteSpace: "nowrap" }
+}, showHold ? "← BACK" : "⏸ ON HOLD", " (", showHold ? clients.reduce((n, c) => n + (c.loans || []).filter(l => l.type === type && !l.hold && !l.closedMark).length, 0) : holdN, ")"), isP && !showHold && React.createElement("button", {
   onClick: () => setShowClosed(v => !v),
   title: showClosed ? "回去还没 Close 的" : "看已经 Close 的（紫色号码）",
   style: { ...S.addBtn, background: showClosed ? "linear-gradient(135deg,#7c3aed,#6b21a8)" : "#fff", color: showClosed ? "#fff" : "#7c3aed", border: "2px solid #7c3aed", boxShadow: "none", whiteSpace: "nowrap" }
@@ -16625,7 +16632,13 @@ function Detail({
       LOAN_STAFF_HL.map(([k, lb, col]) => React.createElement("button", { key: k, onClick: () => { onUpdate({ ...client, hStaff: k, flag: false }); setStaffMenu(false); },
         style: { border: client.hStaff === k ? "2px solid #1e293b" : "1px solid #e2e8f0", background: col, borderRadius: 8, padding: "6px 10px", fontWeight: 900, fontSize: 12.5, cursor: "pointer", textAlign: "left", fontFamily: "inherit" } }, (client.hStaff === k ? "✓ " : "") + lb)),
       (client.hStaff || client.flag) && React.createElement("button", { onClick: () => { onUpdate({ ...client, hStaff: null, flag: false }); setStaffMenu(false); },
-        style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 8, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer", color: "#64748b", fontFamily: "inherit" } }, "✕ 没有颜色"))), /*#__PURE__*/React.createElement("button", {
+        style: { border: "1px solid #e2e8f0", background: "#fff", borderRadius: 8, padding: "6px 10px", fontWeight: 800, fontSize: 12, cursor: "pointer", color: "#64748b", fontFamily: "inherit" } }, "✕ 没有颜色"))),
+    /* ⏸ ON HOLD：这种 Loan 搬去 Loan 页面的「ON HOLD」那边；再按一次 = 搬回来 */
+    (() => { const ty = onlyType || (((client.loans || [])[0] || {}).type) || "personal", ls = (client.loans || []).filter(l => l && l.type === ty); if (!ls.length) return null; const on = ls.some(l => l.hold);
+      return React.createElement("button", { title: on ? "搬回主页面（取消 ON HOLD）" : "ON HOLD：搬去 " + String(ty).toUpperCase() + " Loan 的「ON HOLD」那边",
+        style: { ...S.iconBtn, width: "auto", padding: "0 10px", gap: 4, fontWeight: 900, fontSize: 12, color: on ? "#fff" : "#c2410c", background: on ? "linear-gradient(135deg,#f97316,#c2410c)" : "#fff7ed", borderColor: "#fdba74" },
+        onClick: () => { const me0 = canonUser(window.__crmUser || ""); if (!me0 || READONLY_USERS.includes(me0)) return;
+          onUpdate({ ...client, loans: (client.loans || []).map(l => l && l.type === ty ? (on ? (({ hold, ...rest }) => rest)(l) : { ...l, hold: { by: me0, at: Date.now() } }) : l) }); } }, on ? "▶ 取消 HOLD" : "⏸ ON HOLD"); })(), /*#__PURE__*/React.createElement("button", {
     style: S.iconBtn,
     onClick: () => setShowHist(true),
     title: "\u4FEE\u6539\u5386\u53F2 / History"
