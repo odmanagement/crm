@@ -931,8 +931,8 @@ const bankStatusStyle = status => {
 /* Loan 的 ★：哪个 staff 处理 → 名字的颜色（以前的 ★ 没选人 = 荧光绿 / Personal 粉红） */
 const LOAN_STAFF_HL = [["money", "MONEY", "#fde047"], ["alice", "ALICE", "#c4b5fd"], ["lucas", "LUCAS", "#b6ff3b"], ["joey", "JOEY", "#fdba74"], ["vv", "VV", "#f9a8d4"]];
 /* ★ 每种 Loan 分开：House 的 ★ 只在 House 显示，Car 的只在 Car（c.hStaffT[type]；以前的 c.hStaff 当作全部） */
-const loanStaff = (c, type) => { if (!c) return ""; const T = c.hStaffT || {}; if (type && Object.prototype.hasOwnProperty.call(T, type)) return T[type] || ""; return type === "car" ? "" : c.hStaff || ""; };   /* Car：以前的 highlight 全部清掉，只看 Car 自己的 ★ */
-const loanHl = (c, l) => { if (!c) return null; const sf = loanStaff(c, l && l.type), st = sf && LOAN_STAFF_HL.find(x => x[0] === sf); if (st) return st[2]; if (sf) return null; const T = c.hStaffT || {}; if (l && (l.type === "car" || Object.prototype.hasOwnProperty.call(T, l.type))) return null; return c.flag ? (l && l.type === "personal" ? "#f9a8d4" : "#b6ff3b") : null; };
+const loanStaff = (c, type) => { if (!c) return ""; const T = c.hStaffT || {}; if (type && Object.prototype.hasOwnProperty.call(T, type)) return T[type] || ""; return type === "car" || type === "house" ? "" : c.hStaff || ""; };   /* House 也一样：只看 House 自己的 ★（Personal 的黄色不会跟过来） */   /* Car：以前的 highlight 全部清掉，只看 Car 自己的 ★ */
+const loanHl = (c, l) => { if (!c) return null; const sf = loanStaff(c, l && l.type), st = sf && LOAN_STAFF_HL.find(x => x[0] === sf); if (st) return st[2]; if (sf) return null; const T = c.hStaffT || {}; if (l && (l.type === "car" || l.type === "house" || Object.prototype.hasOwnProperty.call(T, l.type))) return null; return c.flag ? (l && l.type === "personal" ? "#f9a8d4" : "#b6ff3b") : null; };
 const houseApproved = l => !!l && (["approved", "disbursed"].includes(l.stage) || (l.banks || []).some(b => b.status === "approved" || b.status === "disbursed"));
 /* House 有结果了（Approved / Rejected）→ 等着的 Personal / Car 可以开了 */
 const houseReleased = l => houseApproved(l) || (!!l && l.stage === "rejected");
@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222175500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222180500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14995,7 +14995,7 @@ React.createElement(LoanSumBar, { rows: statRows, yr: sumYr, setYr: setSumYr }),
   active: stageFilter === "all",
   onClick: () => setStageFilter("all"),
   label: "All Stages"
-}), STAGES.map(s => {
+}), STAGES.filter(s => s.id !== "lead" && s.id !== "docs").map(s => {   /* NEW / COLLECTING DOCS 不用显示 */
   const n = clients.flatMap(c => c.loans || []).filter(l => l.type === type && l.stage === s.id).length;
   return /*#__PURE__*/React.createElement(Chip, {
     key: s.id,
