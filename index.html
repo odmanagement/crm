@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222174000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222174500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -13846,7 +13846,9 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
       const client = gv("fName") || open.draft.title; if (client) dtLinkAgreement({ client, agent: gv("fAgent"), draftId: open.draft.id, form: open.tool.name, by: currentUser });
     } catch (e) {} }, 600);
     if (noLib && open && open.draft && !draftCanEdit(((drafts || []).find(x => x && x.id === open.draft.id) || open.draft), canonUser(currentUser || ""))) setTimeout(() => { try {
-      const st = d.createElement("style"); st.id = "crm-viewonly"; st.textContent = "button:not(.allow-view),.del,.addrow,.btn-additem,[onclick]{pointer-events:none !important;opacity:.45} input,textarea,select{pointer-events:none !important;background:transparent !important} .phead-toggle{pointer-events:auto !important;opacity:1}"; d.head.appendChild(st);
+      const st = d.createElement("style"); st.id = "crm-viewonly"; st.textContent = "button:not(.allow-view),.del,.addrow,.btn-additem,[onclick]:not(.allow-view){pointer-events:none !important;opacity:.45} input,textarea,select{pointer-events:none !important;background:transparent !important} .phead-toggle{pointer-events:auto !important;opacity:1}"; d.head.appendChild(st);
+      /* 只能看也可以：复制全部 / Agent Copy / Final Copy / Print */
+      d.querySelectorAll("button[onclick]").forEach(b => { if (/copyAll|copyInfo|agentFinalCopy|finalCopy|print\(/.test(b.getAttribute("onclick") || "")) b.classList.add("allow-view"); });
       d.querySelectorAll("input,textarea,select").forEach(el => { if (el.readOnly || el.disabled) return; el.setAttribute("data-crm-ro", "1"); el.readOnly = true; if (el.tagName === "SELECT" || el.type === "checkbox" || el.type === "radio" || el.type === "file") el.disabled = true; });
     } catch (e) {} }, 200);
     setTimeout(() => { baseRef.current = JSON.stringify(currentVals()); }, 150);
