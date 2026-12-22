@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222181000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222181500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4439,6 +4439,7 @@ function CRM({ onLogout, currentUser }) {
     const fl = fresh.filter(n => !n.sticky); if (fl.length) crmLoudAlert(fl[fl.length - 1], go(fl[fl.length - 1]));
   }, [notices]);
   window.__crmGoPage = pg => { setOpenId(null); setPage(pg); };
+  window.__crmClients = clients;
   window.__crmOpenClient = (cid, type) => { if (["house", "car", "personal"].includes(type)) setPage(type); setOpenId(cid); };
   const noticeForDone = m => {
     if (m) addDoneLog(m);
@@ -13418,7 +13419,7 @@ function CrmPeopleLink({ currentUser }) {
           o[s.k].length ? o[s.k].map(it => row(s, it)) : h("div", { style: { fontSize: 12, color: "#94a3b8", marginTop: 2 } }, "还没有"))),
         !ro && CP_SRC.some(s => !o[s.k].length && s.k !== "rc") && h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 6 } }, "按「＋ 开一个」：Bank Statement 直接开好；Lending / Agreement / PL / Car 会打开新表格，名字已经填好，填完资料按保存。"))));
 }
-function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen }) {
+function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen, hlId }) {
   const h = React.createElement;
   const me = canonUser(currentUser || "");
   const files = tools.map(t => t.file);
@@ -13562,8 +13563,8 @@ function CostingTable({ drafts, fresh, tools, currentUser, saveDrafts, onOpen })
           const isDone = hasCar && !!d.done;   /* Car Costing：按了 Done → 整行紫色 */
           const isBad = !hasCar && !!d.bad;   /* 跑了、钱收不回 → 整行红色 */
           const isCl = !hasCar && !!d.closing;   /* Closing 打勾 → 整行浅红、锁死 */
-          const bg = isBad ? { background: "#fecaca", borderColor: "#fca5a5" } : isCl ? { background: "#ffe4e6", borderColor: "#fecdd3" } : isDone ? { background: "#ede9fe", borderColor: "#ddd6fe" } : closed ? { background: "#ede9fe", borderColor: "#ddd6fe" } : {};   /* 付清了（Balance 0）→ 整行紫色 */
-          return h("tr", { key: d.id, className: isBad ? "cz-bad" : (isDone || closed) ? "cz-done" : undefined, title: isBad ? "跑了 · 钱收不回 · " + String(d.bad.by || "").toUpperCase() + " · " + new Date(d.bad.at || 0).toLocaleDateString("en-GB") : isDone ? "DONE（" + carDoneType(d).toUpperCase() + "）· " + String(d.done.by || "").toUpperCase() + " · " + new Date(d.done.at || 0).toLocaleDateString("en-GB") : closed ? "已付清 · CLOSING" : undefined },
+          const bg = hlId === d.id ? { background: "#fef08a", borderColor: "#facc15" } : isBad ? { background: "#fecaca", borderColor: "#fca5a5" } : isCl ? { background: "#ffe4e6", borderColor: "#fecdd3" } : isDone ? { background: "#ede9fe", borderColor: "#ddd6fe" } : closed ? { background: "#ede9fe", borderColor: "#ddd6fe" } : {};   /* 付清了（Balance 0）→ 整行紫色 */
+          return h("tr", { key: d.id, "data-cost-id": d.id, style: hlId === d.id ? { outline: "3px solid #f59e0b", outlineOffset: -3 } : undefined, className: isBad ? "cz-bad" : (isDone || closed) ? "cz-done" : undefined, title: isBad ? "跑了 · 钱收不回 · " + String(d.bad.by || "").toUpperCase() + " · " + new Date(d.bad.at || 0).toLocaleDateString("en-GB") : isDone ? "DONE（" + carDoneType(d).toUpperCase() + "）· " + String(d.done.by || "").toUpperCase() + " · " + new Date(d.done.at || 0).toLocaleDateString("en-GB") : closed ? "已付清 · CLOSING" : undefined },
             h("td", { style: { ...td, ...bg, ...bg } }, h("button", { onClick: () => onOpen(t, d), style: { border: "none", background: "linear-gradient(135deg,#ef4444,#b91c1c)", color: "#fff", borderRadius: 999, padding: "5px 12px", fontWeight: 900, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" } }, "📄 PDF")),
             h("td", { style: { ...td, ...bg, fontWeight: 700 } }, m.agent || "—"),
             h("td", { style: { ...td, ...bg, fontWeight: 900, cursor: "pointer" }, onClick: () => onOpen(t, d) }, m.client || d.title || "—", cpBtn(h, cpDraftName(d) || m.client || d.title), tools.length > 1 && (() => { const k = /FUTURE/i.test(d.file) ? ["FUTURE", "#ea580c"] : /FINPRO/i.test(d.file) ? ["FINPRO", "#2563eb"] : /^PL_/i.test(d.file) ? ["PL", "#7c3aed"] : [t.name, "#64748b"]; return h("div", null, h("span", { style: { display: "inline-block", marginTop: 3, borderRadius: 999, padding: "1px 9px", fontSize: 10.5, fontWeight: 900, color: "#fff", background: k[1], letterSpacing: .3 } }, k[0])); })()),
@@ -14126,6 +14127,15 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     return () => { window.__crmFormSave = null; };
   }, [open && open.draft && open.draft.id, viewOnly]);
   const tryClose = () => { if (!viewOnly && dirty()) setAsk(true); else setOpen(null); };
+  /* 关掉 Costing（按 ✕）→ 列表里那一排 highlight，知道刚才看的是哪个客户 */
+  const [costHl, setCostHl] = React.useState(null), lastOpenRef = React.useRef(null);
+  React.useEffect(() => { if (open && open.draft) { lastOpenRef.current = open.draft.id; setCostHl(null); } else if (!open && lastOpenRef.current) { const id = lastOpenRef.current; lastOpenRef.current = null; setCostHl(id);
+      setTimeout(() => { try { const el = document.querySelector('tr[data-cost-id="' + id + '"]'); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} }, 200); } }, [open && open.draft && open.draft.id, !!open]);
+  /* 这份 Costing 的客户在 Personal Loan 有 → 「← Personal Loan」按回去那个客户 */
+  const plClient = (() => { if (!noLib || !open || !open.draft || !/COSTING_PART/i.test(open.tool.file || "")) return null;
+    const nk = costKeyName(liveDraft || open.draft); if (!nk) return null;
+    const L = (window.__crmClients || []).filter(c => c && (c.loans || []).some(l => l && l.type === "personal") && String(c.name || "").trim().toUpperCase().replace(/\s+/g, " ") === nk);
+    return L.length === 1 ? L[0] : null; })();
   const delDraft = d => { if (!window.confirm("删除这份存档？" + (/AGREEMENT/i.test(d.file || "") ? "\n\n⚠ 连着的 Closing 也会一起删除。" : ""))) return; if (d.native) nativeDelete(d.file, d.title); saveDrafts((drafts || []).filter(x => x.id !== d.id)); czAgreementDeleted(d); };
   /* Forms 的文件库：不放 Costing（PL / Car）和 Lending Sheet 的存档，那些在自己的页面 */
   const LIB_SKIP = ["FINPRO_COSTING_PART.html", "FUTURE_COSTING_PART.html", "PL_COSTING_PART.html", "CAR_SALES_QUOTATION.html", "LEANDING_SHEET.html", "FINPRO_AGREEMENT.html", "FUTURE_AGREEMENT.html"];
@@ -14159,7 +14169,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
       tools.map(t => h("button", { key: t.file, style: card, onClick: () => setOpen({ tool: t, draft: null }) },
         icon("#eef2ff", "#4f46e5", h(Folder, { size: 20, color: "#4f46e5" })),
         h("div", { style: { flex: 1, minWidth: 0 } }, h("div", { style: { fontWeight: 700, fontSize: 14 } }, t.name), h("div", { style: { fontSize: 12, color: "#94a3b8", marginTop: 2 } }, "Open · 新的一份"))))),
-    noLib && h(CostingTable, { drafts: drafts || [], fresh: draftsFresh, tools, currentUser, saveDrafts, onOpen: (t, d) => setOpen({ tool: t, draft: d }) }),
+    noLib && h(CostingTable, { drafts: drafts || [], fresh: draftsFresh, tools, currentUser, saveDrafts, hlId: costHl, onOpen: (t, d) => setOpen({ tool: t, draft: d }) }),
 
     pasteBox !== null && h("div", { onClick: () => setPasteBox(null), style: { position: "fixed", inset: 0, zIndex: 300, background: "rgba(15,15,40,.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 } },
       h("div", { onClick: e => e.stopPropagation(), style: { width: "100%", maxWidth: 560, background: "#fff", borderRadius: 18, overflow: "hidden" } },
@@ -14197,6 +14207,8 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
             h("div", { style: { fontWeight: 900, fontSize: 15, color: "#1e1b4b" } }, open.tool.name),
             h("div", { style: { fontSize: 12, color: "#94a3b8", fontWeight: 600 } }, open.draft ? "存档：" + (open.draft.title || "(未命名)") + " · " + fmtT(open.draft.at) : "新的一份（还没存档）")),
           msg && h("span", { style: { color: "#16a34a", fontWeight: 800, fontSize: 13 } }, msg),
+          plClient && h("button", { title: "回去 Personal Loan 的「" + plClient.name + "」", onClick: () => { const cid = plClient.id; if (!viewOnly && dirty() && !window.confirm("还没存档，确定要离开？")) return; setOpen(null); setTimeout(() => { try { window.__crmOpenClient && window.__crmOpenClient(cid, "personal"); } catch (e) {} }, 50); },
+            style: { border: "1px solid #c4b5fd", background: "#f5f3ff", color: "#6d28d9", borderRadius: 10, padding: "7px 12px", fontWeight: 900, fontSize: 12.5, cursor: "pointer", whiteSpace: "nowrap" } }, "← Personal Loan"),
           viewOnly && h("span", { title: "只有 Admin 才能更改", style: { background: "#f1f5f9", color: "#475569", border: "1px solid #e2e8f0", borderRadius: 10, padding: "7px 12px", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" } }, "👁 只能看 · ADMIN " + String((liveDraft || open.draft).by || "").toUpperCase() + " · 你：" + String(canonUser(currentUser || "") || "?").toUpperCase()),
           /* 只有老板（Lucas）可以换这份的 Admin：换了以后那个 Admin 就可以直接改 */
           open.draft && isMissionBoss(canonUser(currentUser || "")) && h("label", { title: "老板：换给哪个 Admin 改", style: { display: "flex", alignItems: "center", gap: 6, background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 10, padding: "4px 8px 4px 12px", fontWeight: 800, fontSize: 12.5, color: "#4338ca", whiteSpace: "nowrap" } }, "✏️ ADMIN",
