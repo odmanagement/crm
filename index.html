@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222161500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222162000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1893,11 +1893,17 @@ const DC_SLOTS = [["app", "Application Form", "#0f766e", "申请表格"], ["ic",
 const DC_FIELDS = [["name", "名字", "t"], ["ic", "IC", "t"], ["company", "公司", "t"], ["acc", "Bank Acc", "t"], ["ym", "月份 (YYYY-MM)", "t"], ["gross", "Gross / Total Earning", "n"], ["epf", "EPF 员工", "n"], ["repf", "EPF 雇主", "n"], ["socso", "SOCSO 员工", "n"], ["rsocso", "SOCSO 雇主", "n"], ["eis", "EIS 员工", "n"], ["reis", "EIS 雇主", "n"], ["pcb", "PCB", "n"], ["ded", "Total Deduction", "n"], ["net", "Net Pay", "n"]];
 
 /* MyKad：IC 号码 + 名字（号码下面第一行全大写、没有数字的就是名字） */
-const DC_IC_BAD = /MALAYSIA|KAD|PENGENALAN|IDENTITY|CARD|MYKAD|WARGANEGARA|LELAKI|PEREMPUAN|ISLAM|BUDDHA|KRISTIAN|HINDU|AGAMA|JALAN|TAMAN|LORONG|KAMPUNG|NO\b|LOT\b|BLOK|PERSIARAN|SELANGOR|JOHOR|KEDAH|PERAK|PAHANG|KELANTAN|TERENGGANU|MELAKA|SABAH|SARAWAK|PERLIS|PULAU|PINANG|NEGERI|SEMBILAN|KUALA|LUMPUR|PUTRAJAYA|LABUAN/;
-const dcParseIC = text => { const lines = String(text || "").toUpperCase().split(/\n/).map(l => l.replace(/[^A-Z0-9@'\/\-. ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean), f = {};
+const DC_IC_BAD = /MALAYSIA|KAD|PENGENALAN|IDENTITY|CARD|MYKAD|WARGANEGARA|LELAKI|PEREMPUAN|ISLAM|BUDDHA|KRISTIAN|HINDU|AGAMA|JALAN|TAMAN|LORONG|KAMPUNG|NO\b|LOT\b|BLOK|PERSIARAN|SELANGOR|JOHOR|KEDAH|PERAK|PAHANG|KELANTAN|TERENGGANU|MELAKA|SABAH|SARAWAK|PERLIS|PULAU|PINANG|NEGERI|SEMBILAN|KUALA|LUMPUR|PUTRAJAYA|LABUAN|TEMPOH|VALIDITY|TERHAD|TIDAK|BERLAKU|TARIKH|\bDATE\b|EXPIRY|LAHIR|BIRTH|ALAMAT|ADDRESS|\bNAMA\b|\bNAME\b|JABATAN|PENDAFTARAN|PENGARAH|SIGNATURE|TANDATANGAN|PERMANENT|RESIDENT|KERAJAAN|GOVERNMENT|REPUBLIC|PASSPORT|PASPORT|NATIONALITY|\bSEX\b|JANTINA|CTOS|REPORT|LAPORAN|CREDIT|BANK|STATEMENT|SDN|BHD|BERHAD|PAYSLIP|SALARY|GAJI/;
+const dcParseIC = (text, hint) => { const lines = String(text || "").toUpperCase().split(/\n/).map(l => l.replace(/[^A-Z0-9@'\/\-. ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean), f = {};
   f.ic = dcFindIC(lines.join("\n")); const at = f.ic ? lines.findIndex(l => dcDigits(l).includes(dcDigits(f.ic))) : -1;
   const ok = l => /^[A-Z@'\/\-. ]+$/.test(l) && l.replace(/[^A-Z]/g, "").length >= 5 && l.split(" ").filter(w => w.length >= 2).length >= 2 && !DC_IC_BAD.test(l);
-  for (let i = at >= 0 ? at + 1 : 0; i < lines.length; i++) if (ok(lines[i])) { let n = lines[i]; if (lines[i + 1] && ok(lines[i + 1]) && /\b(BIN|BINTI|A\/L|A\/P|AL|AP)$/.test(n)) n += " " + lines[i + 1]; f.name = n.replace(/\s+/g, " ").trim(); break; }
+  /* 全部可能是名字的行都拿出来；有 Payslip 的名字 → 选最像的那行（不会再拿到 IC 背面的字） */
+  const cands = []; const pushC = i => { let n = lines[i]; if (lines[i + 1] && ok(lines[i + 1]) && /\b(BIN|BINTI|A\/L|A\/P|AL|AP)$/.test(n)) n += " " + lines[i + 1]; cands.push(n.replace(/\s+/g, " ").trim()); };
+  for (let i = at >= 0 ? at + 1 : 0; i < lines.length; i++) if (ok(lines[i])) pushC(i);
+  if (at > 0) for (let i = 0; i < at; i++) if (ok(lines[i])) pushC(i);
+  const H = (hint || []).filter(Boolean);
+  if (H.length && cands.length) { let best = "", bs = 0; cands.forEach(c => H.forEach(hn => { const sc = Math.max(dcNameScore(c, hn) || 0, dcNameScore(hn, c) || 0); if (sc > bs) { bs = sc; best = c; } })); f.name = bs >= 0.5 ? best : cands[0]; }
+  else if (cands.length) f.name = cands[0];
   return f; };
 const dcRunChecks = (files, web, icInfo) => {
   const out = []; const add = (sec, st, title, detail) => out.push({ sec, st, title, detail });
@@ -2157,7 +2163,7 @@ function DocCheckPage({ currentUser }) {
     return from === "unk" ? { ...F, [to]: [...F[to], nx] } : { ...F, [from]: F[from].filter(x => x.id !== id), [to]: [...F[to], nx] }; });
   const busy = !!auto || Object.values(files).some(a => a.some(x => x.text == null));
   const hasAny = Object.values(files).some(a => a.length) || !!String(web.text || "").trim();
-  const icAuto = React.useMemo(() => { const t = (files.ic || []).map(x => x.text || "").join("\n"); return t.trim() ? dcParseIC(t) : {}; }, [files]);
+  const icAuto = React.useMemo(() => { const t = (files.ic || []).map(x => x.text || "").join("\n"); return t.trim() ? dcParseIC(t, (files.ps || []).map(x => x.f && x.f.name)) : {}; }, [files]);
   const [icEdit, setIcEdit] = React.useState({});
   const icInfo = (files.ic || []).length || icEdit.name || icEdit.ic ? { name: (icEdit.name != null ? icEdit.name : icAuto.name || "").trim().toUpperCase(), ic: fmtIC(icEdit.ic != null ? icEdit.ic : icAuto.ic || "") } : null;
   const checks = React.useMemo(() => busy || !hasAny ? [] : dcRunChecks(files, web, icInfo), [files, busy, web.text, web.nob, hasAny, icInfo && icInfo.name, icInfo && icInfo.ic]);
