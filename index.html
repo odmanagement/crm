@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222175000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222175500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14937,9 +14937,11 @@ function TypePage({
   for (let i = rows.length - 1; i >= 0; i--) { const r = rows[i]; if (isP && (showClosed ? !(r.loan.closedMark && clYear(r.loan) === curClYr) : !!r.loan.closedMark)) rows.splice(i, 1); }
   /* Personal / Car：总数只算 Approved + Disbursed 的银行；House 照旧 */
   /* House Loan：跟着 Date 排（旧到新）；没日期的放最后 */
-  if (type === "house") rows.sort((a, b) => tpDateKey(a.loan.date) - tpDateKey(b.loan.date));
+  /* 同一天 / 都没日期 → 照加进去的先后（新加的放下面；客户名单是新的在前面，所以 index 大 = 旧） */
+  rows.forEach((r, i) => { r._i = i; });
+  if (type === "house") rows.sort((a, b) => (tpDateKey(a.loan.date) - tpDateKey(b.loan.date)) || (b._i - a._i));
   /* Personal：也跟着 Date 排（旧到新）——Date 栏 = 最早的银行日期；没日期的放最后 */
-  if (type === "personal") { const pk = l => { const ds = (l.banks || []).map(b => b.date).filter(Boolean).sort(); return tpDateKey(ds[0] || l.date || ""); }; rows.sort((a, b) => pk(a.loan) - pk(b.loan)); }
+  if (type === "personal") { const pk = l => { const ds = (l.banks || []).map(b => b.date).filter(Boolean).sort(); return tpDateKey(ds[0] || l.date || ""); }; rows.sort((a, b) => (pk(a.loan) - pk(b.loan)) || (b._i - a._i)); }
   const total = isP ? statRows.reduce((s, r) => s + (r.loan.banks || []).filter(b => b.status === "approved" || b.status === "disbursed").reduce((x, b) => x + (Number(String(b.amount || 0).replace(/,/g, "")) || 0), 0), 0)
     : rows.reduce((s, r) => s + Number(r.loan.amount || 0), 0);
   const usedBanks = Array.from(new Set(clients.flatMap(c => (c.loans || []).filter(l => l.type === type).flatMap(l => (l.banks || []).map(b => bankKey(b.bank)))).filter(Boolean)));
