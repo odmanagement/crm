@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261222124500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261222130000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8071,6 +8071,98 @@ function crmLoudAlert(n, onGo) {
   } catch (e) {}
 }
 function lfFallbackCopy(v) { try { const ta = document.createElement("textarea"); ta.value = v; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); } catch (_) {} }
+/* ---------- 📄 对银行 Statement：客户的银行 PDF ←→ CRM 的 CREDIT / RECEIVED / CUSTOMER USE / BALANCE ---------- */
+const BSK_MON = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12, MAC: 3, MEI: 5, OGO: 8, OKT: 10, DIS: 12 };
+const bskIso = (y, m, d) => { y = +y; if (y < 100) y += 2000; m = +m; d = +d; return y > 2000 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0") : ""; };
+/* 一行开头的日期：01/12/2026、01-12-26、01 DEC 2026、01DEC、01/12 */
+const bskLineDate = (line, yGuess) => { const t = String(line || "").toUpperCase().slice(0, 28); let m;
+  if ((m = t.match(/^\s*(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/))) return bskIso(m[3], m[2], m[1]);
+  if ((m = t.match(/^\s*(\d{4})-(\d{2})-(\d{2})\b/))) return bskIso(m[1], m[2], m[3]);
+  if ((m = t.match(/^\s*(\d{1,2})\s*[-\s]?(JAN|FEB|MAR|MAC|APR|MAY|MEI|JUN|JUL|AUG|OGO|SEP|OCT|OKT|NOV|DEC|DIS)[A-Z]*\.?[-\s]*(\d{4}|\d{2})?\b/))) return bskIso(m[3] || yGuess, BSK_MON[m[2]], m[1]);
+  if ((m = t.match(/^\s*(\d{1,2})\/(\d{1,2})(?![\/\d])/))) return bskIso(yGuess, m[2], m[1]);
+  return ""; };
+/* 数目 + 后面的 +/-/CR/DR */
+const bskMoneys = line => { const out = []; let m; const re = /(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?!\d)\s*(CR|DR|\+|-)?/gi; const t = String(line || "");
+  while ((m = re.exec(t))) out.push({ v: parseFloat((m[1] + "." + m[2]).replace(/,/g, "")), s: (m[3] || "").toUpperCase(), i: m.index }); return out; };
+const bskParse = text => {
+  const lines = String(text || "").split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean), up = lines.join("\n").toUpperCase();
+  const yr = (up.match(/\b(20\d{2})\b/g) || []).map(Number).sort((a, b) => b - a)[0] || new Date().getFullYear();
+  let opening = null, closing = null; const txs = [];
+  lines.forEach(l => { const U = l.toUpperCase();
+    if (/OPENING BALANCE|BEGINNING BALANCE|BALANCE B\/?F|BAKI AWAL|BALANCE BROUGHT FORWARD|BAKI DIBAWA|PREVIOUS BALANCE|BALANCE FROM PREVIOUS/.test(U)) { const ms = bskMoneys(l); if (ms.length && opening == null) opening = ms[ms.length - 1].v; if (!bskLineDate(l, yr)) return; }
+    if (/CLOSING BALANCE|ENDING BALANCE|BALANCE C\/?F|BAKI AKHIR|BALANCE CARRIED FORWARD|BAKI DIBAWA KE HADAPAN/.test(U)) { const ms = bskMoneys(l); if (ms.length) closing = ms[ms.length - 1].v; return; }
+    if (/TOTAL (DEBIT|CREDIT|WITHDRAWAL|DEPOSIT)|JUMLAH (DEBIT|KREDIT)|^TOTAL\b/.test(U)) return;
+    const dt = bskLineDate(l, yr), ms = bskMoneys(l);
+    if (dt && ms.length) txs.push({ date: dt, desc: l.replace(/^\S+\s*/, "").replace(/(\d{1,3}(?:,\d{3})+|\d+)\.\d{2}\s*(CR|DR|\+|-)?/gi, "").trim(), ms });
+    else if (txs.length && !dt) { const last = txs[txs.length - 1]; if (ms.length && last.ms.length < 2) last.ms = last.ms.concat(ms); else if (!ms.length && last.desc.length < 140) last.desc += " " + l; } });
+  /* 方向：先看余额有没有增加（最准），再看 +/- CR/DR，再看字眼 */
+  let prev = opening; const out = [];
+  txs.forEach(t => { const ms = t.ms; let amt, bal = null, dir = "";
+    if (ms.length >= 2) { bal = ms[ms.length - 1].v; amt = ms[ms.length - 2]; } else amt = ms[0];
+    const a = amt.v;
+    if (prev != null && bal != null && Math.abs(Math.abs(bal - prev) - a) < 0.015) dir = bal > prev ? "in" : "out";
+    if (!dir && /CR|\+/.test(amt.s)) dir = "in"; if (!dir && /DR|-/.test(amt.s)) dir = "out";
+    if (!dir) dir = /CREDIT|DEPOSIT|SALARY|GAJI|IBG CR|TRANSFER FROM|TRF FROM|INWARD|REFUND|INTEREST|PROFIT|DUITNOW CR|CR ADVICE/i.test(t.desc) ? "in" : "out";
+    if (bal != null) prev = bal; else if (prev != null) prev = dir === "in" ? prev + a : prev - a;
+    out.push({ date: t.date, desc: t.desc.slice(0, 90), amt: a, dir, bal }); });
+  if (closing == null) { const lb = out.map(x => x.bal).filter(x => x != null); if (lb.length) closing = lb[lb.length - 1]; }
+  const ds = out.map(x => x.date).sort();
+  return { txs: out, opening, closing, from: ds[0] || "", to: ds[ds.length - 1] || "" };
+};
+const bskDays = (a, b) => Math.abs((new Date(a) - new Date(b)) / 864e5);
+/* CRM 的一笔 ↔ 银行同方向、同数目、日期差 7 天内 */
+const bskMatch = (crm, txs, dir) => { const used = new Set(), res = crm.map(c => { let best = -1, bd = 99;
+    txs.forEach((t, i) => { if (used.has(i) || t.dir !== dir || Math.abs(t.amt - c.amt) > 0.009) return; const dd = c.date && t.date ? bskDays(c.date, t.date) : 0; if (dd <= 7 && dd < bd) { bd = dd; best = i; } });
+    if (best >= 0) used.add(best); return { ...c, hit: best >= 0 ? txs[best] : null }; });
+  return { res, used }; };
+function BsStmtCheck({ d, r, cuse, ause, bal, onClose }) {
+  const h = React.createElement;
+  const [st, setSt] = React.useState({ busy: "", P: null, name: "" });
+  const fileRef = React.useRef(null);
+  const read = async f => { if (!f) return; setSt({ busy: "读取中…", P: null, name: f.name }); try { const txt = await dcReadText(f, s => setSt(x => ({ ...x, busy: s }))); const P = bskParse(txt); setSt({ busy: "", P, name: f.name, raw: txt }); if (!P.txs.length) alert("读不到交易记录（这间银行的格式可能还没支持）"); } catch (e) { setSt({ busy: "", P: null, name: f.name }); alert("读不到：" + (e.message || e)); } };
+  const P = st.P, inP = x => P && x.date && x.date >= P.from && x.date <= P.to;
+  const crmC = (d.credits || []).map(x => ({ date: bsDmy2Iso(x.date), amt: lsNum(x.amount) })).filter(x => x.amt), crmR = (d.received || []).map(x => ({ date: bsDmy2Iso(x.date), amt: lsNum(x.amount) })).filter(x => x.amt);
+  let mC = null, mR = null, extraIn = [], restOut = 0, restOutN = 0;
+  if (P) { mC = bskMatch(crmC.filter(inP), P.txs, "in"); mR = bskMatch(crmR.filter(inP), P.txs, "out");
+    extraIn = P.txs.map((t, i) => ({ t, i })).filter(x => x.t.dir === "in" && !mC.used.has(x.i)).map(x => x.t);
+    P.txs.forEach((t, i) => { if (t.dir === "out" && !mR.used.has(i)) { restOut += t.amt; restOutN++; } }); }
+  const RM = v => "RM " + lsFmt(v), dmy = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "—";
+  const crmBal = bal, opn = lsNum(d.opening), crmBank = crmBal + opn;
+  const box = (title, color, kids) => h("div", { style: { border: "1px solid #e2e8f0", borderTop: "4px solid " + color, borderRadius: 12, padding: 12, marginBottom: 12, background: "#fff" } }, h("div", { style: { fontWeight: 900, color, marginBottom: 6, fontSize: 14.5 } }, title), kids);
+  const row = (ok, a, b) => h("div", { style: { display: "flex", gap: 8, alignItems: "baseline", padding: "4px 0", borderBottom: "1px dashed #f1f5f9", fontSize: 13 } }, h("span", null, ok === true ? "✅" : ok === false ? "❌" : "⚠️"), h("span", { style: { fontWeight: 800, minWidth: 210 } }, a), h("span", { style: { color: "#475569", wordBreak: "break-word" } }, b));
+  const cmpBig = (lb, a, b, tol) => { const ok = Math.abs(a - b) <= (tol || 1); return h("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", fontSize: 13.5 } }, h("span", { style: { fontSize: 18 } }, ok ? "✅" : "❌"), h("span", null, "银行：", h("b", null, RM(a))), h("span", null, "CRM：", h("b", null, RM(b))), !ok && h("span", { style: { color: "#dc2626", fontWeight: 900 } }, "差 " + RM(a - b)), lb && h("span", { style: { color: "#94a3b8", fontSize: 12 } }, lb)); };
+  return h("div", { onClick: onClose, style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 14 } },
+    h("div", { onClick: e => e.stopPropagation(), style: { background: "#f8fafc", borderRadius: 16, width: "min(980px,100%)", maxHeight: "90vh", overflow: "auto", padding: 18, fontFamily: "inherit" } },
+      h("div", { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10 } },
+        h("div", { style: { fontWeight: 900, fontSize: 17 } }, "📄 对银行 Statement · " + String(r.c.name || "").toUpperCase()), h("div", { style: { flex: 1 } }),
+        h("button", { onClick: onClose, style: { border: "none", background: "none", fontSize: 20, cursor: "pointer" } }, "✕")),
+      h("div", { onDragOver: e => e.preventDefault(), onDrop: e => { e.preventDefault(); read(e.dataTransfer.files[0]); }, onClick: () => fileRef.current && fileRef.current.click(),
+          style: { border: "2px dashed #93c5fd", background: "#eff6ff", borderRadius: 12, padding: 14, cursor: "pointer", marginBottom: 12, display: "flex", alignItems: "center", gap: 10 } },
+        h("span", { style: { fontSize: 24 } }, "🏦"), h("div", { style: { flex: 1 } }, h("div", { style: { fontWeight: 900, color: "#1d4ed8" } }, st.name ? "📄 " + st.name + "（再按一次换别的）" : "放客户的银行 Statement PDF（按这里或拖进来）"),
+          h("div", { style: { fontSize: 12, color: "#3b82f6" } }, st.busy || (P ? "期间 " + dmy(P.from) + " – " + dmy(P.to) + " · 读到 " + P.txs.length + " 笔交易" : "只在这个浏览器里读，不会存进 CRM"))),
+        h("input", { ref: fileRef, type: "file", accept: "application/pdf,image/*", style: { display: "none" }, onChange: e => { read(e.target.files[0]); e.target.value = ""; } })),
+      P && P.txs.length > 0 && h(React.Fragment, null,
+        box("① CREDIT（薪水入账）", "#16a34a", h(React.Fragment, null,
+          !mC.res.length && h("div", { style: { fontSize: 13, color: "#94a3b8" } }, "CRM 在这段期间没有 CREDIT"),
+          mC.res.map((c, i) => c.hit ? row(true, dmy(c.date) + " · " + RM(c.amt), "银行 " + dmy(c.hit.date) + " 有入账 · " + c.hit.desc) : row(false, dmy(c.date) + " · " + RM(c.amt), "银行里找不到这笔入账（数目或日期不一样？）")),
+          extraIn.length > 0 && h("div", { style: { marginTop: 6, fontSize: 12.5, fontWeight: 800, color: "#b45309" } }, "银行有、CRM 没记的入账（" + extraIn.length + "）："),
+          extraIn.map((t, i) => row(null, dmy(t.date) + " · " + RM(t.amt), t.desc || "—")))),
+        box("② RECEIVED（转给公司 / 提款）", "#0369a1", h(React.Fragment, null,
+          !mR.res.length && h("div", { style: { fontSize: 13, color: "#94a3b8" } }, "CRM 在这段期间没有 RECEIVED"),
+          mR.res.map((c, i) => c.hit ? row(true, dmy(c.date) + " · " + RM(c.amt), "银行 " + dmy(c.hit.date) + " 有转出 · " + c.hit.desc) : row(false, dmy(c.date) + " · " + RM(c.amt), "银行里找不到这笔转出")))),
+        box("③ CUSTOMER USE（客户自己花的）", "#b91c1c", h(React.Fragment, null,
+          cmpBig("银行其他支出 " + restOutN + " 笔（不算 RECEIVED 对到的）", restOut, cuse + ause, 1),
+          h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 4 } }, "CRM = CUSTOMER USE " + lsFmt(cuse) + (ause ? " + AGENT USE " + lsFmt(ause) : "") + "（CRM 是全部期间，Statement 只是 " + dmy(P.from) + " – " + dmy(P.to) + "）"))),
+        box("④ BALANCE（户口余额）", "#7c3aed", h(React.Fragment, null,
+          P.closing != null ? cmpBig("银行 Statement 最后的余额 vs CRM BALANCE + OPENING BAL", P.closing, crmBank, 1) : h("div", { style: { fontSize: 13, color: "#b45309" } }, "⚠️ 读不到银行的余额"),
+          h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 4 } }, "CRM = BALANCE " + lsFmt(crmBal) + " + OPENING " + lsFmt(opn) + (P.opening != null ? " ｜ 银行开头余额 " + lsFmt(P.opening) : "")))),
+        h("details", null, h("summary", { style: { cursor: "pointer", fontSize: 12.5, color: "#64748b", fontWeight: 800 } }, "看读到的全部交易（" + P.txs.length + "）"),
+          h("table", { style: { width: "100%", borderCollapse: "collapse", marginTop: 6, fontSize: 12 } }, h("tbody", null, P.txs.map((t, i) => h("tr", { key: i, style: { borderBottom: "1px solid #f1f5f9" } },
+            h("td", { style: { padding: "3px 6px", whiteSpace: "nowrap" } }, dmy(t.date)), h("td", { style: { padding: "3px 6px" } }, t.desc),
+            h("td", { style: { padding: "3px 6px", textAlign: "right", fontWeight: 800, color: t.dir === "in" ? "#16a34a" : "#dc2626", whiteSpace: "nowrap" } }, (t.dir === "in" ? "+" : "−") + lsFmt(t.amt)),
+            h("td", { style: { padding: "3px 6px", textAlign: "right", color: "#94a3b8", whiteSpace: "nowrap" } }, t.bal != null ? lsFmt(t.bal) : "")))))))));
+}
+
 function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDown }) {
   const [agDrBs] = useCloudList("form_drafts");   /* C.F % 连接 Agreement 的 Consultancy Fee (%) */
   const [, setSlTick] = React.useState(0);
@@ -8083,6 +8175,7 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
   const auCol = a => a.k === "rt" ? "#7c3aed" : a.k === "rtc" ? "#b91c1c" : a.k === "rta" ? "#c2410c" : "#0369a1";
   const [showRc, setShowRc] = React.useState(false);
   const [bdOpen, setBdOpen] = React.useState(false);
+  const [stChk, setStChk] = React.useState(false);   /* 📄 对银行 Statement */
   const h = React.createElement;
   const norm = bs => { bs = bs || {}; return { salary: "", bankAcc: "", epfNo: "", taxNo: "", company: "", position: "", agent: "", remark: "", sc: "", ...bs, fees: bs.fees || [], credits: (bs.credits || []).map(x => ({ id: x.id || uid(), ...x, date: bsIso2Dmy(x.date) })), received: (bs.received || []).map(x => ({ id: x.id || uid(), ...x, date: bsIso2Dmy(x.date) })), cells: { ...(bs.cells || {}) } , salary: /^[\d,]+(\.\d+)?$/.test(String(bs.salary || "").trim()) ? lsFmt(lsNum(bs.salary)) : (bs.salary || "") }; };
   const [d, setD] = React.useState(() => norm(r.bs));
@@ -8157,6 +8250,9 @@ function BankStmtSheet({ r, onSave, onName, onDel, rencai, onMove, canUp, canDow
             const fb = () => { const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (er) {} ta.remove(); ok(); };
             try { navigator.clipboard.writeText(txt).then(ok).catch(fb); } catch (er) { fb(); } },
           style: { border: "1px solid #99f6e4", background: "#f0fdfa", color: "#0f766e", borderRadius: 6, padding: "1px 7px", fontSize: 11.5, fontWeight: 900, cursor: "pointer" } }, "📋 COPY"),
+        h("button", { title: "上传客户的银行 Statement PDF → 对 CREDIT / RECEIVED / CUSTOMER USE / BALANCE", onClick: e => { e.stopPropagation(); setStChk(true); },
+          style: { border: "1px solid #93c5fd", background: "#eff6ff", color: "#1d4ed8", borderRadius: 6, padding: "1px 7px", fontSize: 11.5, fontWeight: 900, cursor: "pointer" } }, "📄 对 Statement"),
+        stChk && h(BsStmtCheck, { d, r, cuse, ause, bal, onClose: () => setStChk(false) }),
         h("button", { title: undoN ? "回去上一步（还可以回 " + undoN + " 步）" : "还没有改过东西", disabled: !undoN, onClick: e => { e.stopPropagation(); undo(); },
           style: { border: "1px solid " + (undoN ? "#fdba74" : "#e2e8f0"), background: undoN ? "#fff7ed" : "#f8fafc", color: undoN ? "#c2410c" : "#cbd5e1", borderRadius: 6, padding: "1px 7px", fontSize: 11.5, fontWeight: 900, cursor: undoN ? "pointer" : "default" } }, "↶ 回去"))),
     h("td", { colSpan: 8, style: { ...cell, height: 40, padding: "6px 10px", textAlign: "center", background: so ? so.bg : "#fafafa" } },
