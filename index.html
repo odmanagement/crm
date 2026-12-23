@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2446,14 +2446,10 @@ function DocCheckPage({ currentUser }) {
               h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ps)), h("td", { style: { ...td2, textAlign: "right" } }, rm(r.pe)), hasR && h("td", { style: { ...td2, textAlign: "right" } }, rm(r.pr)),
               h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ym)), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, rm(r.ep)), hasR && h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, rm(r.em)),
               h("td", { style: { ...td2, textAlign: "center" } }, icn(r.st), r.note ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null)); })))),
-        h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 6px" } }, ((rep.B.length ? 3 : 2) + (rep.E && rep.E.length ? 1 : 0)) + ". 其他检查"),
-        h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 640 } },
-          h("tbody", null, rep.S.map((r, i) => h("tr", { key: i, style: { background: bg(r.st) } },
-            h("td", { style: { ...td2, fontWeight: 800, width: 260 } }, (i + 1) + ". " + r.item), h("td", { style: { ...td2, color: "#475569" } }, r.note), h("td", { style: { ...td2, fontSize: 16, textAlign: "center", width: 50 } }, icn(r.st)))))),
-        h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 8 } }, "下面「检查结果」是一项一项的细节")); })(),
+        h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 8 } }, "下面「确认检查」是一项一项的细节")); })(),
     !busy && checks.length > 0 && h("div", { style: card },
       h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 } },
-        h("div", { style: { fontWeight: 900, color: "#1e1b4b", fontSize: 16 } }, "检查结果"),
+        h("div", { style: { fontWeight: 900, color: "#1e1b4b", fontSize: 16 } }, "确认检查"),
         h("span", { style: { background: "#fef2f2", color: "#991b1b", borderRadius: 999, padding: "2px 10px", fontWeight: 800, fontSize: 12.5 } }, "❌ " + nBad),
         h("span", { style: { background: "#fffbeb", color: "#92400e", borderRadius: 999, padding: "2px 10px", fontWeight: 800, fontSize: 12.5 } }, "⚠️ " + nWarn),
         h("span", { style: { background: "#ecfdf5", color: "#065f46", borderRadius: 999, padding: "2px 10px", fontWeight: 800, fontSize: 12.5 } }, "✅ " + nOk),
