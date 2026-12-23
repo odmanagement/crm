@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223111500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223112000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7117,7 +7117,7 @@ function LendingFeePage({ currentUser }) {
           /* 付款日期 → 放在 ✅ 后面（数目格子右边）（23/12/2026 改） */
           try { const x = xs[i] || {}, ps = (x.pays || []).filter(p => p.date || p.paid), ds = ps.length ? ps.map(p => p.date || (p.paid ? new Date(p.paid).toLocaleDateString("en-CA") : "")).filter(Boolean) : [x.payDate || (x.paid ? new Date(x.paid).toLocaleDateString("en-CA") : "")].filter(Boolean);
             const ins0 = row.querySelectorAll("input");
-            if (ds.length && ins0.length >= 2) { if (getComputedStyle(row).position === "static") row.style.position = "relative";
+            if (ds.length && ins0.length >= 2 && lfSetItemDone(x)) {   /* 有 ✅（付完了）才放日期 */ if (getComputedStyle(row).position === "static") row.style.position = "relative";
               const dt = d.createElement("span"); dt.className = "lf-dt"; dt.textContent = [...new Set(ds)].map(dtDMY).join(", ");
               dt.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;font-size:10.5px;white-space:nowrap;"; row.appendChild(dt);
               /* 右边留位给日期（隐藏的 × 只有 22px）→ 数目往左移，Print 不会超出纸 */
