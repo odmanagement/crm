@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223151000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223154000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17194,6 +17194,26 @@ function CalcSection({
       h("button", { onClick: () => updCalc(ci, { agcom: (c.agcom || []).filter((y, yi) => yi !== xi) }), title: "删除", style: { background: "none", border: "none", cursor: "pointer", width: 20, padding: 0, display: "flex", justifyContent: "center" } }, h(X, { size: 14, color: "#94a3b8" })))),
     h("button", { onClick: () => updCalc(ci, { agcom: [...(c.agcom || []), { id: uid(), name: "", amt: "" }] }), style: { background: "none", color: "#7c3aed", border: "none", padding: "6px 0", fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, "+ Add Commission"))))));
 }
+/* Car Loan Remark 贴「SUBMISSION LIST」→ 读出每家银行（TO SUBMIT = Submitted，HOLD = Hold On，Loan RM88K = 88,000） */
+const csCarBank = v => { const t = String(v || "").trim().toUpperCase().replace(/\s+/g, " "); if (!t) return ""; if (/^AEON/.test(t)) return "AEON CREDIT"; if (/^(AMB|AM ?BANK)/.test(t)) return "AMBANK"; if (/^(PBB|PUBLIC)/.test(t)) return "PBB"; if (/^(HLB|HONG LEONG)/.test(t)) return "HLB"; if (/^CIMB/.test(t)) return "CIMB"; if (/^X ?-?STAR/.test(t)) return "X STAR"; if (/^OE/.test(t)) return "OE CAPITAL"; if (/MUAMALAT/.test(t)) return "MUAMALAT"; if (/^GFS/.test(t)) return "GFS"; if (/^CHAILEASE/.test(t)) return "CHAILEASE"; if (/^CARSOME/.test(t)) return "CARSOME"; const m = CAR_BANKS.find(x => x[0] === t || x[1] === t); return m ? m[0] : t; };
+const csMoney = s => { const m = String(s || "").replace(/,/g, "").match(/([\d.]+)\s*([KM])?/i); if (!m) return null; let n = parseFloat(m[1]); if (/k/i.test(m[2] || "")) n *= 1000; if (/m/i.test(m[2] || "")) n *= 1e6; return isNaN(n) ? null : Math.round(n); };
+const csParse = text => { const t = String(text || ""); if (!/SUBMISSION\s*LIST/i.test(t)) return [];
+  const out = []; let st = "submitted", cur = null;
+  t.split(/\n/).forEach(raw => { const l = raw.replace(/\*/g, "").trim(); if (!l) return;
+    if (/TO\s*SUBMIT/i.test(l)) { st = "submitted"; return; } if (/\bHOLD\b/i.test(l) && !/^\d+\./.test(l)) { st = "holdon"; return; }
+    if (/\b(APPROVED)\b/i.test(l) && !/^\d+\./.test(l)) { st = "approved"; return; } if (/\b(REJECT(ED)?)\b/i.test(l) && !/^\d+\./.test(l)) { st = "rejected"; return; }
+    const m = l.match(/^\d+\.\s*([^(·]+?)\s*(?:\(([^)]*)\))?\s*(?:·\s*(.+))?$/);
+    if (m) { cur = { bank: csCarBank(m[1]), tag: (m[2] || "").trim(), branch: (m[3] || "").trim(), status: st, car: "", otr: "", amt: null }; out.push(cur); return; }
+    if (!cur) return;
+    if (/🚗/.test(l)) { cur.car = l.replace(/🚗/g, "").trim(); return; }
+    if (/💰/.test(l) || /LOAN/i.test(l)) { const lo = l.match(/LOAN\s*RM?\s*([\d.,]+\s*[KM]?)/i), ot = l.match(/OTR\s*RM?\s*([\d.,]+\s*[KM]?)/i); if (lo) cur.amt = csMoney(lo[1]); if (ot) cur.otr = "OTR RM" + ot[1].trim(); } });
+  return out.filter(x => x.bank); };
+const csApply = (banks, list, me) => { const B = [...(banks || [])], used = new Set();
+  list.forEach(x => { const rmk = [x.tag && "(" + x.tag + ")", x.branch, x.car, x.otr].filter(Boolean).join(" · "), amount = x.amt ? x.amt.toLocaleString("en-US") : "";
+    const i = B.findIndex((b, j) => !used.has(j) && b && bankKey(b.bank) === x.bank);
+    if (i >= 0) { used.add(i); B[i] = { ...B[i], status: x.status, ...(amount ? { amount } : {}), rmk, date: B[i].date || today(), updBy: me, updAt: Date.now() }; }
+    else { B.push({ bank: x.bank, officer: "", status: x.status, amount, date: today(), dis: "", rmk, updBy: me, updAt: Date.now() }); used.add(B.length - 1); } });
+  return B; };
 function LoanBlock({
   loan,
   otherLoans,
@@ -17394,7 +17414,10 @@ function LoanBlock({
   }, "Admin"), (loan.admin || loan.createdBy) ? /*#__PURE__*/React.createElement("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 13 } }, czAvatar(loan.admin || loan.createdBy, 22), String(loan.admin || loan.createdBy).toUpperCase()) : /*#__PURE__*/React.createElement("span", { style: { color: "#cbd5e1" } }, "—")), /*#__PURE__*/React.createElement(LoanRemark, {
     key: "remark",
     value: loan.remark || "",
-    onSave: v => setField("remark", v)
+    onSave: v => { const L = loan.type === "car" && v !== (loan.remark || "") ? csParse(v) : [];
+      if (L.length && window.confirm("Remark 有 SUBMISSION LIST，要自动填去 Bank Submissions 吗？\n\n" + L.map(x => "• " + x.bank + " — " + (x.status === "holdon" ? "Hold On" : x.status === "submitted" ? "Submitted" : x.status) + (x.amt ? " · RM " + x.amt.toLocaleString("en-US") : "")).join("\n")))
+        return onUpdate({ ...loan, remark: v, banks: csApply(loan.banks, L, canonUser(window.__crmUser || "")) });
+      setField("remark", v); }
   })] : [/*#__PURE__*/React.createElement(React.Fragment, { key: "std" }, /*#__PURE__*/React.createElement(EditRow, {
     label: "Amount",
     value: loan.amount,
