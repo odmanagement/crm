@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223154500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223155000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -11359,6 +11359,11 @@ function ItePage({ currentUser }) {
   const addSec = () => { const t = window.prompt("新的分组名称（例：XXX *Monthly RM29）", ""); if (!t) return; put([...rows, { id: uid(), t: "sec", title: t.trim(), titleStrike: "", note: "" }]); };
   const delRow = r => { if (window.confirm("删除「" + (r.name || r.title || "这一行") + "」？")) put(rows.filter(x => x.id !== r.id && (r.t !== "sec" || x.sec !== r.id))); };
   const renum = sid => { let n = 0; put(rows.map(x => x.sec === sid ? { ...x, no: String(++n) } : x)); };
+  /* ▲ ▼ 一上一下（同一个分组里换位，号码跟着换） / 下面加一行 */
+  const mv = (r, d) => { const same = rows.map((x, i) => [x, i]).filter(([x]) => x.sec === r.sec), k = same.findIndex(([x]) => x.id === r.id), o = same[k + d]; if (!o) return;
+    const a = rows.indexOf(r), b = o[1], nx = [...rows]; nx[a] = { ...o[0], no: r.no }; nx[b] = { ...r, no: o[0].no }; put(nx); };
+  const addBelow = r => { const i = rows.indexOf(r) + 1, n = { id: uid(), sec: r.sec, no: "", name: "", num: "", status: "ACTIVE", old: "", rmk: "" };
+    let nx = [...rows.slice(0, i), n, ...rows.slice(i)], c = 0; nx = nx.map(x => x.sec === r.sec ? { ...x, no: String(++c) } : x); put(nx); setEd({ id: n.id, k: "name", v: "" }); };
   /* 📥 Import：从 Excel 复制（全选）贴进来 → 整个换掉 */
   const doImport = () => {
     const lines = String(paste || "").split(/\r?\n/).map(l => l.split("\t").map(c => c.trim()));
@@ -11399,11 +11404,11 @@ function ItePage({ currentUser }) {
     all === null ? h("div", { style: { padding: 30, color: "#94a3b8" } }, "载入中…") :
     h("div", { style: { background: "#fff", borderRadius: 12, border: "1px solid #e5e7eb", overflow: "auto", fontFamily: "Calibri, Carlito, Arial, sans-serif" } },
       h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 860 } },
-        h("thead", null, h("tr", null, ["NO.", "COMPANY NAME", "NUMBER", "STATUS", "旧号码", "REMARK", ""].map((x, i) => h("th", { key: i, style: { ...th, width: [44, 300, 120, 80, 200, undefined, 34][i] } }, x)))),
+        h("thead", null, h("tr", null, ["移动", "NO.", "COMPANY NAME", "NUMBER", "STATUS", "旧号码", "REMARK", ""].map((x, i) => h("th", { key: i, style: { ...th, width: [52, 44, 300, 120, 80, 200, undefined, 34][i] } }, x)))),
         h("tbody", null,
-          h("tr", null, h("td", { colSpan: 7, style: { ...td, color: "#dc2626", fontWeight: 900, fontSize: 15 } }, cell(top, "note", { color: "#dc2626" }, true))),
+          h("tr", null, h("td", { colSpan: 8, style: { ...td, color: "#dc2626", fontWeight: 900, fontSize: 15 } }, cell(top, "note", { color: "#dc2626" }, true))),
           secs.map(s => [
-            h("tr", { key: s.id }, h("td", { style: td }), h("td", { colSpan: 3, style: { ...td, paddingTop: 14, fontWeight: 900, textDecoration: "underline", fontSize: 14 } },
+            h("tr", { key: s.id }, h("td", { style: td }), h("td", { style: td }), h("td", { colSpan: 3, style: { ...td, paddingTop: 14, fontWeight: 900, textDecoration: "underline", fontSize: 14 } },
                 s.titleStrike ? h("s", { style: { marginRight: 6 } }, s.titleStrike) : null, cell(s, "title", { display: "inline-block", textDecoration: "underline" })),
               h("td", { colSpan: 2, style: { ...td, paddingTop: 14, color: "#dc2626", fontSize: 11.5, textDecoration: "line-through" } }, cell(s, "note", {})),
               h("td", { style: { ...td, paddingTop: 14, whiteSpace: "nowrap", position: "relative" } }, !ro && h("button", { title: "分组设定", onClick: () => setMenu(menu === s.id ? null : s.id), style: { border: "none", background: "none", cursor: "pointer", fontSize: 15 } }, "⋯"),
@@ -11414,7 +11419,9 @@ function ItePage({ currentUser }) {
                   h("button", { onClick: () => { setMenu(null); delRow(s); }, style: btn("#fff5f5", "#dc2626", "#fecaca") }, "删除整个分组")))),
             ...rows.filter(r => r.sec === s.id && hit(r)).map(r => {
               const c = r.c || "", stA = /active/i.test(r.status || ""), stN = /new/i.test(r.status || "");
-              return h("tr", { key: r.id, style: { color: c || "#111" } },
+              const ab = { border: "none", background: "none", cursor: ro ? "default" : "pointer", fontSize: 11, color: "#475569", padding: "0 2px" };
+              return h("tr", { key: r.id, "data-rid": "ite_" + r.id, style: { color: c || "#111" } },
+                h("td", { style: { ...td, textAlign: "center", whiteSpace: "nowrap", width: 52 } }, !ro && !qq && h(React.Fragment, null, h("button", { title: "往上", onClick: () => mv(r, -1), style: ab }, "▲"), h("button", { title: "往下", onClick: () => mv(r, 1), style: ab }, "▼"))),
                 h("td", { style: { ...td, textAlign: "right", width: 44 } }, cell(r, "no", {})),
                 h("td", { style: { ...td, background: r.hl ? "#ffff00" : undefined } }, cell(r, "name", {})),
                 h("td", { style: { ...td, background: r.hl ? "#ffff00" : undefined, fontWeight: r.numB ? 900 : undefined, color: r.numC || c || "#111" } }, cell(r, "num", {})),
@@ -11429,9 +11436,11 @@ function ItePage({ currentUser }) {
                       h("button", { onClick: () => upd(r.id, { hl: r.hl ? 0 : 1 }), style: btn(r.hl ? "#ffff00" : "#fff", "#111", "#e2e8f0") }, "黄底"),
                       h("button", { onClick: () => upd(r.id, { numB: r.numB ? 0 : 1 }), style: btn(r.numB ? "#e0e7ff" : "#fff", "#111", "#e2e8f0") }, "号码粗体"),
                       h("button", { onClick: () => upd(r.id, { numC: r.numC === "#dc2626" ? "" : "#dc2626" }), style: btn(r.numC ? "#fee2e2" : "#fff", "#dc2626", "#e2e8f0") }, "号码红"),
+                      h("button", { onClick: () => { setMenu(null); addBelow(r); }, style: btn("#eef2ff", "#4f46e5", "#c7d2fe") }, "＋ 下面加一行"),
                       h("button", { onClick: () => { setMenu(null); delRow(r); }, style: btn("#fff5f5", "#dc2626", "#fecaca") }, "删除")))));
-            })]),
-          h("tr", null, h("td", { colSpan: 7, style: { ...td, paddingTop: 16 } },
+            }),
+            !ro && !qq && h("tr", { key: s.id + "_add" }, h("td", { colSpan: 8, style: { ...td, textAlign: "center", padding: "2px 8px" } }, h("button", { onClick: () => addRow(s.id), style: { border: "1px dashed #c7d2fe", background: "#f5f7ff", color: "#4f46e5", borderRadius: 8, padding: "2px 14px", fontWeight: 800, fontSize: 12, cursor: "pointer", fontFamily: "inherit" } }, "＋ 加一行")))]),
+          h("tr", null, h("td", { colSpan: 8, style: { ...td, paddingTop: 16 } },
             h("div", { style: { display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12.5, marginBottom: 10 } },
               h("span", null, h("span", { style: { display: "inline-block", width: 40, height: 14, background: "#ffc000", verticalAlign: "middle", marginRight: 6 } }), "Number in the Account but not on your list"),
               h("span", null, h("span", { style: { display: "inline-block", width: 40, height: 14, background: "#92d050", verticalAlign: "middle", marginRight: 6 } }), "Number Active"),
