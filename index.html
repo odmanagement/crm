@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223150000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223151000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1838,12 +1838,15 @@ const dcParsePayslip = text => {
   let ym = ""; for (const l of up) if (/PAYSLIP|PAY\s*SLIP|SLIP\s*GAJI|PAY\s*PERIOD|PERIOD|SALARY\s*(FOR|MONTH)|MONTH|BULAN/.test(l)) { const r = dcMonthsIn(l); ym = r.months[0] || r.dates[0] || ""; if (ym) break; }
   if (!ym) { const cnt = {}; up.forEach(l => dcMonthsIn(l).months.forEach(x => cnt[x] = (cnt[x] || 0) + 1)); ym = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || ""; }
   f.ym = ym;
-  f.gross = dcLineVal(up, /TOTAL\s*EARNING|GROSS\s*PAY|TOTAL\s*GROSS|GROSS\s*INCOME|GROSS\s*WAGE|JUMLAH\s*PENDAPATAN|TOTAL\s*INCOME|JUMLAH\s*GAJI\s*KASAR/, "last");
+  /* 同一行有两边（TOTAL EARNINGS 5,500.00   TOTAL DEDUCTIONS 836.50）→ 拿关键字后面第一个数目 */
+  const after = (re) => { for (let i = 0; i < up.length; i++) { const m = up[i].match(re); if (!m) continue; let ms = dcMoneys(up[i].slice(m.index)); if (!ms.length && up[i + 1] && !/[A-Z]{3}/.test(up[i + 1].replace(/\bRM\b/g, ""))) ms = dcMoneys(up[i + 1]); if (ms.length) return ms[0]; } return null; };
+  f.gross = after(/TOTAL\s*EARNINGS?|GROSS\s*PAY|TOTAL\s*GROSS|GROSS\s*INCOME|GROSS\s*WAGES?|JUMLAH\s*PENDAPATAN|TOTAL\s*INCOME|JUMLAH\s*GAJI\s*KASAR|GROSS\s*SALARY/);
   if (f.gross == null) f.gross = dcLineVal(up, /GROSS|BASIC|GAJI\s*POKOK|GAJI\s*ASAS/, "first");
-  f.net = dcLineVal(up, /NET\s*PAY|NET\s*SALARY|NETT|NET\s*WAGE|GAJI\s*BERSIH|TAKE\s*HOME|AMOUNT\s*PAYABLE/, "last");
-  f.basic = dcLineVal(up, /BASIC\s*(SALARY|PAY|WAGE)?|GAJI\s*(POKOK|ASAS)/, "first");
-  { let a = 0, n = 0; up.forEach(l => { if (/ALLOWANCE|ELAUN|INCENTIVE|COMMISSION|KOMISEN|INSENTIF/.test(l) && !/TOTAL|JUMLAH|DEDUCT|POTONGAN/.test(l)) { const ms = dcMoneys(l); if (ms.length) { a += ms[0]; n++; } } }); f.allow = n ? dcR2(a) : (f.basic != null ? 0 : null); }
-  f.ded = dcLineVal(up, /TOTAL\s*DEDUCTION|JUMLAH\s*POTONGAN/, "first");
+  f.net = after(/NET\s*PAY|NET\s*SALARY|NETT|NET\s*WAGES?|GAJI\s*BERSIH|TAKE\s*HOME|AMOUNT\s*PAYABLE/);
+  f.basic = after(/BASIC\s*(SALARY|PAY|WAGES?)?|GAJI\s*(POKOK|ASAS)/);
+  { let a = 0, n = 0; up.forEach(l => { const km = l.match(/ALLOWANCE|ELAUN|INCENTIVE|COMMISSION|KOMISEN|INSENTIF|OVERTIME|\bOT\b|BONUS/); if (km && !/TOTAL|JUMLAH|DEDUCT|POTONGAN/.test(l.slice(0, km.index + 12))) { const ms = dcMoneys(l.slice(km.index)); if (ms.length) { a += ms[0]; n++; } } }); f.allow = n ? dcR2(a) : (f.basic != null ? 0 : null); }
+  f.ded = after(/TOTAL\s*DEDUCTIONS?|JUMLAH\s*POTONGAN/);
+  if (f.gross != null && f.ded != null && f.gross < f.ded) { const t = f.gross; f.gross = f.ded; f.ded = t; }   /* 读反了 → 换回来 */
   /* EPF / SOCSO / EIS：同一行两个数 = 员工 + 雇主；「EMPLOYER CONTRIBUTION」下面的 = 雇主 */
   let erSec = false;
   up.forEach(l => {
@@ -1938,8 +1941,10 @@ const dcRunChecks = (files, web, icInfo) => {
     if (!p.name) add(sec, "warn", "读不到名字", p._file);
     { const bs0 = dcNum(p.basic), al0 = dcNum(p.allow) || 0, g0 = dcNum(p.gross); if (bs0 != null && g0 != null) { const ok = dcNear(bs0 + al0, g0, 0.01); add(sec, ok ? "ok" : "warn", "Basic + Allowance = Gross", dcFmt(bs0) + " + " + dcFmt(al0) + " = " + dcFmt(bs0 + al0) + (ok ? "" : "，Gross 写 " + dcFmt(g0) + "（可能有 OT / 其他收入没读到）")); } }
     const sum = [epf, so, eis, pcb].reduce((a, b) => a + (b || 0), 0);
+    { const bs1 = dcNum(p.basic), al1 = dcNum(p.allow) || 0; if (bs1 != null && net != null && (epf != null || so != null || eis != null || pcb != null)) { const calc = bs1 + al1 - sum, ok = dcNear(calc, net, 0.01);
+      add(sec, ok ? "ok" : "bad", "(Basic + Allowance) − (EPF + SOCSO + EIS + PCB) = Net Pay", "(" + dcFmt(bs1) + " + " + dcFmt(al1) + ") − (" + [epf, so, eis, pcb].map(x => dcFmt(x || 0)).join(" + ") + ") = " + dcFmt(calc) + (ok ? " ✓" : "，但 Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(calc - net) + "）")); } }
     if (g != null && net != null) {
-      if (ded != null) { const ok = dcNear(g - ded, net, 0.01); add(sec, ok ? "ok" : "bad", "Gross − Total Deduction = Net Pay", dcFmt(g) + " − " + dcFmt(ded) + " = " + dcFmt(g - ded) + (ok ? "" : "，但 Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(g - ded - net) + "）"));
+      if (ded != null) { const ok = dcNear(g - ded, net, 0.01); add(sec, ok ? "ok" : "bad", "Total Earnings − Total Deductions = Net Pay", dcFmt(g) + " − " + dcFmt(ded) + " = " + dcFmt(g - ded) + (ok ? "" : "，但 Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(g - ded - net) + "）"));
         if (!dcNear(sum, ded, 0.01)) add(sec, "warn", "EPF + SOCSO + EIS + PCB 不等于 Total Deduction", dcFmt(sum) + " vs " + dcFmt(ded) + "（可能还有其他扣款，或读错数目）"); }
       else { const ok = dcNear(g - sum, net, 0.01); add(sec, ok ? "ok" : "warn", "Gross − 扣款 = Net Pay", dcFmt(g) + " − " + dcFmt(sum) + " = " + dcFmt(g - sum) + (ok ? "" : "，Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(g - sum - net) + "，可能有津贴 / 其他扣款没读到）")); }
     } else add(sec, "warn", "读不到 Gross 或 Net Pay", "请在下面「读到的资料」填，才可以算");
@@ -2200,7 +2205,7 @@ const dcReport = (files, web, icInfo, checks) => {
   if (bv.length) { const b0 = dcNum(bv[0][1]), bad = bv.filter(x => Math.abs(dcNum(x[1]) - b0) >= 1);
     S.push({ item: "Basic 一致", st: bad.length ? "bad" : bv.length > 1 ? "ok" : "warn", note: bv.map(x => x[0] + " RM " + dcFmt(dcNum(x[1]))).join("；") + (bv.length > 1 ? "" : "（只有一份）") }); }
   else S.push({ item: "Basic 一致", st: "warn", note: "读不到 Basic（在「读到的 Payslip 资料」填）" });
-  agg("Payslip 计算正确", c => c.sec.indexOf("Payslip ") === 0 && /Gross|Net Pay|员工|雇主|Basic \+/.test(c.title) && !/Bank Statement|^EPF (有|找不到)|^SOCSO (有|找不到)|^EIS (有|找不到)/.test(c.title));
+  agg("Payslip 计算正确", c => c.sec.indexOf("Payslip ") === 0 && /Gross|Net Pay|员工|雇主|Basic|Total Earnings/.test(c.title) && !/Bank Statement|^EPF (有|找不到)|^SOCSO (有|找不到)|^EIS (有|找不到)/.test(c.title));
   return { A, B, S, E };
 };
 
