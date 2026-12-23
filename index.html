@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223161000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223165000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2001,7 +2001,7 @@ const dcRunChecks = (files, web, icInfo) => {
   who.forEach(([lb, txt]) => {
     if (base.name) { const sc = dcNameScore(txt, base.name); add(lb, sc >= 0.8 ? "ok" : sc >= 0.5 ? "warn" : "bad", lb + " 的名字", sc >= 0.8 ? base.name + " ✓" : (useIC ? "IC" : "Payslip") + " 名字 " + base.name + "，" + lb + " 里" + (sc >= 0.5 ? "只找到一部分" : "找不到")); }
     const icD = dcDigits(base.ic); if (icD.length === 12 && lb !== "Bank Statement") { const ok = dcDigits(txt).includes(icD) || txt.includes(base.ic); add(lb, ok ? "ok" : "bad", lb + " 的 IC", ok ? base.ic + " ✓" : "找不到 " + base.ic); }
-    if (base.company && lb !== "Bank Statement") { const sc = dcHasCompany(txt, base.company); if (sc != null) add(lb, sc >= 0.67 ? "ok" : "warn", lb + " 的雇主名字", sc >= 0.67 ? base.company + " ✓" : "找不到 " + base.company + "（" + lb + " 写的雇主可能不同）"); }
+    if (base.company && lb !== "Bank Statement" && lb !== "EPF") { const sc = dcHasCompany(txt, base.company); if (sc != null) add(lb, sc >= 0.67 ? "ok" : "warn", lb + " 的雇主名字", sc >= 0.67 ? base.company + " ✓" : "找不到 " + base.company + "（" + lb + " 写的雇主可能不同）"); }
     if (lb === "Bank Statement" && base.acc && base.acc.length >= 8) { const ok = dcDigits(txt).includes(base.acc); add(lb, ok ? "ok" : "warn", "Bank Acc 号码", ok ? base.acc + " ✓" : "Payslip 写 " + base.acc + "，BS 里找不到（可能是别的户口）"); }
   });
   return out.concat(dcRunChecks2(files, web, base, icInfo));
@@ -2186,9 +2186,9 @@ const dcReport = (files, web, icInfo, checks) => {
     const same = (lb, v) => /最早供款/.test(lb) ? v.slice(0, 7) >= j0.slice(0, 7) && v.slice(0, 7) <= dcNextYm(dcNextYm(j0.slice(0, 7))) : /SOCSO/.test(lb) ? v.slice(0, 7) === j0.slice(0, 7) : v === j0;
     let svOk = null; { const m = svTxt && svTxt.match(/(\d+(?:\.\d+)?)\s*(?:YEARS?|YRS?|TAHUN)/), mm = svTxt && svTxt.match(/(\d+)\s*(?:MONTHS?|BULAN)/);
       if (j0 && (m || mm)) { const [y, mo] = j0.split("-").map(Number), n = new Date(), months = (n.getFullYear() - y) * 12 + (n.getMonth() + 1 - mo), said = (m ? parseFloat(m[1]) * 12 : 0) + (mm ? +mm[1] : 0); svOk = Math.abs(months - said) <= 12; } }
-    if (!j0) A.push({ item: "Year of Service 做了多久", ref: svTxt ? svTxt + "（Application Form）" : "—", other: "读不到 CL / Offer Letter / SOCSO 的 Start Date", st: "warn" });
+    if (!j0) A.push({ item: "Year of Service 几时开工", ref: svTxt ? svTxt + "（Application Form）" : "—", other: "读不到 CL / Offer Letter / SOCSO 的 Start Date", st: "warn" });
     else { const bad = rest.filter(x => !same(x[0], x[1]));
-      A.push({ item: "Year of Service 做了多久", ref: (appJ ? dcDateLabel(appJ) : svTxt ? svTxt : dcDateLabel(j0) + "（" + joinList[0][0] + "）") + " → " + dcAgeYm(j0.slice(0, 7)),
+      A.push({ item: "Year of Service 几时开工", ref: (appJ ? dcDateLabel(appJ) : svTxt ? svTxt : dcDateLabel(j0) + "（" + joinList[0][0] + "）") + " → " + dcAgeYm(j0.slice(0, 7)),
         other: (rest.length ? rest.map(x => x[0] + "：" + (/最早供款/.test(x[0]) ? dcYmLabel(x[1].slice(0, 7)) : dcDateLabel(x[1])) + (same(x[0], x[1]) ? " ✓" : " ✗")).join("；") : "读不到 CL / Offer Letter / SOCSO 的 Start Date 可以对") + (svOk === false ? "；Application Form 写的年数跟 Start Date 算出来的不一样" : ""),
         st: bad.length || svOk === false ? "bad" : rest.length || svOk ? "ok" : "warn" }); } }
   const npos = s => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
@@ -2199,17 +2199,15 @@ const dcReport = (files, web, icInfo, checks) => {
   /* ② Payslip ↔ 下个月 Bank Statement */
   const byYm = {}; P.forEach(p => { if (p.ym && !byYm[p.ym]) byYm[p.ym] = p; });
   const yms = Object.keys(byYm).sort(), B = [];
+  /* 一张 Payslip 一行：这张的 Net ↔ 下个月 Bank Statement 的进账（跟 EPF 表一样排） */
   if (yms.length) { const rows = txt.bs.trim() ? dcRows(txt.bs) : [], inM = (r, ym) => r.dates.includes(ym) || (!r.dates.length && r.months.includes(ym));
-    const months = []; let cur = yms[0]; const last = dcNextYm(yms[yms.length - 1]); while (cur && months.length < 30) { months.push(cur); if (cur === last) break; cur = dcNextYm(cur); }
-    months.forEach((ym, i) => { const p = byYm[ym], prevYm = i ? months[i - 1] : null, prev = prevYm && byYm[prevYm], exp = prev ? dcNum(prev.net) : null;
-      let bs = null, st = "", note = "";
-      if (rows.length) { const mr = rows.filter(r => inM(r, ym));
-        if (exp != null) { const hit = mr.find(r => r.ms.some(x => dcNear(x, exp, 0.005))); if (hit) { bs = exp; st = "ok"; note = dcYmLabel(prevYm) + " Net ✓"; }
-          else { const sal = mr.find(r => /SALARY|GAJI|PAYROLL|WAGES|\bSAL\b/i.test(r.l) || (coRef && (dcHasCompany(r.l, coRef) || 0) >= 0.5)); if (sal && sal.ms.length) bs = sal.ms[0];
-            st = "bad"; note = bs != null ? "跟 " + dcYmLabel(prevYm) + " Net " + dcFmt(exp) + " 不一样" : mr.length ? "这个月找不到 " + dcFmt(exp) + " 入账" : "Bank Statement 没有这个月"; } }
-        else { const sal = mr.find(r => /SALARY|GAJI|PAYROLL|WAGES|\bSAL\b/i.test(r.l) || (coRef && (dcHasCompany(r.l, coRef) || 0) >= 0.5)); if (sal && sal.ms.length) bs = sal.ms[0]; } }
-      else if (exp != null) { st = "warn"; note = "没有 Bank Statement"; }
-      B.push({ ym, basic: p ? dcNum(p.basic) : null, allow: p ? dcNum(p.allow) : null, net: p ? dcNum(p.net) : null, has: !!p, bs, st, note }); }); }
+    const salRow = mr => mr.find(r => /SALARY|GAJI|PAYROLL|WAGES|\bSAL\b/i.test(r.l) || (coRef && (dcHasCompany(r.l, coRef) || 0) >= 0.5));
+    yms.forEach(ym => { const p = byYm[ym], nx = dcNextYm(ym), net = dcNum(p.net); let bs = null, st = "", note = "";
+      if (!rows.length) { st = "warn"; note = "没有 Bank Statement"; }
+      else if (net == null) { st = "warn"; note = "Payslip 读不到 Net"; }
+      else { const mr = rows.filter(r => inM(r, nx)), hit = mr.find(r => r.ms.some(x => dcNear(x, net, 0.005)));
+        if (hit) { bs = net; st = "ok"; } else { const sr = salRow(mr); if (sr && sr.ms.length) bs = sr.ms[0]; st = "bad"; note = bs != null ? "跟 Net " + dcFmt(net) + " 不一样" : mr.length ? dcYmLabel(nx) + " 找不到 " + dcFmt(net) + " 入账" : "Bank Statement 没有 " + dcYmLabel(nx); } }
+      B.push({ ym, bsYm: nx, basic: dcNum(p.basic), allow: dcNum(p.allow), net, has: true, bs, st, note }); }); }
   /* ③ 其他检查 */
   const S = [];
   const agg = (item, fn) => { const cs = (checks || []).filter(fn); if (!cs.length) { S.push({ item, st: "warn", note: "没有资料可以检查" }); return; }
@@ -2330,11 +2328,23 @@ function DocCheckPage({ currentUser }) {
     if (best && bs >= 0.67) setWeb(w => ({ ...w, url: best.web, status: "自动找到「" + (best.full || best.name) + "」存过的网址 → 按「读取网站」" })); }, [docCo, sites]);
   const readSite = async () => { setWeb(w => ({ ...w, status: "读取网站中…" })); try { const t = await dcFetchSite(web.url); setWeb(w => ({ ...w, text: t, status: "读到 " + t.length + " 个字" })); } catch (e) { setWeb(w => ({ ...w, status: e.message || String(e), paste: true })); } };
   const rep = React.useMemo(() => { if (busy || !hasAny) return null; try { return dcReport(files, web, icInfo, checks); } catch (e) { console.warn("dcReport", e); return null; } }, [checks]);
-  const nBad = checks.filter(c => c.st === "bad").length, nWarn = checks.filter(c => c.st === "warn").length, nOk = checks.filter(c => c.st === "ok").length;
+  /* 「检查结果」只放这 6 样：Payslip 计算法 / Payslip 对 Bank Statement / Payslip 对 EPF / SOCSO 对公司名字 / SOCSO Start Date 对 Year of Service / Position */
+  const dChecks = React.useMemo(() => { const out = [], ps = c => /^Payslip \S/.test(c.sec), mth = c => ps(c) ? c.sec.slice(8) + "：" : "";
+    const put = (sec, list) => list.forEach(c => out.push({ ...c, sec, title: mth(c) + c.title }));
+    put("1. Payslip 计算法", checks.filter(c => ps(c) && !/Bank Statement/.test(c.title) && !(/^EPF /.test(c.title) && !/员工|雇主/.test(c.title)) && !/没有数目可以对/.test(c.title)));
+    put("2. Payslip 对 Bank Statement", checks.filter(c => ps(c) && /Bank Statement/.test(c.title)));
+    put("3. Payslip 对 EPF", checks.filter(c => ps(c) && /^EPF /.test(c.title) && !/员工|雇主/.test(c.title)));
+    put("4. SOCSO 对公司名字", checks.filter(c => c.sec === "SOCSO" && /雇主名字/.test(c.title)));
+    if (!checks.some(c => c.sec === "SOCSO" && /雇主名字/.test(c.title)) && (files.socso || []).length) out.push({ sec: "4. SOCSO 对公司名字", st: "warn", title: "读不到公司名字可以对", detail: "" });
+    const yr = rep && rep.A.find(r => /Year of Service/.test(r.item));
+    if ((files.socso || []).length) { const m = yr && String(yr.other || "").match(/SOCSO[^：]*：([^；]+)/); out.push({ sec: "5. SOCSO Start Date 对 Year of Service", st: !m ? "warn" : /✗/.test(m[1]) ? "bad" : "ok", title: m ? "SOCSO：" + m[1].replace(/\s*[✓✗]\s*$/, "") : "读不到 SOCSO 的 Start Date", detail: yr ? "Year of Service（几时开工）：" + yr.ref : "" }); }
+    const po = rep && rep.A.find(r => /Position/.test(r.item)); if (po) out.push({ sec: "6. Position", st: po.st, title: po.ref, detail: po.other });
+    return out; }, [checks, rep]);
+  const nBad = dChecks.filter(c => c.st === "bad").length, nWarn = dChecks.filter(c => c.st === "warn").length, nOk = dChecks.filter(c => c.st === "ok").length, _nOld = checks.filter(c => c.st === "ok").length;
   const ST = { info: ["ℹ️", "#eff6ff", "#1e40af", "#bfdbfe"], ok: ["✅", "#ecfdf5", "#065f46", "#a7f3d0"], warn: ["⚠️", "#fffbeb", "#92400e", "#fde68a"], bad: ["❌", "#fef2f2", "#991b1b", "#fecaca"] };
   const card = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 14, padding: 14 };
   const any = Object.values(files).some(a => a.length) || unk.length > 0;
-  const secs = []; checks.forEach(c => { if (onlyBad && (c.st === "ok" || c.st === "info")) return; let s = secs.find(x => x.sec === c.sec); if (!s) secs.push(s = { sec: c.sec, list: [] }); s.list.push(c); });
+  const secs = []; dChecks.forEach(c => { if (onlyBad && (c.st === "ok" || c.st === "info")) return; let s = secs.find(x => x.sec === c.sec); if (!s) secs.push(s = { sec: c.sec, list: [] }); s.list.push(c); });
   const ps = files.ps.filter(x => x.text != null && x.text !== "").slice().sort((a, b) => String((a.f && a.f.ym) || "9999").localeCompare(String((b.f && b.f.ym) || "9999")));   /* 顺月份排 */
   return h("div", { style: { padding: "18px 20px 60px", maxWidth: 1200, margin: "0 auto" } },
     h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 } },
@@ -2418,15 +2428,15 @@ function DocCheckPage({ currentUser }) {
             h("td", { style: { ...td2, fontWeight: 800, whiteSpace: "nowrap" } }, r.item), h("td", { style: { ...td2, fontWeight: 700 } }, r.ref), h("td", { style: { ...td2, color: "#475569" } }, r.other), h("td", { style: { ...td2, fontSize: 16, textAlign: "center" } }, icn(r.st)))))),
         rep.B.length > 0 && h(React.Fragment, null,
           h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 2px" } }, "2. Payslip 薪水 ↔ Bank Statement 银行记录"),
-          h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 6 } }, "Bank Statement 那一格 = 这个月银行进的薪水，要等于上个月 Payslip 的 Net（例：June Payslip ↔ July Bank Statement）"),
+          h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 6 } }, "这张 Payslip 的 Net Salary 要等于下个月 Bank Statement 进的薪水（例：June Payslip ↔ July Bank Statement）"),
           h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 640, marginBottom: 16 } },
-            h("thead", null, h("tr", null, ["Month", "Basic", "Allowance", "Net Salary", "Bank Statement", "结果"].map((x, i) => h("th", { key: x, style: { ...th2, textAlign: i >= 1 && i <= 4 ? "right" : i === 5 ? "center" : "left" } }, x)))),
-            h("tbody", null, rep.B.map((r, i) => { const rm = v => v == null ? "—" : "RM" + dcFmt(v);
+            h("thead", null, h("tr", null, ["Payslip 月份", "Basic", "Allowance", "Net Salary", "BS 月份", "Bank Statement", "结果"].map((x, i) => h("th", { key: x, style: { ...th2, textAlign: [1, 2, 3, 5].includes(i) ? "right" : i === 6 ? "center" : "left" } }, x)))),
+            h("tbody", null, rep.B.map(r => { const rm = v => v == null ? "—" : "RM" + dcFmt(v);
               return h("tr", { key: r.ym, style: { background: bg(r.st) } },
                 h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ym)),
-                h("td", { style: { ...td2, textAlign: "right" } }, r.has ? rm(r.basic) : "—"), h("td", { style: { ...td2, textAlign: "right" } }, r.has ? rm(r.allow) : "—"), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, r.has ? rm(r.net) : "—"),
-                h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, i === 0 ? "—" : rm(r.bs)),
-                h("td", { style: { ...td2, textAlign: "center" } }, i === 0 ? "" : h("span", { title: r.note }, icn(r.st), r.note && r.st !== "ok" ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null))); })))),
+                h("td", { style: { ...td2, textAlign: "right" } }, rm(r.basic)), h("td", { style: { ...td2, textAlign: "right" } }, rm(r.allow)), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, rm(r.net)),
+                h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.bsYm)), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, rm(r.bs)),
+                h("td", { style: { ...td2, textAlign: "center" } }, icn(r.st), r.note ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null)); })))),
         rep.E && rep.E.length > 0 && h(React.Fragment, null,
           h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 2px" } }, (rep.B.length ? "3" : "2") + ". EPF ↔ Payslip"),
           h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 6 } }, "这个月 EPF 的 Caruman Ahli (RM) 要等于上个月 Payslip 的 Employee EPF；Payslip 有写 Employer EPF 的话，也要等于 Caruman Majikan (RM)（例：June Payslip ↔ July EPF）"),
