@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223111500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -11064,6 +11064,10 @@ function SimTable({ currentUser }) {
   const [list, save, simFresh] = useCloudList("phone_sims");
   const simTbl = React.useRef(null);
   useSheetSize("sheet_size_phone_sim", simTbl, currentUser);
+  /* 表格高度 = 画面剩下的高度（上面东西多也不会被切掉、滑不到最后几行） */
+  const simWrapRef = React.useRef(null);
+  React.useEffect(() => { const fit = () => { const el = simWrapRef.current; if (!el) return; const top = el.getBoundingClientRect().top + (window.scrollY || 0) - (window.scrollY || 0); el.style.maxHeight = Math.max(260, Math.floor(window.innerHeight - Math.max(0, top) - 24)) + "px"; };
+    fit(); const t = setTimeout(fit, 300), t2 = setTimeout(fit, 1200); window.addEventListener("resize", fit); return () => { clearTimeout(t); clearTimeout(t2); window.removeEventListener("resize", fit); }; });
   const [q, setQ] = React.useState("");
   const [paint, setPaint] = React.useState(false);
   const [pop, setPop] = React.useState(null);   /* { id, f, x, y } 颜色小视窗 */
@@ -11121,7 +11125,7 @@ function SimTable({ currentUser }) {
       warnN > 0 && h("span", { style: { background: "#fecaca", color: "#b91c1c", borderRadius: 999, padding: "6px 14px", fontWeight: 900, fontSize: 13 } }, "⚠ " + warnN + " 支快到期"),
       h("button", { onClick: e => { e.stopPropagation(); setPaint(v => !v); setPop(null); }, title: "打开后点任何格子就可以换颜色 / 粗体 / 划线", style: { border: paint ? "2px solid #7c3aed" : "1px solid #e2e8f0", background: paint ? "#f3e8ff" : "#fff", color: "#6d28d9", borderRadius: 999, padding: "7px 14px", fontWeight: 900, fontSize: 13, cursor: "pointer" } }, paint ? "🎨 颜色模式（开）" : "🎨 颜色"),
       h("button", { style: S.addBtn, onClick: add }, h(Plus, { size: 16 }), " 加一行")),
-    h("div", { className: "sim-wrap", style: { overflow: "auto", maxHeight: "calc(100vh - 210px)", minHeight: 260, overscrollBehavior: "contain", background: "#fff", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.08)" } },   /* 表格自己有上下 + 左右滚动条，不会卡在画面外 */
+    h("div", { className: "sim-wrap", ref: simWrapRef, style: { overflow: "auto", maxHeight: "calc(100vh - 210px)", minHeight: 260, overscrollBehavior: "contain", background: "#fff", borderRadius: 10, boxShadow: "0 1px 3px rgba(0,0,0,.08)" } },   /* 表格自己有上下 + 左右滚动条，不会卡在画面外 */
       h("table", { ref: simTbl, className: "sim-tbl", style: { borderCollapse: "collapse", width: "100%" } },
         h("thead", { style: { position: "sticky", top: 0, zIndex: 3 } },
           h("tr", null, h("th", { rowSpan: 2, style: { ...th, width: 74 } }, "移动"), h("th", { rowSpan: 2, style: { ...th, width: 56, lineHeight: 1.15 } }, "Smart", h("br"), "Phone", h("br"), "No"),
