@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223165000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7213,7 +7213,7 @@ function LendingFeePage({ currentUser }) {
   const del = r => { if (!lfCanEdit(r.by || r.updatedBy, me)) { alert("只有 Admin 才能删除"); return; } if (window.confirm("删除「" + r.name + "」？")) save(items.filter(x => x.id !== r.id)); };
   const ql = q.trim().toLowerCase();
   const [lYr, setLYr] = React.useState(String(new Date().getFullYear()));
-  const shown = items.filter(r => lYr === "all" || yrOfItem(r) === lYr).filter(r => !ql || [r.agent, r.name, r.tel].join(" ").toLowerCase().includes(ql)).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || (b.at || 0) - (a.at || 0));
+  const shown = items.filter(r => lYr === "all" || yrOfItem(r) === lYr).filter(r => !ql || [r.agent, r.name, r.tel].join(" ").toLowerCase().includes(ql)).sort((a, b) => (Math.max(b.updatedAt || 0, b.at || 0) - Math.max(a.updatedAt || 0, a.at || 0)) || String(b.date || "").localeCompare(String(a.date || "")));   /* 最新开的 / 最近改过的在上面 */
   const inp = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 9, border: "1px solid #cbd5e1", fontSize: 13.5, fontFamily: "inherit", outline: "none", background: "#fff" };
   const lbl = t => h("div", { style: { fontSize: 11, fontWeight: 800, color: "#64748b", marginBottom: 4 } }, t);
   const fld = (t, k, extra, flex) => h("div", { style: { flex: flex || "1 1 160px" } }, lbl(t), h("input", { value: form[k] == null ? "" : form[k], onChange: e => setForm({ ...form, [k]: e.target.value }), style: inp, ...(extra || {}) }));
