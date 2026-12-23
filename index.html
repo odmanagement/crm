@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223160500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223161000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9823,6 +9823,8 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   /* ---------- 画面（新设计：上面一张大卡 = 公司 + 余额 + 收 / 出；账号资料两栏；下面表格） ---------- */
   const card = { background: "#fff", border: "1px solid #e5e7eb", borderRadius: 18, padding: "16px 18px", boxShadow: "0 10px 30px -18px rgba(15,23,42,.35)" };
   const cpBtn = (k, v, light) => h("button", { title: "复制", onClick: () => copy(k, v), style: { border: "none", background: cp === k ? "#16a34a" : light ? "rgba(255,255,255,.18)" : "#f1f5f9", color: cp === k ? "#fff" : light ? "#fff" : "#64748b", borderRadius: 7, cursor: "pointer", fontSize: 11, fontWeight: 800, padding: "3px 7px", flexShrink: 0 } }, cp === k ? "✓" : "⧉");
+  /* 复制户口：公司名字 + 银行 + 户口号码（每个公司的 Bank Statement 都一样） */
+  const acc3 = () => [String(info.accName || info.coName || String(title || "").replace(/\b(OCBC|CIMB|MAYBANK|ALLIANCE|PUBLIC|RHB|HLB|AMBANK|BANK)\b/gi, " ")).replace(/\s+/g, " ").trim().toUpperCase(), String(info.bank || "").trim().toUpperCase(), String(info.accNo || "").trim()].filter(Boolean).join("\n");
   const field = (k, l) => { const v = info[k] || "", isPw = k === "pw";
     return h("div", { key: k, style: { background: "#f8fafc", border: "1px solid #eef2f7", borderRadius: 12, padding: "8px 10px", minWidth: 0 } },
       h("div", { style: { fontSize: 10.5, fontWeight: 800, color: "#94a3b8", letterSpacing: ".03em", marginBottom: 3 } }, l),
@@ -9830,7 +9832,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
         : h("div", { style: { display: "flex", alignItems: "center", gap: 6 } },
           h("div", { style: { flex: 1, minWidth: 0, fontWeight: 800, fontSize: 13.5, color: v ? "#0f172a" : "#cbd5e1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: isPw ? "" : v }, isPw && !showPw ? (v ? "••••••••" : "—") : (v || "—")),
           isPw && v && h("button", { onClick: () => setShowPw(s => !s), title: showPw ? "隐藏" : "显示", style: { border: "none", background: "none", cursor: "pointer", fontSize: 13, padding: 0 } }, showPw ? "🙈" : "👁"),
-          v && cpBtn(k, v))); };
+          v && cpBtn(k, k === "accNo" ? acc3() : v))); };
   const sel = { border: "1px solid #e2e8f0", borderRadius: 999, padding: "7px 12px", fontSize: 13, fontFamily: "inherit", background: "#fff", fontWeight: 700, color: "#334155" };
   const pill = (on, txt, fn) => h("button", { onClick: fn, style: { border: "none", background: on ? "#4f46e5" : "transparent", color: on ? "#fff" : "#475569", borderRadius: 999, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" } }, txt);
   const btn = (bg, c, bd) => ({ border: "1px solid " + (bd || bg), background: bg, color: c, borderRadius: 999, padding: "8px 16px", fontSize: 13, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" });
@@ -9854,7 +9856,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
           h("div", { style: { fontSize: 22, fontWeight: 900, marginTop: 4 } }, title),
           h("div", { style: { display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap", fontSize: 13.5, fontWeight: 700 } },
             h("span", { style: { background: "rgba(255,255,255,.15)", borderRadius: 999, padding: "4px 12px" } }, info.bank || "—"),
-            h("span", { style: { background: "rgba(255,255,255,.15)", borderRadius: 999, padding: "4px 12px", letterSpacing: ".06em", fontVariantNumeric: "tabular-nums" } }, info.accNo || "—"), info.accNo && cpBtn("accNoH", [String(title || info.accName || info.coName || "").trim().toUpperCase(), String(info.bank || "").trim().toUpperCase(), String(info.accNo || "").trim()].filter(Boolean).join("\n"), true))),   /* 复制：公司名字 + 银行 + 户口号码 */
+            h("span", { style: { background: "rgba(255,255,255,.15)", borderRadius: 999, padding: "4px 12px", letterSpacing: ".06em", fontVariantNumeric: "tabular-nums" } }, info.accNo || "—"), info.accNo && cpBtn("accNoH", acc3(), true))),   /* 复制：公司名字 + 银行 + 户口号码 */
         h("div", { style: { textAlign: "right" } },
           h("div", { style: { fontSize: 11.5, fontWeight: 800, opacity: .75, letterSpacing: ".08em" } }, "BALANCE / 余额 (CURRENT)"),
           h("div", { style: { fontSize: 34, fontWeight: 900, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", color: curBal < 0 ? "#fecaca" : "#fff" } }, RM(curBal)))),
