@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223154000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223154500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1839,13 +1839,17 @@ const dcParsePayslip = text => {
   if (!ym) { const cnt = {}; up.forEach(l => dcMonthsIn(l).months.forEach(x => cnt[x] = (cnt[x] || 0) + 1)); ym = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || ""; }
   f.ym = ym;
   /* 同一行有两边（TOTAL EARNINGS 5,500.00   TOTAL DEDUCTIONS 836.50）→ 拿关键字后面第一个数目 */
-  const after = (re) => { for (let i = 0; i < up.length; i++) { const m = up[i].match(re); if (!m) continue; let ms = dcMoneys(up[i].slice(m.index)); if (!ms.length && up[i + 1] && !/[A-Z]{3}/.test(up[i + 1].replace(/\bRM\b/g, ""))) ms = dcMoneys(up[i + 1]); if (ms.length) return ms[0]; } return null; };
+  const after = (re) => { for (let i = 0; i < up.length; i++) { const m = up[i].match(re); if (!m) continue;
+      /* 「TOTAL EARNINGS   TOTAL DEDUCTIONS」一行、数目在下一行 → 照字的先后拿 */
+      if (!dcMoneys(up[i]).length && up[i + 1] && /TOTAL|JUMLAH|NET|GROSS/.test(up[i]) && (up[i].match(/TOTAL|JUMLAH|NET\s*PAY|GROSS/g) || []).length >= 2) { const ms2 = dcMoneys(up[i + 1]); if (ms2.length >= 2) { const labs = [...up[i].matchAll(/TOTAL\s*\w+|JUMLAH\s*\w+|NET\s*PAY|GROSS\s*\w*/g)].map(x => x.index), pos = labs.filter(x => x < m.index).length; if (ms2[pos] != null) return ms2[pos]; } } let ms = dcMoneys(up[i].slice(m.index)); if (!ms.length && up[i + 1] && !/[A-Z]{3}/.test(up[i + 1].replace(/\bRM\b/g, ""))) ms = dcMoneys(up[i + 1]); if (ms.length) return ms[0]; } return null; };
   f.gross = after(/TOTAL\s*EARNINGS?|GROSS\s*PAY|TOTAL\s*GROSS|GROSS\s*INCOME|GROSS\s*WAGES?|JUMLAH\s*PENDAPATAN|TOTAL\s*INCOME|JUMLAH\s*GAJI\s*KASAR|GROSS\s*SALARY/);
   if (f.gross == null) f.gross = dcLineVal(up, /GROSS|BASIC|GAJI\s*POKOK|GAJI\s*ASAS/, "first");
   f.net = after(/NET\s*PAY|NET\s*SALARY|NETT|NET\s*WAGES?|GAJI\s*BERSIH|TAKE\s*HOME|AMOUNT\s*PAYABLE/);
   f.basic = after(/BASIC\s*(SALARY|PAY|WAGES?)?|GAJI\s*(POKOK|ASAS)/);
   { let a = 0, n = 0; up.forEach(l => { const km = l.match(/ALLOWANCE|ELAUN|INCENTIVE|COMMISSION|KOMISEN|INSENTIF|OVERTIME|\bOT\b|BONUS/); if (km && !/TOTAL|JUMLAH|DEDUCT|POTONGAN/.test(l.slice(0, km.index + 12))) { const ms = dcMoneys(l.slice(km.index)); if (ms.length) { a += ms[0]; n++; } } }); f.allow = n ? dcR2(a) : (f.basic != null ? 0 : null); }
   f.ded = after(/TOTAL\s*DEDUCTIONS?|JUMLAH\s*POTONGAN/);
+  f.skbbk = after(/\bSKBBK\b/);
+  { let a = 0, n = 0; up.forEach(l => { const km = l.match(/ADVANCE|\bLOAN\b|PINJAMAN|OTHER\s*DEDUCTIONS?|UNPAID\s*LEAVE|LATE(NESS)?\b|ABSENT|POTONGAN\s*LAIN|ZAKAT/); if (km && !/TOTAL|JUMLAH/.test(l.slice(0, km.index + 12))) { const ms = dcMoneys(l.slice(km.index)); if (ms.length) { a += ms[0]; n++; } } }); f.oded = n ? dcR2(a) : null; }
   if (f.gross != null && f.ded != null && f.gross < f.ded) { const t = f.gross; f.gross = f.ded; f.ded = t; }   /* 读反了 → 换回来 */
   /* EPF / SOCSO / EIS：同一行两个数 = 员工 + 雇主；「EMPLOYER CONTRIBUTION」下面的 = 雇主 */
   let erSec = false;
@@ -1866,8 +1870,18 @@ const dcParsePayslip = text => {
     else if (erWord || erSec) { if (f["r" + k] == null) f["r" + k] = ms[ms.length - 1]; }
     else if (f[k] == null) f[k] = ms[0];
   });
+  /* 用 Net Pay 反过来验：Total Earnings − Total Deductions 要等于 Net → 选对得上的那一对 */
+  if (f.net != null) { const earn = f.basic != null ? dcR2(f.basic + (f.allow || 0)) : null, dsum = ["epf", "socso", "eis", "pcb", "skbbk", "oded"].some(k => f[k] != null) ? dcR2(["epf", "socso", "eis", "pcb", "skbbk", "oded"].reduce((a, k) => a + (f[k] || 0), 0)) : null;
+    const ok = (a, b) => a != null && b != null && Math.abs(a - b - f.net) <= 0.01;
+    if (!ok(f.gross, f.ded)) { const pr = [[f.ded, f.gross], [earn, f.ded], [f.gross, dsum], [earn, dsum], [f.ded, dsum], [earn, f.gross]].find(([a, b]) => ok(a, b)); if (pr) { f.gross = pr[0]; f.ded = pr[1]; } } }
   return f;
 };
+/* Payslip 两条计算都对 → true；有一条不对 → false；数目不够算 → null */
+const dcPsOk = f => { const n = dcNum(f.net); if (n == null) return null; let any = false, ok = true;
+  const b = dcNum(f.basic), al = dcNum(f.allow) || 0, d = ["epf", "socso", "eis", "pcb", "skbbk", "oded"].map(k => dcNum(f[k]) || 0).reduce((a, x) => a + x, 0);
+  if (b != null && ["epf", "socso", "eis", "pcb"].some(k => dcNum(f[k]) != null)) { any = true; if (!dcNear(b + al - d, n, 0.01)) ok = false; }
+  const g = dcNum(f.gross), td = dcNum(f.ded); if (g != null && td != null) { any = true; if (!dcNear(g - td, n, 0.01)) ok = false; }
+  return any ? ok : null; };
 /* 文件里每一行：月份 + 数目（EPF / SOCSO 供款表） */
 const dcRows = text => String(text || "").split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean).map(l => { const r = dcMonthsIn(l); return { l, months: r.months, dates: r.dates, ms: dcMoneys(l) }; });
 const dcNear = (a, b, tol) => a != null && b != null && Math.abs(a - b) <= (tol || 0.005);
@@ -1900,7 +1914,7 @@ const dcClassify = (name, text) => { const n = " " + String(name || "").toUpperC
   if (/STATEMENT ?OF ?ACCOUNT|PENYATA ?AKAUN|ACCOUNT ?STATEMENT|BANK ?STATEMENT/.test(t)) sc.bs += 5; if (/OPENING ?BALANCE|CLOSING ?BALANCE|BAKI ?(AWAL|AKHIR)|BEGINNING ?BALANCE|ENDING ?BALANCE/.test(t)) sc.bs += 4; if (/\b(DEBIT|CREDIT|DEPOSIT|WITHDRAWAL)\b/.test(t) && /BALANCE|BAKI/.test(t)) sc.bs += 2;
   const best = Object.keys(sc).sort((a, b) => sc[b] - sc[a])[0]; return sc[best] > 0 ? best : ""; };
 const DC_SLOTS = [["app", "Application Form", "#0f766e", "申请表格"], ["ic", "IC", "#0891b2", "MyKad 前后"], ["lesen", "Lesen", "#65a30d", "驾驶执照"], ["ps", "Payslip", "#2563eb", "可以放几个月（一个月一个文件）"], ["cl", "CL", "#be185d", "Confirmation Letter"], ["of", "Offer Letter", "#9333ea", "OL / Offer Letter"], ["epf", "EPF", "#059669", "KWSP 供款 statement"], ["socso", "SOCSO", "#d97706", "PERKESO 供款 statement（有 EIS 也放这里）"], ["bs", "Bank Statement", "#7c3aed", "薪水入账的那几个月"]];
-const DC_FIELDS = [["name", "名字", "t"], ["ic", "IC", "t"], ["company", "公司", "t"], ["acc", "Bank Acc", "t"], ["ym", "月份 (YYYY-MM)", "t"], ["basic", "Basic", "n"], ["allow", "Allowance", "n"], ["gross", "Gross / Total Earning", "n"], ["epf", "EPF 员工", "n"], ["repf", "EPF 雇主", "n"], ["socso", "SOCSO 员工", "n"], ["rsocso", "SOCSO 雇主", "n"], ["eis", "EIS 员工", "n"], ["reis", "EIS 雇主", "n"], ["pcb", "PCB", "n"], ["ded", "Total Deduction", "n"], ["net", "Net Pay", "n"]];
+const DC_FIELDS = [["name", "名字", "t"], ["ic", "IC", "t"], ["company", "公司", "t"], ["acc", "Bank Acc", "t"], ["ym", "月份 (YYYY-MM)", "t"], ["basic", "Basic", "n"], ["allow", "Allowance", "n"], ["gross", "Gross / Total Earning", "n"], ["epf", "EPF 员工", "n"], ["repf", "EPF 雇主", "n"], ["socso", "SOCSO 员工", "n"], ["rsocso", "SOCSO 雇主", "n"], ["eis", "EIS 员工", "n"], ["reis", "EIS 雇主", "n"], ["pcb", "PCB", "n"], ["skbbk", "SKBBK", "n"], ["oded", "其他 Deductions", "n"], ["ded", "Total Deduction", "n"], ["net", "Net Pay", "n"]];
 
 /* MyKad：IC 号码 + 名字（号码下面第一行全大写、没有数字的就是名字） */
 const DC_IC_BAD = /MALAYSIA|KAD|PENGENALAN|IDENTITY|CARD|MYKAD|WARGANEGARA|LELAKI|PEREMPUAN|ISLAM|BUDDHA|KRISTIAN|HINDU|AGAMA|JALAN|TAMAN|LORONG|KAMPUNG|NO\b|LOT\b|BLOK|PERSIARAN|SELANGOR|JOHOR|KEDAH|PERAK|PAHANG|KELANTAN|TERENGGANU|MELAKA|SABAH|SARAWAK|PERLIS|PULAU|PINANG|NEGERI|SEMBILAN|KUALA|LUMPUR|PUTRAJAYA|LABUAN|TEMPOH|VALIDITY|TERHAD|TIDAK|BERLAKU|TARIKH|\bDATE\b|EXPIRY|LAHIR|BIRTH|ALAMAT|ADDRESS|\bNAMA\b|\bNAME\b|JABATAN|PENDAFTARAN|PENGARAH|SIGNATURE|TANDATANGAN|PERMANENT|RESIDENT|KERAJAAN|GOVERNMENT|REPUBLIC|PASSPORT|PASPORT|NATIONALITY|\bSEX\b|JANTINA|CTOS|REPORT|LAPORAN|CREDIT|BANK|STATEMENT|SDN|BHD|BERHAD|PAYSLIP|SALARY|GAJI/;
@@ -1941,11 +1955,11 @@ const dcRunChecks = (files, web, icInfo) => {
     if (!p.name) add(sec, "warn", "读不到名字", p._file);
     { const bs0 = dcNum(p.basic), al0 = dcNum(p.allow) || 0, g0 = dcNum(p.gross); if (bs0 != null && g0 != null) { const ok = dcNear(bs0 + al0, g0, 0.01); add(sec, ok ? "ok" : "warn", "Basic + Allowance = Gross", dcFmt(bs0) + " + " + dcFmt(al0) + " = " + dcFmt(bs0 + al0) + (ok ? "" : "，Gross 写 " + dcFmt(g0) + "（可能有 OT / 其他收入没读到）")); } }
     const sum = [epf, so, eis, pcb].reduce((a, b) => a + (b || 0), 0);
-    { const bs1 = dcNum(p.basic), al1 = dcNum(p.allow) || 0; if (bs1 != null && net != null && (epf != null || so != null || eis != null || pcb != null)) { const calc = bs1 + al1 - sum, ok = dcNear(calc, net, 0.01);
-      add(sec, ok ? "ok" : "bad", "(Basic + Allowance) − (EPF + SOCSO + EIS + PCB) = Net Pay", "(" + dcFmt(bs1) + " + " + dcFmt(al1) + ") − (" + [epf, so, eis, pcb].map(x => dcFmt(x || 0)).join(" + ") + ") = " + dcFmt(calc) + (ok ? " ✓" : "，但 Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(calc - net) + "）")); } }
+    { const bs1 = dcNum(p.basic), al1 = dcNum(p.allow) || 0, sk = dcNum(p.skbbk) || 0, od = dcNum(p.oded) || 0; if (bs1 != null && net != null && (epf != null || so != null || eis != null || pcb != null)) { const calc = bs1 + al1 - sum - sk - od, ok = dcNear(calc, net, 0.01);
+      add(sec, ok ? "ok" : "bad", "(Basic + Allowance) − (EPF + SOCSO + EIS + PCB + SKBBK + Deductions) = Net Pay", "(" + dcFmt(bs1) + " + " + dcFmt(al1) + ") − (" + [epf, so, eis, pcb, sk, od].map(x => dcFmt(x || 0)).join(" + ") + ") = " + dcFmt(calc) + (ok ? " ✓" : "，但 Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(calc - net) + "）")); } }
     if (g != null && net != null) {
       if (ded != null) { const ok = dcNear(g - ded, net, 0.01); add(sec, ok ? "ok" : "bad", "Total Earnings − Total Deductions = Net Pay", dcFmt(g) + " − " + dcFmt(ded) + " = " + dcFmt(g - ded) + (ok ? "" : "，但 Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(g - ded - net) + "）"));
-        if (!dcNear(sum, ded, 0.01)) add(sec, "warn", "EPF + SOCSO + EIS + PCB 不等于 Total Deduction", dcFmt(sum) + " vs " + dcFmt(ded) + "（可能还有其他扣款，或读错数目）"); }
+        if (!dcNear(sum + (dcNum(p.skbbk) || 0) + (dcNum(p.oded) || 0), ded, 0.01)) add(sec, "warn", "EPF + SOCSO + EIS + PCB + SKBBK + Deductions 不等于 Total Deduction", dcFmt(sum) + " vs " + dcFmt(ded) + "（可能还有其他扣款，或读错数目）"); }
       else { const ok = dcNear(g - sum, net, 0.01); add(sec, ok ? "ok" : "warn", "Gross − 扣款 = Net Pay", dcFmt(g) + " − " + dcFmt(sum) + " = " + dcFmt(g - sum) + (ok ? "" : "，Net Pay 写 " + dcFmt(net) + "（差 " + dcFmt(g - sum - net) + "，可能有津贴 / 其他扣款没读到）")); }
     } else add(sec, "warn", "读不到 Gross 或 Net Pay", "请在下面「读到的资料」填，才可以算");
     /* 官方算法（Gross 有 OT 的话会有一点不同 → 只是提醒） */
@@ -2367,7 +2381,7 @@ function DocCheckPage({ currentUser }) {
       h("div", { style: { fontWeight: 900, color: "#1e1b4b", marginBottom: 4 } }, "读到的 Payslip 资料"),
       h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 8 } }, "读错或读不到的，直接在格子里改，下面的检查会马上重新算"),
       h("table", { style: { borderCollapse: "collapse", fontSize: 12.5, minWidth: 360 } },
-        h("thead", null, h("tr", null, h("th", { style: { textAlign: "left", padding: "4px 8px", color: "#64748b" } }, ""), ps.map(x => h("th", { key: x.id, style: { textAlign: "left", padding: "4px 8px", color: "#1d4ed8", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" }, title: x.name }, x.f.ym ? dcYmLabel(x.f.ym) : x.name)))),
+        h("thead", null, h("tr", null, h("th", { style: { textAlign: "left", padding: "4px 8px", color: "#64748b" } }, ""), ps.map(x => h("th", { key: x.id, style: { textAlign: "left", padding: "4px 8px", color: "#1d4ed8", whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" }, title: x.name }, x.f.ym ? dcYmLabel(x.f.ym) : x.name, (() => { const r = dcPsOk(x.f); return r == null ? null : h("span", { title: r ? "两条都算对：(Basic + Allowance) − 扣款 = Net Pay；Total Earnings − Total Deductions = Net Pay" : "计算对不上，看下面「检查结果」", style: { marginLeft: 6 } }, r ? "✅" : "❌"); })())))),
         h("tbody", null, DC_FIELDS.map(([fk, fl, ty]) => h("tr", { key: fk, style: { borderTop: "1px solid #f1f5f9" } },
           h("td", { style: { padding: "3px 8px", color: "#475569", fontWeight: 700, whiteSpace: "nowrap" } }, fl),
           ps.map(x => { const v = x.f[fk]; const miss = v == null || v === "";
