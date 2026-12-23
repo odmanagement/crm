@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223125500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223143500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2012,7 +2012,7 @@ const dcParseInfo = (text, kind) => {
   if (!pos) { const m = all.match(/\b(?:employment|employed|confirm(?:ed)?|appointed|offer you employment)\b[^.]{0,120}?\bas\s+(?:an?\s+)?(?:<b>)?([A-Z][A-Za-z&\/\- ]{2,40}?)(?:<\/b>)?\s*(?:,|\.|\bwith effect|\bon the|\beffective|\bstarting|\bin\b)/i); if (m) pos = m[1]; }
   if (pos) f.position = pos.replace(/\s+/g, " ").trim().toUpperCase();
   for (const l of lines) if (/BASIC\s*SALARY|GAJI\s*(POKOK|ASAS)|REMUNERATION|MONTHLY\s*(SALARY|INCOME|GROSS)|GROSS\s*(SALARY|INCOME)|BASIC\s*PAY|SALARY\b|INCOME\b|PENDAPATAN/i.test(l)) { const ms = dcMoneys(l.replace(/RM\s*/gi, "")); const ms2 = ms.length ? ms : (l.match(/RM\s*([\d,]{3,})/i) ? [parseFloat(l.match(/RM\s*([\d,]{3,})/i)[1].replace(/,/g, ""))] : []); if (ms2.length && ms2[0] >= 300) { f.salary = ms2[0]; break; } }
-  const jd = dcLabel(lines, /(?:DATE\s*JOINED|JOIN(?:ING)?\s*DATE|COMMENCEMENT\s*DATE|DATE\s*OF\s*(?:JOIN(?:ING)?|EMPLOYMENT|COMMENCEMENT)|DATE\s*EMPLOYED|EMPLOYMENT\s*DATE|TARIKH\s*(?:MULA|MASUK|LANTIKAN)|SINCE)\s*[:：]?\s*(.{6,40})/i); if (jd) f.join = dcDate(jd);
+  const jd = dcLabel(lines, /(?:DATE\s*JOINED|JOIN(?:ING)?\s*DATE|(?:EMPLOYMENT\s*)?START(?:ING)?\s*DATE|DATE\s*OF\s*START|COMMENCEMENT\s*DATE|DATE\s*OF\s*(?:JOIN(?:ING)?|EMPLOYMENT|COMMENCEMENT)|DATE\s*EMPLOYED|EMPLOYMENT\s*DATE|TARIKH\s*(?:MULA|MASUK|LANTIKAN)|SINCE)\s*[:：]?\s*(.{6,40})/i); if (jd) f.join = dcDate(jd);
   if (!f.join && kind === "cl") { const m = all.match(/with effect from\s+(.{6,30})/i); if (m) f.join = dcDate(m[1]); }
   const nob = dcLabel(lines, /(?:NATURE\s*OF\s*(?:BUSINESS|COMPANY)|BUSINESS\s*NATURE|TYPE\s*OF\s*(?:BUSINESS|INDUSTRY)|INDUSTRY|JENIS\s*PERNIAGAAN|SEKTOR|\bNOB\b)\s*[:：\-]?\s*(.+)/i); if (nob) f.nob = nob.toUpperCase();
   f.phones = dcPhones(all).filter(p => !f.ic || !dcDigits(f.ic).includes(p));
@@ -2123,7 +2123,7 @@ const dcReport = (files, web, icInfo, checks) => {
   const coSame = (a, b) => (dcHasCompany(a, b) || 0) >= 0.67 || (dcHasCompany(b, a) || 0) >= 0.67;
   rowA("Company Name 公司", ref("company"), "Application Form",
     uniq(P.map(p => p.company)).map(v => ["Payslip", v]).concat([["CL", I.cl && I.cl.company], ["Offer Letter", I.of && I.of.company]],
-      [["epf", "EPF"], ["socso", "SOCSO"]].map(([k, lb]) => [lb, has(txt[k], t => coRef ? ((dcHasCompany(t, coRef) || 0) >= 0.67 ? coRef : "找不到") : null)]), [["公司网站", w.trim() && coRef ? ((dcHasCompany(w, coRef) || 0) >= 0.67 ? coRef : "找不到") : null]]), coSame);
+      [["socso", "SOCSO"]].map(([k, lb]) => [lb, has(txt[k], t => coRef ? ((dcHasCompany(t, coRef) || 0) >= 0.67 ? coRef : "找不到") : null)]), [["公司网站", w.trim() && coRef ? ((dcHasCompany(w, coRef) || 0) >= 0.67 ? coRef : "找不到") : null]]), coSame);
   const psInfo = txt.ps.trim() ? dcParseInfo(txt.ps, "ps") : null;
   const pcs = f => f ? (f.postcodes || []).map(x => x.pc + " " + x.place) : [];
   const pcSame = (a, b) => String(a).slice(0, 5) === String(b).slice(0, 5);
@@ -2137,16 +2137,23 @@ const dcReport = (files, web, icInfo, checks) => {
   const webPh = w.trim() ? dcPhones(w) : [];
   rowA("Office No 公司电话", appPh[0] || "", "Application Form",
     [["Payslip", pick1(phs(psInfo), appPh)], ["CL", pick1(phs(I.cl), appPh)], ["Offer Letter", pick1(phs(I.of), appPh)], ["公司网站", pick1(webPh, appPh)]], (a, b) => dcDigits(a) === dcDigits(b), dcPhoneFmt);
-  /* Year of Service：进工日期 → 做了多久 */
-  const joins = [["Application Form", joinOf("app")], ["CL", joinOf("cl")], ["Offer Letter", joinOf("of")], ["Payslip", psJoin]].filter(x => x[1]);
-  if (joins.length || (I.app && I.app.service)) { const j0 = joins[0] && joins[0][1], bad = joins.filter(x => x[1] !== j0);
-    /* Application Form 写「3 YEARS」→ 跟进工日期算出来的年数对（差 1 年以内算对） */
-    let svOk = null; { const sv = I.app && I.app.service, m = sv && sv.match(/(\d+(?:\.\d+)?)\s*(?:YEARS?|YRS?|TAHUN)/), mm = sv && sv.match(/(\d+)\s*(?:MONTHS?|BULAN)/);
+  /* Year of Service：Application Form 的日期 / 年数 ↔ CL Start Date ↔ Offer Letter Start Date ↔ SOCSO Start Date */
+  const svTxt = I.app && I.app.service, appJ = joinOf("app") || (svTxt && /\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)/i.test(svTxt) ? dcDate(svTxt) : "");
+  let soJ = "", soFrom = ""; if (txt.socso.trim()) { const sl = txt.socso.split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+    const lab = dcLabel(sl, /(?:(?:EMPLOYMENT\s*)?START(?:ING)?\s*DATE|DATE\s*(?:OF\s*)?(?:JOIN(?:ED|ING)?|EMPLOYMENT|START)|JOIN(?:ING)?\s*DATE|TARIKH\s*(?:MULA(?:\s*(?:BEKERJA|KHIDMAT|BERKHIDMAT))?|MASUK(?:\s*KERJA)?|LANTIKAN))\s*[:：]?\s*(.{6,40})/i);
+    if (lab && dcDate(lab)) { soJ = dcDate(lab); soFrom = "Start Date"; }
+    else { const sm = dcRows(txt.socso).filter(r => r.ms.length).flatMap(r => r.months.length ? r.months : r.dates).sort(); if (sm[0]) { soJ = sm[0] + "-01"; soFrom = "最早供款"; } } }
+  const joinList = [["CL Start Date", joinOf("cl")], ["Offer Letter Start Date", joinOf("of")], ["SOCSO " + (soFrom || "Start Date"), soJ], ["Payslip", psJoin]].filter(x => x[1]);
+  const joins = [["Application Form", appJ]].concat(joinList).filter(x => x[1]);
+  { const j0 = appJ || (joinList[0] && joinList[0][1]), rest = appJ ? joinList : joinList.slice(1);
+    const same = (lb, v) => /最早供款/.test(lb) ? v.slice(0, 7) >= j0.slice(0, 7) && v.slice(0, 7) <= dcNextYm(dcNextYm(j0.slice(0, 7))) : /SOCSO/.test(lb) ? v.slice(0, 7) === j0.slice(0, 7) : v === j0;
+    let svOk = null; { const m = svTxt && svTxt.match(/(\d+(?:\.\d+)?)\s*(?:YEARS?|YRS?|TAHUN)/), mm = svTxt && svTxt.match(/(\d+)\s*(?:MONTHS?|BULAN)/);
       if (j0 && (m || mm)) { const [y, mo] = j0.split("-").map(Number), n = new Date(), months = (n.getFullYear() - y) * 12 + (n.getMonth() + 1 - mo), said = (m ? parseFloat(m[1]) * 12 : 0) + (mm ? +mm[1] : 0); svOk = Math.abs(months - said) <= 12; } }
-    A.push({ item: "Year of Service 做了多久", ref: (I.app && I.app.service ? I.app.service + "（Application Form）" : "") + (j0 ? (I.app && I.app.service ? " · " : "") + "进工 " + dcDateLabel(j0) + " → " + dcAgeYm(j0.slice(0, 7)) : ""),
-      other: (joins.length > 1 ? joins.map(x => x[0] + "：" + dcDateLabel(x[1]) + (x[1] === j0 ? " ✓" : " ✗")).join("；") : joins.length ? joins[0][0] + " 写的进工日期" : "读不到进工日期（CL / Offer Letter）") + (svOk === false ? "；Application Form 写的年数跟进工日期算出来的不一样" : ""),
-      st: bad.length || svOk === false ? "bad" : joins.length > 1 || svOk ? "ok" : "warn" }); }
-  else A.push({ item: "Year of Service 做了多久", ref: "—", other: "读不到进工日期", st: "warn" });
+    if (!j0) A.push({ item: "Year of Service 做了多久", ref: svTxt ? svTxt + "（Application Form）" : "—", other: "读不到 CL / Offer Letter / SOCSO 的 Start Date", st: "warn" });
+    else { const bad = rest.filter(x => !same(x[0], x[1]));
+      A.push({ item: "Year of Service 做了多久", ref: (appJ ? dcDateLabel(appJ) : svTxt ? svTxt : dcDateLabel(j0) + "（" + joinList[0][0] + "）") + " → " + dcAgeYm(j0.slice(0, 7)),
+        other: (rest.length ? rest.map(x => x[0] + "：" + (/最早供款/.test(x[0]) ? dcYmLabel(x[1].slice(0, 7)) : dcDateLabel(x[1])) + (same(x[0], x[1]) ? " ✓" : " ✗")).join("；") : "读不到 CL / Offer Letter / SOCSO 的 Start Date 可以对") + (svOk === false ? "；Application Form 写的年数跟 Start Date 算出来的不一样" : ""),
+        st: bad.length || svOk === false ? "bad" : rest.length || svOk ? "ok" : "warn" }); } }
   const npos = s => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
   rowA("Position 职位", ref("position"), "Application Form", [["Payslip", psInfo && psInfo.position], ["CL", I.cl && I.cl.position], ["Offer Letter", I.of && I.of.position]], (a, b) => npos(a) === npos(b));
   const accRef = ref("acc", (P.find(p => p.acc) || {}).acc);
@@ -2173,9 +2180,9 @@ const dcReport = (files, web, icInfo, checks) => {
     S.push({ item, st: b.length ? "bad" : wn.length ? "warn" : "ok", note: b.length || wn.length ? b.concat(wn).slice(0, 4).map(c => (c.sec.indexOf("Payslip ") === 0 ? c.sec.slice(8) + "：" : "") + c.title + (c.detail ? "（" + String(c.detail).slice(0, 90) + "）" : "")).join("；") : cs.length + " 项都对" }); };
   /* SOCSO：公司名字 + 日期跟进工时间 */
   if (txt.socso.trim()) { const coOk = coRef ? (dcHasCompany(txt.socso, coRef) || 0) >= 0.67 : null;
-    const sm = dcRows(txt.socso).filter(r => r.ms.length).flatMap(r => r.months.length ? r.months : r.dates).sort(), first = sm[0], j = joins[0] && joins[0][1];
+    const sm = dcRows(txt.socso).filter(r => r.ms.length).flatMap(r => r.months.length ? r.months : r.dates).sort(), first = soFrom === "Start Date" ? soJ.slice(0, 7) : sm[0], j = (joins.find(x => !/SOCSO/.test(x[0])) || [])[1];
     let st = coOk === false ? "bad" : "ok", notes = [coRef ? (coOk ? "公司名字 " + coRef + " ✓" : "找不到公司名字 " + coRef) : "读不到公司名字可以对"];
-    if (first && j) { const jy = j.slice(0, 7); if (first < jy) { st = "bad"; notes.push("最早供款 " + dcYmLabel(first) + " 比进工 " + dcDateLabel(j) + " 还早"); } else notes.push("最早供款 " + dcYmLabel(first) + "，进工 " + dcDateLabel(j) + " ✓"); }
+    if (first && j) { const jy = j.slice(0, 7); if (first < jy) { st = "bad"; notes.push((soFrom === "Start Date" ? "SOCSO Start Date " : "最早供款 ") + dcYmLabel(first) + " 比进工 " + dcDateLabel(j) + " 还早"); } else if (soFrom === "Start Date" && first !== jy) { st = "bad"; notes.push("SOCSO Start Date " + dcDateLabel(soJ) + "，进工 " + dcDateLabel(j) + " 不一样"); } else notes.push((soFrom === "Start Date" ? "SOCSO Start Date " + dcDateLabel(soJ) : "最早供款 " + dcYmLabel(first)) + "，进工 " + dcDateLabel(j) + " ✓"); }
     else { if (st === "ok") st = "warn"; notes.push(first ? "最早供款 " + dcYmLabel(first) + "（读不到进工日期可以对）" : "读不到 SOCSO 的月份"); }
     S.push({ item: "SOCSO：公司名字 + 日期跟进工时间一致", st, note: notes.join("；") }); }
   else S.push({ item: "SOCSO：公司名字 + 日期跟进工时间一致", st: "warn", note: "没有 SOCSO" });
