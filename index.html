@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223155000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1967,11 +1967,13 @@ const dcRunChecks = (files, web, icInfo) => {
       const eEpf = Math.ceil(dcR2(b * 0.11)), eR13 = Math.ceil(dcR2(b * 0.13)), eR12 = Math.ceil(dcR2(b * 0.12)), eRe = g <= 5000 ? eR13 : eR12;
       if (epf != null) add(sec, dcNear(epf, eEpf, 0.01) || epf === 0 ? "ok" : "warn", "EPF 员工 11%", dcNear(epf, eEpf, 0.01) ? dcFmt(epf) : epf === 0 ? "0.00（60 岁以上 / 外国人？）" : "写 " + dcFmt(epf) + "，按 " + dcFmt(g) + " 算应该 " + dcFmt(eEpf));
       if (repf != null) add(sec, dcNear(repf, eRe, 0.01) || dcNear(repf, eR13, 0.01) || dcNear(repf, eR12, 0.01) ? "ok" : "warn", "EPF 雇主 " + (g <= 5000 ? "13%" : "12%"), dcNear(repf, eRe, 0.01) ? dcFmt(repf) : "写 " + dcFmt(repf) + "，应该 " + dcFmt(eRe));
-      const sOff = dcUp05(m * 0.005), sAlt = dcUp05(m * 0.005) + dcUp05(m * 0.0075), rOff = dcUp05(m * 0.0175), eisE = dcR2(m * 0.002);
-      if (so != null) add(sec, dcNear(so, sOff, 0.01) || dcNear(so, sAlt, 0.01) ? "ok" : "warn", "SOCSO 员工", dcNear(so, sOff, 0.01) || dcNear(so, sAlt, 0.01) ? dcFmt(so) : "写 " + dcFmt(so) + "，按 " + dcFmt(g) + " 应该 " + dcFmt(sOff) + " 或 " + dcFmt(sAlt));
-      if (rso != null) add(sec, dcNear(rso, rOff, 0.01) ? "ok" : "warn", "SOCSO 雇主", dcNear(rso, rOff, 0.01) ? dcFmt(rso) : "写 " + dcFmt(rso) + "，应该 " + dcFmt(rOff));
-      if (eis != null) add(sec, dcNear(eis, eisE, 0.01) ? "ok" : "warn", "EIS 员工", dcNear(eis, eisE, 0.01) ? dcFmt(eis) : "写 " + dcFmt(eis) + "，应该 " + dcFmt(eisE));
-      if (reis != null) add(sec, dcNear(reis, eisE, 0.01) ? "ok" : "warn", "EIS 雇主", dcNear(reis, eisE, 0.01) ? dcFmt(reis) : "写 " + dcFmt(reis) + "，应该 " + dcFmt(eisE)); }
+      /* SOCSO / EIS：照 payroll.my，用 Basic 或 Basic + Allowance（或 Gross）的工资算，其中一个对得上就算对 */
+      const bw = dcNum(p.basic), aw = dcNum(p.allow) || 0, W = [...new Set([bw, bw != null ? dcR2(bw + aw) : null, g].filter(x => x != null && x > 0))];
+      const soc = w => { const mm = dcMid(w); return { e: dcUp05(mm * 0.005), e2: dcUp05(mm * 0.005) + dcUp05(mm * 0.0075), r: dcUp05(mm * 0.0175), eis: dcR2(mm * 0.002) }; };
+      const chk = (val, key, label) => { if (val == null) return; const hit = W.find(w => { const c = soc(w); return key === "e" ? dcNear(val, c.e, 0.01) || dcNear(val, c.e2, 0.01) : dcNear(val, c[key], 0.01); });
+        const wl = w => w === bw ? "Basic" : w === dcR2((bw || 0) + aw) ? "Basic + Allowance" : "Gross";
+        add(sec, hit != null ? "ok" : "warn", label, hit != null ? dcFmt(val) + "（照 " + wl(hit) + " " + dcFmt(hit) + " 算 ✓）" : "写 " + dcFmt(val) + "，照 payroll.my 应该 " + W.map(w => wl(w) + " " + dcFmt(w) + " → " + dcFmt(key === "e" ? soc(w).e : soc(w)[key])).join(" / ")); };
+      chk(so, "e", "SOCSO 员工"); chk(rso, "r", "SOCSO 雇主"); chk(eis, "eis", "EIS 员工"); chk(reis, "eis", "EIS 雇主"); }
     /* EPF / SOCSO statement 有没有这个月的数目 */
     const findIn = (txt, label, amts, sumOk) => { if (!txt.trim()) return; const want = amts.filter(a => a[1] != null && a[1] > 0); if (!want.length) { add(sec, "warn", label + "：Payslip 没有数目可以对", ""); return; }
       const rows = dcRows(txt), ymE = label === "EPF" && p.ym ? dcNextYm(p.ym) : p.ym, mrows = ymE ? rows.filter(r => r.months.includes(ymE) || (!r.months.length && r.dates.includes(ymE))) : [],   /* EPF：上个月 Payslip ↔ 这个月 EPF */ pool = mrows.flatMap(r => r.ms), allMs = rows.flatMap(r => r.ms);
@@ -1984,8 +1986,7 @@ const dcRunChecks = (files, web, icInfo) => {
       else add(sec, each.some(e => e.m === "no" || e.m === "other") ? "bad" : "warn", label + " " + L + " 的数目跟 Payslip 不一样", "Payslip：" + each.map(e => e.k + " " + dcFmt(e.v) + (e.m === "ok" ? " ✓" : e.m === "near" ? "（差不到 RM1）" : " ✗")).join("，") + " ｜ " + label + " 这个月：" + mrows.map(r => r.ms.map(dcFmt).join(" / ")).join("；"));
     };
     findIn(epfT, "EPF", [["员工", epf], ["雇主", repf]], true);
-    findIn(soT, "SOCSO", [["SOCSO 员工", so], ["SOCSO 雇主", rso]], true);
-    if (eis != null || reis != null) findIn(soT, "EIS", [["EIS 员工", eis], ["EIS 雇主", reis]], true);
+    /* SOCSO / EIS 不跟 SOCSO statement 对（23/12/2026）：只看 Payslip 的数目照 payroll.my 算对不对 */
     /* Bank Statement 有没有 Net Pay 入账 */
     if (bsT.trim() && net) { const rows = dcRows(bsT); const idx = rows.map((r, i) => r.ms.some(x => dcNear(x, net, 0.005)) ? i : -1).filter(i => i >= 0);
       const okYm = r => !p.ym || r.dates.includes(p.ym) || r.dates.includes(dcNextYm(p.ym)) || r.months.includes(p.ym) || r.months.includes(dcNextYm(p.ym)) || (!r.dates.length && !r.months.length);
@@ -2219,7 +2220,7 @@ const dcReport = (files, web, icInfo, checks) => {
   if (bv.length) { const b0 = dcNum(bv[0][1]), bad = bv.filter(x => Math.abs(dcNum(x[1]) - b0) >= 1);
     S.push({ item: "Basic 一致", st: bad.length ? "bad" : bv.length > 1 ? "ok" : "warn", note: bv.map(x => x[0] + " RM " + dcFmt(dcNum(x[1]))).join("；") + (bv.length > 1 ? "" : "（只有一份）") }); }
   else S.push({ item: "Basic 一致", st: "warn", note: "读不到 Basic（在「读到的 Payslip 资料」填）" });
-  agg("Payslip 计算正确", c => c.sec.indexOf("Payslip ") === 0 && /Gross|Net Pay|员工|雇主|Basic|Total Earnings/.test(c.title) && !/Bank Statement|^EPF (有|找不到)|^SOCSO (有|找不到)|^EIS (有|找不到)/.test(c.title));
+  /* 「Payslip 计算正确」拿掉（23/12/2026）：看「读到的 Payslip 资料」月份旁边的 ✅ / ❌ */
   return { A, B, S, E };
 };
 
