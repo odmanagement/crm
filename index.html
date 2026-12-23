@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223162000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223160500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9854,7 +9854,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
           h("div", { style: { fontSize: 22, fontWeight: 900, marginTop: 4 } }, title),
           h("div", { style: { display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap", fontSize: 13.5, fontWeight: 700 } },
             h("span", { style: { background: "rgba(255,255,255,.15)", borderRadius: 999, padding: "4px 12px" } }, info.bank || "—"),
-            h("span", { style: { background: "rgba(255,255,255,.15)", borderRadius: 999, padding: "4px 12px", letterSpacing: ".06em", fontVariantNumeric: "tabular-nums" } }, info.accNo || "—"), info.accNo && cpBtn("accNoH", info.accNo, true))),
+            h("span", { style: { background: "rgba(255,255,255,.15)", borderRadius: 999, padding: "4px 12px", letterSpacing: ".06em", fontVariantNumeric: "tabular-nums" } }, info.accNo || "—"), info.accNo && cpBtn("accNoH", [String(title || info.accName || info.coName || "").trim().toUpperCase(), String(info.bank || "").trim().toUpperCase(), String(info.accNo || "").trim()].filter(Boolean).join("\n"), true))),   /* 复制：公司名字 + 银行 + 户口号码 */
         h("div", { style: { textAlign: "right" } },
           h("div", { style: { fontSize: 11.5, fontWeight: 800, opacity: .75, letterSpacing: ".08em" } }, "BALANCE / 余额 (CURRENT)"),
           h("div", { style: { fontSize: 34, fontWeight: 900, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", color: curBal < 0 ? "#fecaca" : "#fff" } }, RM(curBal)))),
