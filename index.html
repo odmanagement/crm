@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223162000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2028,7 +2028,7 @@ const dcParseInfo = (text, kind) => {
   const BADN = /COMPANY|EMPLOYER|SYARIKAT|MAJIKAN|BANK|SIGN|SPOUSE|MOTHER|FATHER|EMERGENCY|REFEREE|KIN|SUAMI|ISTERI|IBU|BAPA|WARIS|CONTACT|DIRECTOR|PERSON|BRANCH|HR\b/i;
   let nm = dcLabel(lines, /(?:EMPLOYEE'?S?\s*(?:FULL\s*)?NAME|STAFF\s*NAME|APPLICANT'?S?\s*(?:FULL\s*)?NAME|NAME\s*OF\s*APPLICANT|FULL\s*NAME(?:\s*AS\s*PER\s*(?:IC|NRIC|MYKAD))?|NAMA\s*(?:PENUH|PEMOHON)?|\bNAME)\s*(?:\(.*?\))?\s*[:：]\s*(.+)/i, BADN);
   if (!nm) { const m = all.match(/\bDEAR\s+(?:MR|MS|MRS|MISS|MDM|ENCIK|EN|PUAN|PN|CIK)\.?\s+([A-Za-z][A-Za-z@'.\/ -]{2,60}?)\s*[,\n]/i) || all.match(/\b(?:MR|MS|MRS|MISS|MDM)\.?\s+([A-Z][A-Z@'.\/ -]{3,60}?)\s+(?:IS\b|HAS\b|WITH\b|\(|,|BEARING|HOLDING|NRIC|I\/C)/); if (m) nm = m[1]; }
-  if (nm) f.name = nm.replace(/[^A-Za-z@'.\/\- ]/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+  if (nm) f.name = nm.replace(/[^A-Za-z@'.\/\- ]/g, " ").replace(/\s+/g, " ").trim().replace(/^[-.\/'\s]+|[-.\/\s]+$/g, "").toUpperCase();
   const ic = dcFindIC(up); if (ic) f.ic = ic;
   let co = dcLabel(lines, /(?:NAME\s*OF\s*(?:EMPLOYER|COMPANY)|EMPLOYER'?S?\s*NAME|COMPANY\s*NAME|NAMA\s*(?:MAJIKAN|SYARIKAT)|\bEMPLOYER)\s*[:：]\s*(.+)/i);
   if (!co) for (const l of up.split("\n")) { if (/BANK\b|A\/C|ACC\b/.test(l)) continue; const m = l.match(/([A-Z0-9&().,'\-\s]*?\b(?:SDN\.?\s*BHD\.?|SENDIRIAN\s+BERHAD|BERHAD|PLT|ENTERPRISE)\b)/); if (m && dcCompanyCore(m[1]).length >= 2) { co = m[1]; break; } }
@@ -2039,6 +2039,8 @@ const dcParseInfo = (text, kind) => {
   for (const l of lines) if (/BASIC\s*SALARY|GAJI\s*(POKOK|ASAS)|REMUNERATION|MONTHLY\s*(SALARY|INCOME|GROSS)|GROSS\s*(SALARY|INCOME)|BASIC\s*PAY|SALARY\b|INCOME\b|PENDAPATAN/i.test(l)) { const ms = dcMoneys(l.replace(/RM\s*/gi, "")); const ms2 = ms.length ? ms : (l.match(/RM\s*([\d,]{3,})/i) ? [parseFloat(l.match(/RM\s*([\d,]{3,})/i)[1].replace(/,/g, ""))] : []); if (ms2.length && ms2[0] >= 300) { f.salary = ms2[0]; break; } }
   const jd = dcLabel(lines, /(?:DATE\s*JOINED|JOIN(?:ING)?\s*DATE|(?:EMPLOYMENT\s*)?START(?:ING)?\s*DATE|DATE\s*OF\s*START|COMMENCEMENT\s*DATE|DATE\s*OF\s*(?:JOIN(?:ING)?|EMPLOYMENT|COMMENCEMENT)|DATE\s*EMPLOYED|EMPLOYMENT\s*DATE|TARIKH\s*(?:MULA|MASUK|LANTIKAN)|SINCE)\s*[:：]?\s*(.{6,40})/i); if (jd) f.join = dcDate(jd);
   if (!f.join && kind === "cl") { const m = all.match(/with effect from\s+(.{6,30})/i); if (m) f.join = dcDate(m[1]); }
+  /* 「commenced employment on 1st May 2026」「joined us since …」「employed … from …」「start work on …」 */
+  if (!f.join && (kind === "cl" || kind === "of")) { const re = /(?:COMMENC(?:E|ED|EMENT)|JOIN(?:ED)?|START(?:ED|ING)?|EMPLOYED|REPORT(?:ED)?\s+(?:FOR\s+)?DUTY|BERKHIDMAT|MULA\s+BEKERJA)[^.\n]{0,80}?\b(?:ON|SINCE|FROM|EFFECTIVE|PADA|SEJAK)\s+(?:THE\s+)?(.{6,30})/gi; let m; while ((m = re.exec(all))) { const d = dcDate(m[1]); if (d) { f.join = d; break; } } }
   const nob = dcLabel(lines, /(?:NATURE\s*OF\s*(?:BUSINESS|COMPANY)|BUSINESS\s*NATURE|TYPE\s*OF\s*(?:BUSINESS|INDUSTRY)|INDUSTRY|JENIS\s*PERNIAGAAN|SEKTOR|\bNOB\b)\s*[:：\-]?\s*(.+)/i); if (nob) f.nob = nob.toUpperCase();
   f.phones = dcPhones(all).filter(p => !f.ic || !dcDigits(f.ic).includes(p));
   f.postcodes = dcPostcodes(all);
@@ -2134,34 +2136,44 @@ const dcReport = (files, web, icInfo, checks) => {
   const rowA = (item, refV, refFrom, others, same, fmt) => { fmt = fmt || (v => v); const os = others.filter(o => o[1] != null && o[1] !== "");
     if (!refV && !os.length) { A.push({ item, ref: "—", other: "读不到", st: "warn" }); return; }
     const base = refV || os[0][1], from = refV ? refFrom : os[0][0], rest = refV ? os : os.slice(1);
-    const bad = rest.filter(o => !same(o[1], base));
-    A.push({ item, ref: fmt(base) + (refV ? "" : "（" + from + "）"), other: rest.length ? rest.map(o => o[0] + "：" + fmt(o[1]) + (same(o[1], base) ? " ✓" : " ✗")).join("；") : "没有其他文件可以对", st: !rest.length ? "warn" : bad.length ? "bad" : "ok" }); };
+    const nw = o => /^没写/.test(String(o[1])), bad = rest.filter(o => !nw(o) && !same(o[1], base));
+    A.push({ item, ref: fmt(base) + (refV ? "" : "（" + from + "）"), other: rest.length ? rest.map(o => o[0] + "：" + (nw(o) ? o[1] : fmt(o[1]) + (same(o[1], base) ? " ✓" : " ✗"))).join("；") : "没有其他文件可以对", st: !rest.length ? "warn" : bad.length ? "bad" : "ok" }); };
   const has = (t, fn) => t.trim() ? fn(t) : null;
   const nmSame = (a, b) => (dcNameScore(a, b) || 0) >= 0.8 || (dcNameScore(b, a) || 0) >= 0.8;
-  rowA("Full Name 名字", ref("name"), "Application Form",
-    [["IC", icInfo && icInfo.name]].concat(uniq(P.map(p => p.name)).map(v => ["Payslip", v]), [["CL", I.cl && I.cl.name], ["Offer Letter", I.of && I.of.name]],
-      ["epf", "socso", "bs"].map(k => [LB[k], has(txt[k], t => { const b = ref("name", icInfo && icInfo.name) || (P[0] || {}).name; if (!b) return null; return (dcNameScore(t, b) || 0) >= 0.8 ? b : "找不到"; })])), nmSame);
+  const clean = v => v == null ? v : String(v).replace(/^[-.\/'\s]+|[\s-]+$/g, "");
+  const nmB = clean(ref("name", icInfo && icInfo.name) || (P[0] || {}).name);
+  const inTxt = (t, fn) => t.trim() ? fn(t) : null;
+  /* Full Name / IC：全部资料都要对 */
+  rowA("Full Name 名字", clean(ref("name")), "Application Form",
+    [["IC", clean(icInfo && icInfo.name)]].concat(uniq(P.map(p => clean(p.name))).map(v => ["Payslip", v]), [["CL", clean(I.cl && I.cl.name)], ["Offer Letter", clean(I.of && I.of.name)]],
+      ["epf", "socso", "bs"].map(k => [LB[k], inTxt(txt[k], t => nmB ? ((dcNameScore(t, nmB) || 0) >= 0.8 ? nmB : "找不到") : null)])), nmSame);
+  const icB = ref("ic", icInfo && icInfo.ic) || (P[0] || {}).ic;
   rowA("IC Number", ref("ic"), "Application Form",
-    [["IC", icInfo && icInfo.ic]].concat(uniq(P.map(p => p.ic)).map(v => ["Payslip", v]), [["CL", I.cl && I.cl.ic], ["Offer Letter", I.of && I.of.ic]],
-      ["epf", "socso"].map(k => [LB[k], has(txt[k], t => { const b = ref("ic", icInfo && icInfo.ic) || (P[0] || {}).ic; if (!b) return null; return dcDigits(t).includes(dcDigits(b)) ? b : "找不到"; })])), (a, b) => dcDigits(a) === dcDigits(b));
+    [["IC", icInfo && icInfo.ic]].concat(uniq(P.map(p => p.ic)).map(v => ["Payslip", v]),
+      ["cl", "of", "epf", "socso"].map(k => [LB[k], I[k] && I[k].ic ? I[k].ic : inTxt(txt[k], t => icB ? (dcDigits(t).includes(dcDigits(icB)) ? icB : dcFindIC(t.toUpperCase()) || "没写 IC") : null)]),
+      [["Bank Statement", txt.bs.trim() && icB && dcDigits(txt.bs).includes(dcDigits(icB)) ? icB : null]]), (a, b) => dcDigits(a) === dcDigits(b));
+  /* Company：Payslip / SOCSO / CL / Offer Letter / Bank Statement 的薪水进账 */
   const coRef = ref("company", (P.find(p => p.company) || {}).company);
   const coSame = (a, b) => (dcHasCompany(a, b) || 0) >= 0.67 || (dcHasCompany(b, a) || 0) >= 0.67;
+  const bsCo = txt.bs.trim() && coRef ? (() => { const rows = dcRows(txt.bs); for (let i = 0; i < rows.length; i++) { const ctx = [rows[i], rows[i + 1], rows[i + 2]].filter(Boolean).map(r => r.l).join(" "); if ((dcHasCompany(ctx, coRef) || 0) >= 0.67) return coRef; } return "进账找不到公司名字"; })() : null;
   rowA("Company Name 公司", ref("company"), "Application Form",
-    uniq(P.map(p => p.company)).map(v => ["Payslip", v]).concat([["CL", I.cl && I.cl.company], ["Offer Letter", I.of && I.of.company]],
-      [["socso", "SOCSO"]].map(([k, lb]) => [lb, has(txt[k], t => coRef ? ((dcHasCompany(t, coRef) || 0) >= 0.67 ? coRef : "找不到") : null)]), [["公司网站", w.trim() && coRef ? ((dcHasCompany(w, coRef) || 0) >= 0.67 ? coRef : "找不到") : null]]), coSame);
+    uniq(P.map(p => p.company)).map(v => ["Payslip", v]).concat([["SOCSO", inTxt(txt.socso, t => coRef ? ((dcHasCompany(t, coRef) || 0) >= 0.67 ? coRef : "找不到") : null)], ["CL", I.cl && I.cl.company], ["Offer Letter", I.of && I.of.company], ["Bank Statement 进账", bsCo]]), coSame);
+  /* Office Address：整个地址（不是只看邮编）→ Payslip / CL / Offer Letter */
+  const addrOf = t => { const L = String(t || "").split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+    const lab = L.findIndex(l => /(?:OFFICE|COMPANY|EMPLOYER'?S?|BUSINESS|WORK(?:PLACE)?)\s*ADDRESS|ALAMAT\s*(?:MAJIKAN|PEJABAT|SYARIKAT|TEMPAT\s*KERJA)|ADDRESS\s*OF\s*(?:EMPLOYER|COMPANY)/i.test(l));
+    if (lab >= 0) { let v = L[lab].replace(/^.*?(?:ADDRESS|ALAMAT[A-Z\s]*?)\s*(?:\(.*?\))?\s*[:：]?\s*/i, ""); for (let k = lab + 1; k < L.length && k <= lab + 3 && !/\b\d{5}\b/.test(v); k++) { if (/[:：]/.test(L[k]) && !/\d{5}/.test(L[k])) break; v += " " + L[k]; } return v.trim(); }
+    const pi = L.findIndex(l => /(?<![\d,.])\d{5}(?![\d,.])\s*,?\s+[A-Z]/i.test(l) && !/(TEL|PHONE|FAX|IC|NRIC|ACC)/i.test(l.slice(0, 6)));
+    if (pi < 0) return ""; return [L[pi - 2], L[pi - 1], L[pi]].filter(x => x && !/PAYSLIP|SLIP|LETTER|SDN|BHD|BERHAD/i.test(x)).join(" ").trim(); };
+  const aTok = a => String(a || "").toUpperCase().replace(/\b(NO|LOT|JALAN|JLN|TAMAN|TMN|LORONG|LRG|PERSIARAN|BANDAR|KAWASAN|PERINDUSTRIAN|BLOK|BLOCK|LEVEL|TINGKAT|UNIT|MALAYSIA)\b/g, " ").replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(w => w.length >= 2);
+  const aSame = (a, b) => { const A = aTok(a), B = new Set(aTok(b)); if (!A.length) return false; const hit = A.filter(w => B.has(w)).length; return hit / A.length >= 0.6; };
+  const appAddr = I.app ? addrOf(txt.app) : "";
+  rowA("Office Address 公司地址", appAddr, "Application Form", [["Payslip", addrOf(txt.ps)], ["CL", addrOf(txt.cl)], ["Offer Letter", addrOf(txt.of)]], (a, b) => aSame(a, b) || aSame(b, a));
   const psInfo = txt.ps.trim() ? dcParseInfo(txt.ps, "ps") : null;
-  const pcs = f => f ? (f.postcodes || []).map(x => x.pc + " " + x.place) : [];
-  const pcSame = (a, b) => String(a).slice(0, 5) === String(b).slice(0, 5);
-  const webPc = w.trim() ? dcPostcodes(w).map(x => x.pc + " " + x.place) : [];
-  const pick1 = (list, refList) => { if (!list.length) return null; const r = refList.map(x => String(x).slice(0, 5)); return list.find(x => r.includes(String(x).slice(0, 5))) || list[0]; };
-  const appPc = pcs(I.app);
-  rowA("Office Address 公司地址（邮编）", appPc[0] || "", "Application Form",
-    [["Payslip", pick1(pcs(psInfo), appPc)], ["CL", pick1(pcs(I.cl), appPc)], ["Offer Letter", pick1(pcs(I.of), appPc)], ["公司网站", pick1(webPc, appPc)]], pcSame);
   const phs = f => f ? (f.phones || []) : [];
+  const pick1 = (list, refList) => { if (!list.length) return null; const r = refList.map(x => String(x).slice(0, 5)); return list.find(x => r.includes(String(x).slice(0, 5))) || list[0]; };
   const appPh = phs(I.app).filter(p => !/^01/.test(p)).concat(phs(I.app).filter(p => /^01/.test(p)));
-  const webPh = w.trim() ? dcPhones(w) : [];
   rowA("Office No 公司电话", appPh[0] || "", "Application Form",
-    [["Payslip", pick1(phs(psInfo), appPh)], ["CL", pick1(phs(I.cl), appPh)], ["Offer Letter", pick1(phs(I.of), appPh)], ["公司网站", pick1(webPh, appPh)]], (a, b) => dcDigits(a) === dcDigits(b), dcPhoneFmt);
+    [["Payslip", pick1(phs(psInfo), appPh)], ["CL", pick1(phs(I.cl), appPh)], ["Offer Letter", pick1(phs(I.of), appPh)]], (a, b) => dcDigits(a) === dcDigits(b), dcPhoneFmt);
   /* Year of Service：Application Form 的日期 / 年数 ↔ CL Start Date ↔ Offer Letter Start Date ↔ SOCSO Start Date */
   const svTxt = I.app && I.app.service, appJ = joinOf("app") || (svTxt && /\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)/i.test(svTxt) ? dcDate(svTxt) : "");
   let soJ = "", soFrom = ""; if (txt.socso.trim()) { const sl = txt.socso.split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -2181,9 +2193,9 @@ const dcReport = (files, web, icInfo, checks) => {
         st: bad.length || svOk === false ? "bad" : rest.length || svOk ? "ok" : "warn" }); } }
   const npos = s => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
   rowA("Position 职位", ref("position"), "Application Form", [["Payslip", psInfo && psInfo.position], ["CL", I.cl && I.cl.position], ["Offer Letter", I.of && I.of.position]], (a, b) => npos(a) === npos(b));
-  const accRef = ref("acc", (P.find(p => p.acc) || {}).acc);
-  rowA("Bank Account 银行户口", ref("acc"), "Application Form",
-    uniq(P.map(p => p.acc)).map(v => ["Payslip", v]).concat([["Bank Statement", has(txt.bs, t => accRef ? (dcDigits(t).includes(accRef) ? accRef : "找不到") : null)]]), (a, b) => dcDigits(a) === dcDigits(b));
+  /* Bank Account：不对 Application Form，只对 Payslip ↔ Bank Statement */
+  const accRef = (P.find(p => p.acc) || {}).acc;
+  rowA("Bank Account 银行户口", "", "", uniq(P.map(p => p.acc)).map(v => ["Payslip", v]).concat([["Bank Statement", has(txt.bs, t => accRef ? (dcDigits(t).includes(accRef) ? accRef : "找不到") : null)]]), (a, b) => dcDigits(a) === dcDigits(b));
   /* ② Payslip ↔ 下个月 Bank Statement */
   const byYm = {}; P.forEach(p => { if (p.ym && !byYm[p.ym]) byYm[p.ym] = p; });
   const yms = Object.keys(byYm).sort(), B = [];
@@ -2209,9 +2221,13 @@ const dcReport = (files, web, icInfo, checks) => {
     const hd = txt.epf.toUpperCase().split(/\n/).find(l => /AHLI|EMPLOYEE/.test(l) && /MAJIKAN|EMPLOYER/.test(l)) || "", ahliLast = hd ? hd.search(/AHLI|EMPLOYEE/) > hd.search(/MAJIKAN|EMPLOYER/) : false;
     yms.forEach(ym => { const p = byYm[ym], v = dcNum(p.epf), nx = dcNextYm(ym), mr = er.filter(r => inM(r, nx));
       if (v == null) { E.push({ ps: ym, ym: nx, pe: null, ep: null, st: "warn", note: "Payslip 读不到 Employee EPF" }); return; }
-      const hit = mr.find(r => r.ms.some(x => dcNear(x, v, 0.01)));
-      if (hit) E.push({ ps: ym, ym: nx, pe: v, ep: v, st: "ok", note: "" });
-      else E.push({ ps: ym, ym: nx, pe: v, ep: mr.length ? (ahliLast ? mr[0].ms[Math.min(mr[0].ms.length - 1, 1)] : mr[0].ms[0]) : null, st: "bad", note: mr.length ? "Caruman Ahli 跟 Payslip 不一样" : "EPF 没有 " + dcYmLabel(nx) + " 的记录" }); }); }
+      /* Payslip 有写 Employer EPF → 也要对 EPF 的 Caruman Majikan */
+      const rv = dcNum(p.repf), hit = mr.find(r => r.ms.some(x => dcNear(x, v, 0.01))), row = hit || mr[0];
+      const ahliV = row ? (hit ? v : (ahliLast ? row.ms[Math.min(row.ms.length - 1, 1)] : row.ms[0])) : null;
+      const majV = row ? (rv != null && row.ms.some(x => dcNear(x, rv, 0.01)) ? rv : (ahliLast ? row.ms[0] : row.ms[1] != null ? row.ms[1] : null)) : null;
+      const okA = !!hit, okM = rv == null ? null : majV != null && dcNear(majV, rv, 0.01);
+      const notes = []; if (!row) notes.push("EPF 没有 " + dcYmLabel(nx) + " 的记录"); else { if (!okA) notes.push("Caruman Ahli 跟 Payslip 不一样"); if (okM === false) notes.push("Caruman Majikan 跟 Payslip Employer EPF 不一样"); }
+      E.push({ ps: ym, ym: nx, pe: v, ep: ahliV, pr: rv, em: rv != null ? majV : null, st: notes.length ? "bad" : "ok", note: notes.join("；") }); }); }
   if (txt.epf.trim()) { const b = E.filter(x => x.st === "bad").length, wn = E.filter(x => x.st === "warn").length;
     S.push({ item: "EPF 记录跟 Payslip 一致", st: !E.length ? "warn" : b ? "bad" : wn ? "warn" : "ok", note: !E.length ? "读不到 Payslip 月份" : b || wn ? E.filter(x => x.st !== "ok").map(x => dcYmLabel(x.ps) + " Payslip ↔ " + dcYmLabel(x.ym) + " EPF：" + x.note).join("；") : E.length + " 个月都对（上个月 Payslip Employee EPF = 这个月 Caruman Ahli）" }); }
   else S.push({ item: "EPF 记录跟 Payslip 一致", st: "warn", note: "没有 EPF" });
@@ -2413,13 +2429,13 @@ function DocCheckPage({ currentUser }) {
                 h("td", { style: { ...td2, textAlign: "center" } }, i === 0 ? "" : h("span", { title: r.note }, icn(r.st), r.note && r.st !== "ok" ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null))); })))),
         rep.E && rep.E.length > 0 && h(React.Fragment, null,
           h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 2px" } }, (rep.B.length ? "3" : "2") + ". EPF ↔ Payslip"),
-          h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 6 } }, "这个月 EPF 的 Caruman Ahli (RM) 要等于上个月 Payslip 的 Employee EPF（例：June Payslip ↔ July EPF）"),
+          h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 6 } }, "这个月 EPF 的 Caruman Ahli (RM) 要等于上个月 Payslip 的 Employee EPF；Payslip 有写 Employer EPF 的话，也要等于 Caruman Majikan (RM)（例：June Payslip ↔ July EPF）"),
           h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 640, marginBottom: 16 } },
-            h("thead", null, h("tr", null, ["Payslip 月份", "Employee EPF", "EPF 月份", "Caruman Ahli (RM)", "结果"].map((x, i) => h("th", { key: x, style: { ...th2, textAlign: i === 1 || i === 3 ? "right" : i === 4 ? "center" : "left" } }, x)))),
-            h("tbody", null, rep.E.map(r => h("tr", { key: r.ps, style: { background: bg(r.st) } },
-              h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ps)), h("td", { style: { ...td2, textAlign: "right" } }, r.pe == null ? "—" : "RM" + dcFmt(r.pe)),
-              h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ym)), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, r.ep == null ? "—" : "RM" + dcFmt(r.ep)),
-              h("td", { style: { ...td2, textAlign: "center" } }, icn(r.st), r.note ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null)))))),
+            h("thead", null, h("tr", null, (() => { const hasR = rep.E.some(r => r.pr != null); return (hasR ? ["Payslip 月份", "Employee EPF", "Employer EPF", "EPF 月份", "Caruman Ahli (RM)", "Caruman Majikan (RM)", "结果"] : ["Payslip 月份", "Employee EPF", "EPF 月份", "Caruman Ahli (RM)", "结果"]).map((x, i, A) => h("th", { key: x, style: { ...th2, textAlign: /EPF$|\(RM\)/.test(x) && !/月份/.test(x) ? "right" : i === A.length - 1 ? "center" : "left" } }, x)); })())),
+            h("tbody", null, rep.E.map(r => { const hasR = rep.E.some(x => x.pr != null), rm = v => v == null ? "—" : "RM" + dcFmt(v); return h("tr", { key: r.ps, style: { background: bg(r.st) } },
+              h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ps)), h("td", { style: { ...td2, textAlign: "right" } }, rm(r.pe)), hasR && h("td", { style: { ...td2, textAlign: "right" } }, rm(r.pr)),
+              h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ym)), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, rm(r.ep)), hasR && h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, rm(r.em)),
+              h("td", { style: { ...td2, textAlign: "center" } }, icn(r.st), r.note ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null)); })))),
         h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 6px" } }, ((rep.B.length ? 3 : 2) + (rep.E && rep.E.length ? 1 : 0)) + ". 其他检查"),
         h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 640 } },
           h("tbody", null, rep.S.map((r, i) => h("tr", { key: i, style: { background: bg(r.st) } },
