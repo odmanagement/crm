@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223143500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223145000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1950,7 +1950,7 @@ const dcRunChecks = (files, web, icInfo) => {
       if (reis != null) add(sec, dcNear(reis, eisE, 0.01) ? "ok" : "warn", "EIS 雇主", dcNear(reis, eisE, 0.01) ? dcFmt(reis) : "写 " + dcFmt(reis) + "，应该 " + dcFmt(eisE)); }
     /* EPF / SOCSO statement 有没有这个月的数目 */
     const findIn = (txt, label, amts, sumOk) => { if (!txt.trim()) return; const want = amts.filter(a => a[1] != null && a[1] > 0); if (!want.length) { add(sec, "warn", label + "：Payslip 没有数目可以对", ""); return; }
-      const rows = dcRows(txt), mrows = p.ym ? rows.filter(r => r.months.includes(p.ym) || (!r.months.length && r.dates.includes(p.ym))) : [], pool = mrows.flatMap(r => r.ms), allMs = rows.flatMap(r => r.ms);
+      const rows = dcRows(txt), ymE = label === "EPF" && p.ym ? dcNextYm(p.ym) : p.ym, mrows = ymE ? rows.filter(r => r.months.includes(ymE) || (!r.months.length && r.dates.includes(ymE))) : [],   /* EPF：上个月 Payslip ↔ 这个月 EPF */ pool = mrows.flatMap(r => r.ms), allMs = rows.flatMap(r => r.ms);
       const hit = (arr, v) => arr.some(x => dcNear(x, v, 0.01)), hit1 = (arr, v) => arr.some(x => Math.abs(x - v) <= 1.0001);
       const each = want.map(a => ({ k: a[0], v: a[1], m: hit(pool, a[1]) ? "ok" : hit1(pool, a[1]) ? "near" : hit(allMs, a[1]) ? "other" : "no" }));
       const tot = want.reduce((s, a) => s + a[1], 0), totHit = sumOk && want.length > 1 && hit(pool, tot);
@@ -2178,22 +2178,25 @@ const dcReport = (files, web, icInfo, checks) => {
   const agg = (item, fn) => { const cs = (checks || []).filter(fn); if (!cs.length) { S.push({ item, st: "warn", note: "没有资料可以检查" }); return; }
     const b = cs.filter(c => c.st === "bad"), wn = cs.filter(c => c.st === "warn");
     S.push({ item, st: b.length ? "bad" : wn.length ? "warn" : "ok", note: b.length || wn.length ? b.concat(wn).slice(0, 4).map(c => (c.sec.indexOf("Payslip ") === 0 ? c.sec.slice(8) + "：" : "") + c.title + (c.detail ? "（" + String(c.detail).slice(0, 90) + "）" : "")).join("；") : cs.length + " 项都对" }); };
-  /* SOCSO：公司名字 + 日期跟进工时间 */
-  if (txt.socso.trim()) { const coOk = coRef ? (dcHasCompany(txt.socso, coRef) || 0) >= 0.67 : null;
-    const sm = dcRows(txt.socso).filter(r => r.ms.length).flatMap(r => r.months.length ? r.months : r.dates).sort(), first = soFrom === "Start Date" ? soJ.slice(0, 7) : sm[0], j = (joins.find(x => !/SOCSO/.test(x[0])) || [])[1];
-    let st = coOk === false ? "bad" : "ok", notes = [coRef ? (coOk ? "公司名字 " + coRef + " ✓" : "找不到公司名字 " + coRef) : "读不到公司名字可以对"];
-    if (first && j) { const jy = j.slice(0, 7); if (first < jy) { st = "bad"; notes.push((soFrom === "Start Date" ? "SOCSO Start Date " : "最早供款 ") + dcYmLabel(first) + " 比进工 " + dcDateLabel(j) + " 还早"); } else if (soFrom === "Start Date" && first !== jy) { st = "bad"; notes.push("SOCSO Start Date " + dcDateLabel(soJ) + "，进工 " + dcDateLabel(j) + " 不一样"); } else notes.push((soFrom === "Start Date" ? "SOCSO Start Date " + dcDateLabel(soJ) : "最早供款 " + dcYmLabel(first)) + "，进工 " + dcDateLabel(j) + " ✓"); }
-    else { if (st === "ok") st = "warn"; notes.push(first ? "最早供款 " + dcYmLabel(first) + "（读不到进工日期可以对）" : "读不到 SOCSO 的月份"); }
-    S.push({ item: "SOCSO：公司名字 + 日期跟进工时间一致", st, note: notes.join("；") }); }
-  else S.push({ item: "SOCSO：公司名字 + 日期跟进工时间一致", st: "warn", note: "没有 SOCSO" });
-  agg("EPF 记录跟 Payslip 一致", c => c.sec.indexOf("Payslip ") === 0 && /^EPF (有|找不到|\S+ 的数目|\S+ 合计)/.test(c.title) || c.sec === "EPF");
+  /* EPF：这个月 EPF 的 Caruman Ahli = 上个月 Payslip 的 Employee EPF（例：June Payslip ↔ July EPF） */
+  const E = [];
+  if (yms.length && txt.epf.trim()) { const er = dcRows(txt.epf).filter(r => r.ms.length), inM = (r, ym) => r.months.includes(ym) || (!r.months.length && r.dates.includes(ym));
+    const hd = txt.epf.toUpperCase().split(/\n/).find(l => /AHLI|EMPLOYEE/.test(l) && /MAJIKAN|EMPLOYER/.test(l)) || "", ahliLast = hd ? hd.search(/AHLI|EMPLOYEE/) > hd.search(/MAJIKAN|EMPLOYER/) : false;
+    yms.forEach(ym => { const p = byYm[ym], v = dcNum(p.epf), nx = dcNextYm(ym), mr = er.filter(r => inM(r, nx));
+      if (v == null) { E.push({ ps: ym, ym: nx, pe: null, ep: null, st: "warn", note: "Payslip 读不到 Employee EPF" }); return; }
+      const hit = mr.find(r => r.ms.some(x => dcNear(x, v, 0.01)));
+      if (hit) E.push({ ps: ym, ym: nx, pe: v, ep: v, st: "ok", note: "" });
+      else E.push({ ps: ym, ym: nx, pe: v, ep: mr.length ? (ahliLast ? mr[0].ms[Math.min(mr[0].ms.length - 1, 1)] : mr[0].ms[0]) : null, st: "bad", note: mr.length ? "Caruman Ahli 跟 Payslip 不一样" : "EPF 没有 " + dcYmLabel(nx) + " 的记录" }); }); }
+  if (txt.epf.trim()) { const b = E.filter(x => x.st === "bad").length, wn = E.filter(x => x.st === "warn").length;
+    S.push({ item: "EPF 记录跟 Payslip 一致", st: !E.length ? "warn" : b ? "bad" : wn ? "warn" : "ok", note: !E.length ? "读不到 Payslip 月份" : b || wn ? E.filter(x => x.st !== "ok").map(x => dcYmLabel(x.ps) + " Payslip ↔ " + dcYmLabel(x.ym) + " EPF：" + x.note).join("；") : E.length + " 个月都对（上个月 Payslip Employee EPF = 这个月 Caruman Ahli）" }); }
+  else S.push({ item: "EPF 记录跟 Payslip 一致", st: "warn", note: "没有 EPF" });
   /* Basic：每张 Payslip + CL / Offer Letter / Application Form */
   const bv = uniq(P.map(p => dcNum(p.basic))).map(v => ["Payslip", v]).concat([["CL", I.cl && I.cl.salary], ["Offer Letter", I.of && I.of.salary], ["Application Form", I.app && I.app.salary]].filter(x => x[1]));
   if (bv.length) { const b0 = dcNum(bv[0][1]), bad = bv.filter(x => Math.abs(dcNum(x[1]) - b0) >= 1);
     S.push({ item: "Basic 一致", st: bad.length ? "bad" : bv.length > 1 ? "ok" : "warn", note: bv.map(x => x[0] + " RM " + dcFmt(dcNum(x[1]))).join("；") + (bv.length > 1 ? "" : "（只有一份）") }); }
   else S.push({ item: "Basic 一致", st: "warn", note: "读不到 Basic（在「读到的 Payslip 资料」填）" });
   agg("Payslip 计算正确", c => c.sec.indexOf("Payslip ") === 0 && /Gross|Net Pay|员工|雇主|Basic \+/.test(c.title) && !/Bank Statement|^EPF (有|找不到)|^SOCSO (有|找不到)|^EIS (有|找不到)/.test(c.title));
-  return { A, B, S };
+  return { A, B, S, E };
 };
 
 /* 公司网站 → 文字（r.jina.ai 帮忙读，读不到可以自己贴） */
@@ -2306,14 +2309,7 @@ function DocCheckPage({ currentUser }) {
         h("div", { style: { fontWeight: 900, color: "#3730a3", fontSize: 15 } }, "放 Google Drive 下载的 ZIP（或一次选很多文件）"),
         h("div", { style: { fontSize: 12, color: "#6366f1", marginTop: 2 } }, auto || "系统自己分：Application Form / IC / Lesen / Payslip / CL / Offer Letter / EPF / SOCSO / Bank Statement。分错了可以在文件旁边改。")),
       !auto && h("div", { style: { padding: "8px 14px", borderRadius: 9, background: "#4f46e5", color: "#fff", fontWeight: 800, fontSize: 13 } }, "＋ 选 ZIP / 文件"),
-      h("div", { onClick: e => e.stopPropagation(), style: { display: "flex", gap: 6, alignItems: "center", flexBasis: "100%", marginTop: 4, flexWrap: "wrap", cursor: "default" } },
-        h("input", { value: drive, onChange: e => setDrive(e.target.value), onKeyDown: e => { if (e.key === "Enter") readDrive(); }, placeholder: "📁 贴客户的 Google Drive link（文件夹）", style: { flex: 1, minWidth: 200, padding: "7px 10px", border: "1px solid #c7d2fe", borderRadius: 8, fontSize: 13, fontFamily: "inherit", background: "#fff" } }),
-        h("button", { onClick: readDrive, disabled: !!auto, style: { padding: "7px 14px", borderRadius: 8, border: "none", background: auto ? "#a5b4fc" : "#4f46e5", color: "#fff", fontWeight: 800, fontSize: 13, cursor: auto ? "default" : "pointer", whiteSpace: "nowrap" } }, "⚡ 自动读取"),
-        drive && /^https?:\/\//.test(drive.trim()) && h("a", { href: drive.trim(), target: "_blank", rel: "noopener", style: { fontSize: 12, color: "#6366f1", fontWeight: 700 } }, "打开 ↗"),
-        h("button", { onClick: () => setShowCid(v => !v), title: "Google Client ID 设定", style: { border: "none", background: "none", cursor: "pointer", fontSize: 14, color: gcid ? "#16a34a" : "#f59e0b" } }, gcid ? "⚙" : "⚙ 设定"),
-        showCid && h("div", { style: { flexBasis: "100%", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } },
-          h("input", { defaultValue: gcid, placeholder: "Google OAuth Client ID（xxxx.apps.googleusercontent.com）", onBlur: e => saveCid(e.target.value), style: { flex: 1, minWidth: 260, padding: "6px 9px", border: "1px solid #fcd34d", borderRadius: 8, fontSize: 12, fontFamily: "monospace", background: "#fffbeb" } }),
-          h("span", { style: { fontSize: 11, color: "#92400e" } }, "设定一次，全部人共用"))),
+      /* Google Drive link 拿掉（23/12/2026），只用 ZIP */
       h("input", { ref: zipRef, type: "file", multiple: true, accept: ".zip,application/zip,application/x-zip-compressed,application/pdf,image/*", style: { display: "none" }, onChange: e => { addAuto(e.target.files); e.target.value = ""; } })),
     h("div", { style: { ...card, borderTop: "4px solid #0ea5e9", marginBottom: 12 } },
       h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
@@ -2390,7 +2386,16 @@ function DocCheckPage({ currentUser }) {
                 h("td", { style: { ...td2, textAlign: "right" } }, r.has ? rm(r.basic) : "—"), h("td", { style: { ...td2, textAlign: "right" } }, r.has ? rm(r.allow) : "—"), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, r.has ? rm(r.net) : "—"),
                 h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, i === 0 ? "—" : rm(r.bs)),
                 h("td", { style: { ...td2, textAlign: "center" } }, i === 0 ? "" : h("span", { title: r.note }, icn(r.st), r.note && r.st !== "ok" ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null))); })))),
-        h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 6px" } }, (rep.B.length ? "3" : "2") + ". 其他检查"),
+        rep.E && rep.E.length > 0 && h(React.Fragment, null,
+          h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 2px" } }, (rep.B.length ? "3" : "2") + ". EPF ↔ Payslip"),
+          h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 6 } }, "这个月 EPF 的 Caruman Ahli (RM) 要等于上个月 Payslip 的 Employee EPF（例：June Payslip ↔ July EPF）"),
+          h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 640, marginBottom: 16 } },
+            h("thead", null, h("tr", null, ["Payslip 月份", "Employee EPF", "EPF 月份", "Caruman Ahli (RM)", "结果"].map((x, i) => h("th", { key: x, style: { ...th2, textAlign: i === 1 || i === 3 ? "right" : i === 4 ? "center" : "left" } }, x)))),
+            h("tbody", null, rep.E.map(r => h("tr", { key: r.ps, style: { background: bg(r.st) } },
+              h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ps)), h("td", { style: { ...td2, textAlign: "right" } }, r.pe == null ? "—" : "RM" + dcFmt(r.pe)),
+              h("td", { style: { ...td2, fontWeight: 800 } }, dcYmLabel(r.ym)), h("td", { style: { ...td2, textAlign: "right", fontWeight: 800 } }, r.ep == null ? "—" : "RM" + dcFmt(r.ep)),
+              h("td", { style: { ...td2, textAlign: "center" } }, icn(r.st), r.note ? h("div", { style: { fontSize: 11, color: "#991b1b", marginTop: 2 } }, r.note) : null)))))),
+        h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 6px" } }, ((rep.B.length ? 3 : 2) + (rep.E && rep.E.length ? 1 : 0)) + ". 其他检查"),
         h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 640 } },
           h("tbody", null, rep.S.map((r, i) => h("tr", { key: i, style: { background: bg(r.st) } },
             h("td", { style: { ...td2, fontWeight: 800, width: 260 } }, (i + 1) + ". " + r.item), h("td", { style: { ...td2, color: "#475569" } }, r.note), h("td", { style: { ...td2, fontSize: 16, textAlign: "center", width: 50 } }, icn(r.st)))))),
