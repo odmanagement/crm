@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223145000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261223145500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -1849,7 +1849,12 @@ const dcParsePayslip = text => {
   up.forEach(l => {
     if (/EMPLOYER'?S?\s*(CONTRIBUTION|SHARE)|CARUMAN\s*MAJIKAN|COMPANY\s*CONTRIBUTION|SYER\s*MAJIKAN/.test(l) && !/DEDUCTION|POTONGAN/.test(l) && !dcMoneys(l).length) erSec = true;
     if (/^(DEDUCTION|POTONGAN)S?\b/.test(l) && !/EMPLOYER/.test(l)) erSec = false;
-    const ms = dcMoneys(l); if (!ms.length) return;
+    let ms = dcMoneys(l); if (!ms.length) return;
+    /* EPF WAGES / GAJI KWSP 这种是工资基数，不是供款 */
+    if (/\b(EPF|KWSP|SOCSO|PERKESO|EIS)\s*(WAGES?|SALARY|GAJI|BASE)\b|GAJI\s*(KWSP|PERKESO)|SUBJECT\s*TO/.test(l)) return;
+    const kw = l.match(/\b(EPF|KWSP|SOCSO|PERKESO|SKSPS|SOCS0|EIS|SIP|PCB|MTD|INCOME\s*TAX|POTONGAN\s*CUKAI|TAX)\b/);
+    /* 同一行左边是 Earnings（例 BASIC 5,500.00）、右边是 Deductions（EPF 803.00）→ 只拿 EPF 后面的数目 */
+    if (kw) { const after = dcMoneys(l.slice(kw.index)); if (after.length) ms = after; }
     const k = /\b(EPF|KWSP)\b/.test(l) ? "epf" : /\b(SOCSO|PERKESO|SKSPS|SOCS0)\b/.test(l) ? "socso" : /\b(EIS|SIP)\b/.test(l) ? "eis" : /\b(PCB|MTD|INCOME\s*TAX|POTONGAN\s*CUKAI|TAX)\b/.test(l) ? "pcb" : "";
     if (!k) return;
     if (k === "pcb") { if (f.pcb == null) f.pcb = ms[0]; return; }
