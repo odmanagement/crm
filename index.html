@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224141500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224143000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7007,12 +7007,16 @@ function AnnounceBar() {
   React.useEffect(() => { const t = setInterval(() => tick(x => x + 1), 30 * 60 * 1000); return () => clearInterval(t); }, []);   /* 过了午夜自动换内容 */
   const [top, setTop] = React.useState(0);
   React.useEffect(() => { const f = () => { const hd = document.querySelector(".app-header"); setTop(hd ? hd.offsetHeight : 0); }; f(); window.addEventListener("resize", f); const t = setTimeout(f, 800); return () => { window.removeEventListener("resize", f); clearTimeout(t); }; }, []);
+  /* 页面太宽（有大表格）时，通知条会超出画面、× 看不到 → 宽度限制在画面里面 */
+  const barRef = React.useRef(null);
+  React.useEffect(() => { const fit = () => { const el = barRef.current; if (!el) return; el.style.maxWidth = ""; const r = el.getBoundingClientRect(), vw = document.documentElement.clientWidth || window.innerWidth; if (r.right > vw - 8) el.style.maxWidth = Math.max(240, Math.floor(vw - Math.max(0, r.left) - 16)) + "px"; };
+    fit(); const t = setTimeout(fit, 600), t2 = setTimeout(fit, 2000); window.addEventListener("resize", fit); return () => { clearTimeout(t); clearTimeout(t2); window.removeEventListener("resize", fit); }; });
   const list = annItems();
   const key = "crm_ann_hide_" + list.map(a => a.key).join("|");
   const [hide, setHide] = React.useState(() => { try { return sessionStorage.getItem(key) === "1"; } catch (e) { return false; } });
   if (!list.length || hide) return null;
   const msg = list.map(a => "📅 " + a.text).join("　　　📢　　　");
-  return h("div", { className: "ann-bar" + (list.some(a => a.today) ? " ann-today" : ""), role: "marquee", style: { top } },
+  return h("div", { ref: barRef, className: "ann-bar" + (list.some(a => a.today) ? " ann-today" : ""), role: "marquee", style: { top } },
     h("span", { className: "ann-ico" }, "📢"),
     h("div", { className: "ann-track" }, h("div", { className: "ann-move", style: { animationDuration: Math.max(25, Math.round(msg.length * 0.35)) + "s" } }, [0, 1, 2, 3].map(k => h("span", { key: k, className: "ann-item", "aria-hidden": k ? true : undefined }, msg + "　　　📢　　　")))),
     h("button", { className: "ann-x", title: "先收起来（重新整理会再出现）", onClick: () => { setHide(true); try { sessionStorage.setItem(key, "1"); } catch (e) {} } }, "×"));
