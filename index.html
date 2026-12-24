@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224145000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224144500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17522,10 +17522,7 @@ function LoanBlock({
   }, "Admin"), (loan.admin || loan.createdBy) ? /*#__PURE__*/React.createElement("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, fontSize: 13 } }, czAvatar(loan.admin || loan.createdBy, 22), String(loan.admin || loan.createdBy).toUpperCase()) : /*#__PURE__*/React.createElement("span", { style: { color: "#cbd5e1" } }, "—")), /*#__PURE__*/React.createElement(LoanRemark, {
     key: "remark",
     value: loan.remark || "",
-    onSave: v => { const L = loan.type === "car" && v !== (loan.remark || "") ? csParse(v) : [];
-      if (L.length && window.confirm("Remark 有 SUBMISSION LIST，要自动填去 Bank Submissions 吗？\n\n" + L.map(x => "• " + x.bank + " — " + (x.status === "holdon" ? "Hold On" : x.status === "submitted" ? "Submitted" : x.status) + (x.amt ? " · RM " + x.amt.toLocaleString("en-US") : "")).join("\n")))
-        return onUpdate({ ...loan, remark: v, banks: csApply(loan.banks, L, canonUser(window.__crmUser || "")) });
-      setField("remark", v); }
+    onSave: v => setField("remark", v)   /* Remark 不再自动填银行（改用下面「SUBMISSION / LOAN STATUS」格子） */
   }), loan.type === "car" && /*#__PURE__*/React.createElement(LoanRemark, {
     key: "substatus",
     label: "SUBMISSION / LOAN STATUS",
