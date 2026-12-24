@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224110500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224121000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17092,22 +17092,20 @@ function CalcSection({
     ...c,
     ...patch
   } : c));
-  const addItem = ci => updCalc(ci, {
-    items: [...(calcs[ci].items || []), {
-      id: uid(),
-      name: "",
-      amount: ""
-    }]
-  });
-  const updItem = (ci, ii, k, v) => updCalc(ci, {
-    items: calcs[ci].items.map((it, j) => j === ii ? {
-      ...it,
-      [k]: v
-    } : it)
-  });
-  const delItem = (ci, ii) => updCalc(ci, {
-    items: calcs[ci].items.filter((_, j) => j !== ii)
-  });
+  /* Lucas Costing 加的项目 → Agent Costing 也自动加一样名字的一行（数目自己填）；名字改了 / 删了也跟着 */
+  const addItem = ci => { const nid = uid();
+    if (ci === 0 && calcs[1]) return save(calcs.map((c, i) => i === 0 ? { ...c, items: [...(c.items || []), { id: nid, name: "", amount: "" }] } : i === 1 ? { ...c, items: [...(c.items || []), { id: uid(), name: "", amount: "", lk: nid }] } : c));
+    updCalc(ci, { items: [...(calcs[ci].items || []), { id: nid, name: "", amount: "" }] }); };
+  const updItem = (ci, ii, k, v) => { const src = calcs[ci].items[ii];
+    if (ci === 0 && k === "name" && calcs[1] && src) return save(calcs.map((c, i) => i === 0 ? { ...c, items: c.items.map((it, j) => j === ii ? { ...it, name: v } : it) } : i === 1 ? { ...c, items: (c.items || []).map(it => it.lk && it.lk === src.id ? { ...it, name: v } : it) } : c));
+    updCalc(ci, { items: calcs[ci].items.map((it, j) => j === ii ? { ...it, [k]: v } : it) }); };
+  const delItem = (ci, ii) => { const src = calcs[ci].items[ii];
+    if (ci === 0 && calcs[1] && src) return save(calcs.map((c, i) => i === 0 ? { ...c, items: c.items.filter((_, j) => j !== ii) } : i === 1 ? { ...c, items: (c.items || []).filter(it => !(it.lk && it.lk === src.id)) } : c));
+    updCalc(ci, { items: calcs[ci].items.filter((_, j) => j !== ii) }); };
+  /* Lucas Costing 的 Deposit 下面加的项目 → 也自动加去 Agent Costing（数目自己填） */
+  const addDep = () => { const nid = uid(); save(calcs.map((c, i) => i === 0 ? { ...c, depItems: [...(c.depItems || []), { id: nid, name: "", amt: "", files: [] }] } : i === 1 ? { ...c, items: [...(c.items || []), { id: uid(), name: "", amount: "", lk: nid }] } : c)); };
+  const updDep = (xi, patch) => { const src = (calcs[0].depItems || [])[xi]; save(calcs.map((c, i) => i === 0 ? { ...c, depItems: (c.depItems || []).map((y, yi) => yi === xi ? { ...y, ...patch } : y) } : i === 1 && patch.name != null && src ? { ...c, items: (c.items || []).map(it => it.lk && it.lk === src.id ? { ...it, name: patch.name } : it) } : c)); };
+  const delDep = xi => { const src = (calcs[0].depItems || [])[xi]; save(calcs.map((c, i) => i === 0 ? { ...c, depItems: (c.depItems || []).filter((_, yi) => yi !== xi) } : i === 1 && src ? { ...c, items: (c.items || []).filter(it => !(it.lk && it.lk === src.id)) } : c)); };
   const fmt = n => {
     let x = Number(String(n).replace(/[^0-9.-]/g, ""));
     if (isNaN(x)) return "0";
@@ -17152,6 +17150,7 @@ function CalcSection({
       its.forEach(it => { txt += (it.name || "-") + " : " + fmt(effAmt(it, ci)) + "\n"; });
     }
     txt += "Total Net : " + fmt(netOf(c, ci));
+    if (ci === 0 && (numOf(c.dep) || (c.depItems || []).length)) { txt += "\n\nDeposit : " + fmt(numOf(c.dep)); (c.depItems || []).forEach(x => { txt += "\n  " + (x.name || "-") + " : " + fmt(numOf(x.amt)); }); }
     if (ci !== 0) { const dp = numOf(c.dp), cm = (c.agcom || []).reduce((t, x) => t + numOf(x.amt), 0);
       txt += "\n\n" + String(clientName || "用户名字").toUpperCase() + " : " + (c.cname || "") + (dp && numOf(c.cname) ? " - " + fmt(dp) + " = " + fmt(numOf(c.cname) - dp) : "") + "\nLucas : " + (c.lucas || "") + "\nAgent : " + (c.agent || "") + (cm && numOf(c.agent) ? " - " + fmt(cm) + " = " + fmt(numOf(c.agent) - cm) : "");
       (c.agcom || []).forEach(x => { txt += "\n  " + (x.name || "Commission") + " : " + fmt(numOf(x.amt)); }); }
@@ -17236,6 +17235,19 @@ function CalcSection({
     style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", borderTop: "2px solid #0f172a", paddingTop: 8, marginTop: 2 }
   }, h("span", { style: { fontSize: 14, fontWeight: 700, color: "#0f172a" } }, "Total Net"),
     h("span", { style: { fontSize: 17, fontWeight: 700, color: netOf(c) < 0 ? "#dc2626" : "#15803d", fontVariantNumeric: "tabular-nums" } }, "RM " + fmt(netOf(c)))),
+  /* Lucas Costing：Total Net 下面 Deposit（数目 + 上传 / Paste 照片）+ 加一项 */
+  ci === 0 && h("div", { style: { marginTop: 8, paddingTop: 4, borderTop: "1px solid #e2e8f0" } },
+    h("div", { className: "calc-row", style: row },
+      h("span", { style: { flex: 1, fontSize: 14, fontWeight: 600, color: "#334155" } }, "Deposit："),
+      h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(c.dep), title: "只是记录，不影响 Total Net", onCommit: v => updCalc(ci, { dep: String(v).replace(/,/g, "") }) }),
+      h(LfPhotos, { ids: c.depFiles || [], compact: true, onChange: ids => updCalc(ci, { depFiles: ids }) })),
+    (c.depItems || []).map((x, xi) => h("div", { key: x.id || xi, className: "calc-row", style: { ...row, paddingLeft: 18 } },
+      h("span", { style: { color: "#94a3b8", fontWeight: 900 } }, "↳"),
+      h(DebouncedInput, { className: "calc-in", style: { flex: 1, color: "#334155" }, placeholder: "项目名称", value: x.name || "", onCommit: v => updDep(xi, { name: v }) }),
+      h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(x.amt), onCommit: v => updDep(xi, { amt: String(v).replace(/,/g, "") }) }),
+      h(LfPhotos, { ids: x.files || [], compact: true, onChange: ids => updDep(xi, { files: ids }) }),
+      h("button", { onClick: () => delDep(xi), title: "删除", style: { background: "none", border: "none", cursor: "pointer", width: 20, padding: 0, display: "flex", justifyContent: "center" } }, h(X, { size: 14, color: "#94a3b8" })))),
+    h("button", { onClick: addDep, style: { background: "none", color: "#7c3aed", border: "none", padding: "6px 0", fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, "+ 加一项")),
   ci !== 0 && h("div", { style: { marginTop: 8, paddingTop: 4, borderTop: "1px solid #e2e8f0" } },
     h("div", { className: "calc-row", style: { ...row, borderBottom: "2px solid #0f172a", paddingBottom: 8, marginBottom: 4 } },   /* Down Payment 下面拉线 */
       h("span", { style: { flex: 1, fontSize: 14, fontWeight: 600, color: "#334155" } }, "Down Payment："),
