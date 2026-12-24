@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224121500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224121800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17245,7 +17245,7 @@ function CalcSection({
     (c.depItems || []).map((x, xi) => h("div", { key: x.id || xi, className: "calc-row", style: row },
       h(DebouncedInput, { className: "calc-in", style: { flex: 1, fontSize: 14, fontWeight: 600, color: "#334155" }, placeholder: "项目名称", value: x.name || "", onCommit: v => updDep(xi, { name: v }) }),
       h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(x.amt), onCommit: v => updDep(xi, { amt: String(v).replace(/,/g, "") }) }),
-      h(LfPhotos, { ids: x.files || [], compact: true, onChange: ids => updDep(xi, { files: ids }) }),
+      h("span", { style: { width: 34 } }),   /* 加的项目不用照片 */
       h("button", { onClick: () => delDep(xi), title: "删除", style: { background: "none", border: "none", cursor: "pointer", width: 20, padding: 0, display: "flex", justifyContent: "center" } }, h(X, { size: 14, color: "#94a3b8" })))),
     h("button", { onClick: addDep, style: { background: "none", color: "#7c3aed", border: "none", padding: "6px 0", fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, "+ 加一项"),
     /* FINAL TOTAL = Total Net + Deposit + 下面加的项目 */
