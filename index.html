@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261223172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224110500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2133,11 +2133,19 @@ const dcReport = (files, web, icInfo, checks) => {
   /* ① 申请人资料 */
   const ref = (k, alt) => (I.app && I.app[k]) || alt || "";
   const A = [];
+  /* 「其他文件」一行一份，固定排：IC / PAYSLIP / EPF / SOCSO / BANK STATEMENT / CL / OF；有文件读不到 → 读不到；没放文件 → 没有文件 */
+  const ORD = ["IC", "Payslip", "EPF", "SOCSO", "Bank Statement", "CL", "Offer Letter"], FK = { IC: "ic", Payslip: "ps", EPF: "epf", SOCSO: "socso", "Bank Statement": "bs", CL: "cl", "Offer Letter": "of" };
+  const baseLb = lb => ORD.find(o => String(lb).indexOf(o) === 0) || lb;
+  const mkLines = (others, base, same, fmt, refLb) => { const by = {}; others.forEach(o => { const k = baseLb(o[0]); if (!by[k]) by[k] = []; by[k].push(o); });
+    return ORD.filter(k => by[k]).map(k => { const list = by[k].filter(o => o[1] != null && o[1] !== ""), lbShow = k === "Offer Letter" ? "OF" : k.toUpperCase(), up = (files[FK[k]] || []).length > 0;
+      if (!list.length) return { lb: lbShow, v: up ? "读不到" : "没有文件", m: up ? "warn" : "" };
+      const vals = [...new Set(list.map(o => o[1]))];
+      return { lb: lbShow, v: vals.map(v => /^没写/.test(String(v)) || /找不到/.test(String(v)) ? String(v) : fmt(v)).join(" / ") + (refLb === k ? "（参考）" : ""), m: refLb === k ? "" : vals.every(v => /^没写/.test(String(v))) ? "" : vals.some(v => /找不到/.test(String(v)) || (base != null && !/^没写/.test(String(v)) && !same(v, base))) ? "bad" : "ok" }; }); };
   const rowA = (item, refV, refFrom, others, same, fmt) => { fmt = fmt || (v => v); const os = others.filter(o => o[1] != null && o[1] !== "");
-    if (!refV && !os.length) { A.push({ item, ref: "—", other: "读不到", st: "warn" }); return; }
+    if (!refV && !os.length) { A.push({ item, ref: "—", other: "读不到", st: "warn", lines: mkLines(others, null, same, fmt) }); return; }
     const base = refV || os[0][1], from = refV ? refFrom : os[0][0], rest = refV ? os : os.slice(1);
     const nw = o => /^没写/.test(String(o[1])), bad = rest.filter(o => !nw(o) && !same(o[1], base));
-    A.push({ item, ref: fmt(base) + (refV ? "" : "（" + from + "）"), other: rest.length ? rest.map(o => o[0] + "：" + (nw(o) ? o[1] : fmt(o[1]) + (same(o[1], base) ? " ✓" : " ✗"))).join("；") : "没有其他文件可以对", st: !rest.length ? "warn" : bad.length ? "bad" : "ok" }); };
+    A.push({ item, ref: fmt(base) + (refV ? "" : "（" + from + "）"), other: rest.length ? rest.map(o => o[0] + "：" + (nw(o) ? o[1] : fmt(o[1]) + (same(o[1], base) ? " ✓" : " ✗"))).join("；") : "没有其他文件可以对", st: !rest.length ? "warn" : bad.length ? "bad" : "ok", lines: mkLines(others, base, same, fmt, refV ? null : baseLb(from)) }); };
   const has = (t, fn) => t.trim() ? fn(t) : null;
   const nmSame = (a, b) => (dcNameScore(a, b) || 0) >= 0.8 || (dcNameScore(b, a) || 0) >= 0.8;
   const clean = v => v == null ? v : String(v).replace(/^[-.\/'\s]+|[\s-]+$/g, "");
@@ -2151,7 +2159,7 @@ const dcReport = (files, web, icInfo, checks) => {
   rowA("IC Number", ref("ic"), "Application Form",
     [["IC", icInfo && icInfo.ic]].concat(uniq(P.map(p => p.ic)).map(v => ["Payslip", v]),
       ["cl", "of", "epf", "socso"].map(k => [LB[k], I[k] && I[k].ic ? I[k].ic : inTxt(txt[k], t => icB ? (dcDigits(t).includes(dcDigits(icB)) ? icB : dcFindIC(t.toUpperCase()) || "没写 IC") : null)]),
-      [["Bank Statement", txt.bs.trim() && icB && dcDigits(txt.bs).includes(dcDigits(icB)) ? icB : null]]), (a, b) => dcDigits(a) === dcDigits(b));
+      [["Bank Statement", txt.bs.trim() && icB ? (dcDigits(txt.bs).includes(dcDigits(icB)) ? icB : "没写 IC") : null]]), (a, b) => dcDigits(a) === dcDigits(b));
   /* Company：Payslip / SOCSO / CL / Offer Letter / Bank Statement 的薪水进账 */
   const coRef = ref("company", (P.find(p => p.company) || {}).company);
   const coSame = (a, b) => (dcHasCompany(a, b) || 0) >= 0.67 || (dcHasCompany(b, a) || 0) >= 0.67;
@@ -2163,7 +2171,7 @@ const dcReport = (files, web, icInfo, checks) => {
     const lab = L.findIndex(l => /(?:OFFICE|COMPANY|EMPLOYER'?S?|BUSINESS|WORK(?:PLACE)?)\s*ADDRESS|ALAMAT\s*(?:MAJIKAN|PEJABAT|SYARIKAT|TEMPAT\s*KERJA)|ADDRESS\s*OF\s*(?:EMPLOYER|COMPANY)/i.test(l));
     if (lab >= 0) { let v = L[lab].replace(/^.*?(?:ADDRESS|ALAMAT[A-Z\s]*?)\s*(?:\(.*?\))?\s*[:：]?\s*/i, ""); for (let k = lab + 1; k < L.length && k <= lab + 3 && !/\b\d{5}\b/.test(v); k++) { if (/[:：]/.test(L[k]) && !/\d{5}/.test(L[k])) break; v += " " + L[k]; } return v.trim(); }
     const pi = L.findIndex(l => /(?<![\d,.])\d{5}(?![\d,.])\s*,?\s+[A-Z]/i.test(l) && !/(TEL|PHONE|FAX|IC|NRIC|ACC)/i.test(l.slice(0, 6)));
-    if (pi < 0) return ""; return [L[pi - 2], L[pi - 1], L[pi]].filter(x => x && !/PAYSLIP|SLIP|LETTER|SDN|BHD|BERHAD/i.test(x)).join(" ").trim(); };
+    if (pi < 0) return ""; return [L[pi - 2], L[pi - 1], L[pi]].filter(x => x && !/PAYSLIP|SLIP|LETTER|SDN|BHD|BERHAD/i.test(x)).join(" ").replace(/\s*\b(TEL|PHONE|FAX|H\/?P|EMAIL|E-MAIL|WEBSITE)\b.*$/i, "").trim(); };
   const aTok = a => String(a || "").toUpperCase().replace(/\b(NO|LOT|JALAN|JLN|TAMAN|TMN|LORONG|LRG|PERSIARAN|BANDAR|KAWASAN|PERINDUSTRIAN|BLOK|BLOCK|LEVEL|TINGKAT|UNIT|MALAYSIA)\b/g, " ").replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter(w => w.length >= 2);
   const aSame = (a, b) => { const A = aTok(a), B = new Set(aTok(b)); if (!A.length) return false; const hit = A.filter(w => B.has(w)).length; return hit / A.length >= 0.6; };
   const appAddr = I.app ? addrOf(txt.app) : "";
@@ -2186,11 +2194,17 @@ const dcReport = (files, web, icInfo, checks) => {
     const same = (lb, v) => /最早供款/.test(lb) ? v.slice(0, 7) >= j0.slice(0, 7) && v.slice(0, 7) <= dcNextYm(dcNextYm(j0.slice(0, 7))) : /SOCSO/.test(lb) ? v.slice(0, 7) === j0.slice(0, 7) : v === j0;
     let svOk = null; { const m = svTxt && svTxt.match(/(\d+(?:\.\d+)?)\s*(?:YEARS?|YRS?|TAHUN)/), mm = svTxt && svTxt.match(/(\d+)\s*(?:MONTHS?|BULAN)/);
       if (j0 && (m || mm)) { const [y, mo] = j0.split("-").map(Number), n = new Date(), months = (n.getFullYear() - y) * 12 + (n.getMonth() + 1 - mo), said = (m ? parseFloat(m[1]) * 12 : 0) + (mm ? +mm[1] : 0); svOk = Math.abs(months - said) <= 12; } }
-    if (!j0) A.push({ item: "Year of Service 几时开工", ref: svTxt ? svTxt + "（Application Form）" : "—", other: "读不到 CL / Offer Letter / SOCSO 的 Start Date", st: "warn" });
+    const yLines = () => { const src = [["Payslip", psJoin], ["SOCSO", soJ, soFrom], ["CL", joinOf("cl")], ["Offer Letter", joinOf("of")]];
+      return src.map(([k, v, from]) => { const lb = k === "Offer Letter" ? "OF" : k.toUpperCase(), up = (files[FK[k]] || []).length > 0;
+        if (!v) return { lb, v: up ? "读不到 Start Date" : "没有文件", m: up ? "warn" : "" };
+        const lab = (/最早供款/.test(from || "") ? "最早供款 " + dcYmLabel(v.slice(0, 7)) : dcDateLabel(v));
+        const ok = !j0 ? null : /最早供款/.test(from || "") ? v.slice(0, 7) >= j0.slice(0, 7) && v.slice(0, 7) <= dcNextYm(dcNextYm(j0.slice(0, 7))) : k === "SOCSO" ? v.slice(0, 7) === j0.slice(0, 7) : v === j0;
+        return { lb, v: lab, m: ok == null ? "" : ok ? "ok" : "bad" }; }); };
+    if (!j0) A.push({ item: "Year of Service 几时开工", ref: svTxt ? svTxt + "（Application Form）" : "—", other: "读不到 CL / Offer Letter / SOCSO 的 Start Date", st: "warn", lines: yLines() });
     else { const bad = rest.filter(x => !same(x[0], x[1]));
       A.push({ item: "Year of Service 几时开工", ref: (appJ ? dcDateLabel(appJ) : svTxt ? svTxt : dcDateLabel(j0) + "（" + joinList[0][0] + "）") + " → " + dcAgeYm(j0.slice(0, 7)),
         other: (rest.length ? rest.map(x => x[0] + "：" + (/最早供款/.test(x[0]) ? dcYmLabel(x[1].slice(0, 7)) : dcDateLabel(x[1])) + (same(x[0], x[1]) ? " ✓" : " ✗")).join("；") : "读不到 CL / Offer Letter / SOCSO 的 Start Date 可以对") + (svOk === false ? "；Application Form 写的年数跟 Start Date 算出来的不一样" : ""),
-        st: bad.length || svOk === false ? "bad" : rest.length || svOk ? "ok" : "warn" }); } }
+        st: bad.length || svOk === false ? "bad" : rest.length || svOk ? "ok" : "warn", lines: yLines() }); } }
   const npos = s => String(s || "").toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
   rowA("Position 职位", ref("position"), "Application Form", [["Payslip", psInfo && psInfo.position], ["CL", I.cl && I.cl.position], ["Offer Letter", I.of && I.of.position]], (a, b) => npos(a) === npos(b));
   /* Bank Account：不对 Application Form，只对 Payslip ↔ Bank Statement */
@@ -2317,7 +2331,8 @@ function DocCheckPage({ currentUser }) {
   const icAuto = React.useMemo(() => { const t = (files.ic || []).map(x => x.text || "").join("\n"); return t.trim() ? dcParseIC(t, (files.ps || []).map(x => x.f && x.f.name)) : {}; }, [files]);
   const [icEdit, setIcEdit] = React.useState({});
   const icInfo = (files.ic || []).length || icEdit.name || icEdit.ic ? { name: (icEdit.name != null ? icEdit.name : icAuto.name || "").trim().toUpperCase(), ic: fmtIC(icEdit.ic != null ? icEdit.ic : icAuto.ic || "") } : null;
-  const checks = React.useMemo(() => busy || !hasAny ? [] : dcRunChecks(files, web, icInfo), [files, busy, web.text, web.nob, hasAny, icInfo && icInfo.name, icInfo && icInfo.ic]);
+  const [dcNonce, setDcNonce] = React.useState(0);   /* 🔄 刷新：改了资料后重新对一次 */
+  const checks = React.useMemo(() => busy || !hasAny ? [] : dcRunChecks(files, web, icInfo), [files, busy, web.text, web.nob, hasAny, icInfo && icInfo.name, icInfo && icInfo.ic, dcNonce]);
   /* 之前在 Company Files 存过的公司网址：给你选，也会照文件里的公司名字自动找 */
   const [sites, setSites] = React.useState([]);
   React.useEffect(() => { Promise.all(["company_files", "company_files_3rd"].map(k => DB.get(k).then(v => v ? JSON.parse(v) : []).catch(() => []))).then(r => {
@@ -2420,12 +2435,17 @@ function DocCheckPage({ currentUser }) {
       const th2 = { textAlign: "left", padding: "7px 10px", background: "#1e1b4b", color: "#fff", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" }, td2 = { padding: "7px 10px", borderTop: "1px solid #eef0f6", fontSize: 12.5, verticalAlign: "top" };
       const bg = st => st === "bad" ? "#fef2f2" : st === "warn" ? "#fffbeb" : st === "ok" ? "#f0fdf4" : "#fff";
       return h("div", { style: { ...card, marginBottom: 16, overflowX: "auto" } },
-        h("div", { style: { fontWeight: 900, color: "#1e1b4b", fontSize: 16, marginBottom: 10 } }, "📋 Doc Check 报告"),
+        h("div", { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" } },
+          h("div", { style: { fontWeight: 900, color: "#1e1b4b", fontSize: 16 } }, "📋 Doc Check 报告"),
+          h("button", { onClick: () => { setFiles(f => ({ ...f })); setDcNonce(n => n + 1); }, title: "改了上面的资料后按这里，重新对一次",
+            style: { border: "1px solid #c7d2fe", background: "#eef2ff", color: "#4338ca", borderRadius: 999, padding: "5px 14px", fontWeight: 900, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" } }, "🔄 刷新")),
         h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 6px" } }, "1. Applicant Details 申请人资料"),
         h("table", { style: { borderCollapse: "collapse", width: "100%", minWidth: 640, marginBottom: 16 } },
           h("thead", null, h("tr", null, ["检查项目", "Application Form", "其他文件", "结果"].map(x => h("th", { key: x, style: th2 }, x)))),
           h("tbody", null, rep.A.map((r, i) => h("tr", { key: i, style: { background: bg(r.st) } },
-            h("td", { style: { ...td2, fontWeight: 800, whiteSpace: "nowrap" } }, r.item), h("td", { style: { ...td2, fontWeight: 700 } }, r.ref), h("td", { style: { ...td2, color: "#475569" } }, r.other), h("td", { style: { ...td2, fontSize: 16, textAlign: "center" } }, icn(r.st)))))),
+            h("td", { style: { ...td2, fontWeight: 800, whiteSpace: "nowrap" } }, r.item), h("td", { style: { ...td2, fontWeight: 700 } }, r.ref), h("td", { style: { ...td2, color: "#475569" } }, r.lines && r.lines.length ? r.lines.map((ln, k) => h("div", { key: k, style: { display: "flex", gap: 6, padding: "1px 0" } },
+              h("span", { style: { fontWeight: 800, color: "#334155", minWidth: 128, whiteSpace: "nowrap" } }, ln.lb + " :"),
+              h("span", { style: { flex: 1, color: ln.m === "bad" ? "#b91c1c" : ln.m === "warn" ? "#b45309" : ln.v === "没有文件" ? "#cbd5e1" : "#334155", fontWeight: ln.m === "bad" ? 800 : 600 } }, ln.v, ln.m === "ok" ? " ✓" : ln.m === "bad" ? " ✗" : ""))) : r.other), h("td", { style: { ...td2, fontSize: 16, textAlign: "center" } }, icn(r.st)))))),
         rep.B.length > 0 && h(React.Fragment, null,
           h("div", { style: { fontWeight: 900, color: "#4338ca", margin: "4px 0 2px" } }, "2. Payslip 薪水 ↔ Bank Statement 银行记录"),
           h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginBottom: 6 } }, "这张 Payslip 的 Net Salary 要等于下个月 Bank Statement 进的薪水（例：June Payslip ↔ July Bank Statement）"),
