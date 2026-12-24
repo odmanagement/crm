@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224144500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224150500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17321,7 +17321,13 @@ const csApply = (banks, list, me) => { const B = [...(banks || [])], used = new 
     else { B.push({ bank: x.bank, officer: "", status: x.status, amount, date: x.date || today(), dis: "", rmk, ...extra, updBy: me, updAt: Date.now() }); used.add(B.length - 1); } });
   return B; };
 /* 贴进来的清单：更新 / 加银行；清单里没有的银行 → 删掉 */
-const csSync = (banks, list, me) => { const keep = new Set(list.map(x => x.bank)); const B = csApply(banks, list, me); return { banks: B.filter(b => b && keep.has(bankKey(b.bank))), removed: (banks || []).filter(b => b && b.bank && !keep.has(bankKey(b.bank))).map(b => bankKey(b.bank)) }; };
+const csSync = (banks, list, me) => { const keep = new Set(list.map(x => x.bank)); const B = csApply(banks, list, me);
+  /* 同一家银行有两行（之前贴过 / 加过）→ 只留清单那一行，不会 double */
+  const need = {}; list.forEach(x => { need[x.bank] = (need[x.bank] || 0) + 1; }); const got = {};
+  const out = []; B.slice().sort((a, b) => (b.updAt || 0) - (a.updAt || 0)).forEach(b => { if (!b) return; const k = bankKey(b.bank); if (!keep.has(k)) return; got[k] = (got[k] || 0) + 1; if (got[k] <= need[k]) out.push(b); });
+  const order = list.map(x => x.bank), res = []; order.forEach(k => { const i = out.findIndex(b => bankKey(b.bank) === k); if (i >= 0) res.push(out.splice(i, 1)[0]); });
+  const dup = B.filter(b => b && keep.has(bankKey(b.bank))).length - res.length;
+  return { banks: res, removed: (banks || []).filter(b => b && b.bank && !keep.has(bankKey(b.bank))).map(b => bankKey(b.bank)).concat(dup > 0 ? ["重复的 " + dup + " 行"] : []) }; };
 function LoanBlock({
   loan,
   otherLoans,
@@ -17606,6 +17612,9 @@ function LoanBlock({
     loan.type === "personal" && React.createElement("button", { key: "goplc", title: "去 PL Costing 找「" + String(clientName || "").toUpperCase() + "」", style: { ...S.addBankBtn, color: "#c2410c", borderColor: "#fed7aa" },
       onClick: () => { const nm = String(clientName || "").trim().toUpperCase(); window.__crmFocus = { page: "costing_pl", name: nm, openName: 1, at: Date.now() }; try { window.__crmGoPage && window.__crmGoPage("costing_pl"); } catch (e) {} setTimeout(() => { try { window.dispatchEvent(new Event("crm-focus")); } catch (e) {} }, 300); } }, "🧮 PL Costing"),
     /* Pending Sign / Invoice / Disbursement / End：只有 Car Loan 要（Personal 不用） */
+    /* Car Loan：全部银行清掉，重新再来（会先问） */
+    loan.type === "car" && (loan.banks || []).length > 0 && !READONLY_USERS.includes(canonUser(currentUser || "")) && React.createElement("button", { key: "clrbanks", title: "删除全部银行，重新再来", style: { ...S.addBankBtn, color: "#dc2626", borderColor: "#fecaca" },
+      onClick: () => { if (!window.confirm("确定要删除这个 Car Loan 全部 " + (loan.banks || []).length + " 行银行？\n（删了之后可以重新贴 SUBMISSION / LOAN STATUS）")) return; onUpdate({ ...loan, banks: [] }); } }, "🗑 全部删除"),
     ...(loan.type === "car" && banks.length > 0 ? [["pendsign", "Pending Sign", "#7c3aed", "#ddd6fe", "✍"], ["pendinv", "Pending Invoice", "#2563eb", "#bfdbfe", "📄"], ["penddisb", "Pending Disbursement", "#db2777", "#fbcfe8", "💰"], ["end", "End", "#16a34a", "#bbf7d0", "✅"]].map(([v, lb, col, bd, ic]) =>
       React.createElement("button", { key: "allpend-" + v, title: "全部银行改成 " + lb + "（Rejected / Unable Apply / Fraud 不改）", style: { ...S.addBankBtn, color: col, borderColor: bd },
       onClick: () => { const bad = ["rejected", "unable", "fraud"], tg = banks.filter(b => !bad.includes(b.status) && b.dis !== v).length;
@@ -17705,7 +17714,7 @@ function LoanBlock({
     style: { ...S.bankInput, width: 140, flex: "0 0 140px" },
     value: b.date || "",
     onChange: e => setBankV(i, b, "date", e.target.value)
-  }), i >= 0 && b.date && /*#__PURE__*/React.createElement("button", {
+  }), i >= 0 && b.date && loan.type === "personal" && /*#__PURE__*/React.createElement("button", {   /* Car 没有显示日期 → 不放「删除日期」× */
     title: "删除日期",
     onClick: () => { if (window.confirm("删除这个日期？")) setBank(i, "date", ""); },
     style: { flexShrink: 0, border: "1px solid #fecaca", background: "#fff", color: "#dc2626", borderRadius: 8, width: 26, fontWeight: 900, cursor: "pointer", padding: 0 }
