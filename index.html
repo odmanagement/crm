@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224174000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8393,9 +8393,11 @@ const bskMatch = (crm, txs, dir) => { const used = new Set(), res = crm.map(c =>
     if (best >= 0) used.add(best); return { ...c, hit: best >= 0 ? txs[best] : null }; });
   return { res, used }; };
 /* Statement 每一笔归档（照描述的字） */
-const BSK_CATS = [["MYDEBIT", /MY\s*DEBIT/i], ["POS DEBIT", /\bPOS\b|DEBIT\s*CARD|CARD\s*(PURCHASE|PAYMENT)|\bVISA\b|MASTERCARD|PURCHASE/i], ["DUITNOW TO ACCOUNT", /DUIT\s*NOW/i],
-  ["ATM OPEN TRANSFER", /ATM.*(TRANSFER|TRF|TRSF|OPEN|FT\b)|OPEN\s*TRANSFER/i], ["ATM WITHDRAWAL", /ATM|CASH\s*(WITHDRAW|WDL)|WITHDRAWAL/i], ["DIRECT DEBIT", /DIRECT\s*DEBIT|\bDDA?\b|AUTO\s*-?\s*DEBIT|STANDING\s*INSTRUCTION|\bJOMPAY\b|FPX/i],
+const BSK_CATS = [["ATM OPEN TRANSFER", /ATM.*(TRANSFER|TRF|TRSF|OPEN|FT\b)|OPEN\s*TRANSFER/i],
+  ["MYDEBIT / POS DEBIT / ATM WITHDRAWAL", /MY\s*DEBIT|\bPOS\b|DEBIT\s*CARD|CARD\s*(PURCHASE|PAYMENT)|\bVISA\b|MASTERCARD|PURCHASE|ATM|CASH\s*(WITHDRAW|WDL)|WITHDRAWAL/i],   /* 三样放一起 */
+  ["DUITNOW TO ACCOUNT", /DUIT\s*NOW/i], ["DIRECT DEBIT", /DIRECT\s*DEBIT|\bDDA?\b|AUTO\s*-?\s*DEBIT|STANDING\s*INSTRUCTION|\bJOMPAY\b|FPX/i],
   ["LOAN / FINANCING", /LOAN|FINANC|PINJAMAN|HIRE\s*PURCHASE|\bHP\b|INSTAL+MENT|ANSURAN|PEMBIAYAAN/i], ["IBG", /\bIBG\b|INTERBANK|\bGIRO\b/i]];
+const BSK_ORDER = ["MYDEBIT / POS DEBIT / ATM WITHDRAWAL", "DUITNOW TO ACCOUNT", "ATM OPEN TRANSFER", "DIRECT DEBIT", "LOAN / FINANCING", "IBG"];
 const bskCat = desc => { const t = String(desc || ""); for (const [k, re] of BSK_CATS) if (re.test(t)) return k; return "其他"; };
 function BsStmtCheck({ d, r, cuse, ause, bal, onClose }) {
   const h = React.createElement;
@@ -8440,7 +8442,7 @@ function BsStmtCheck({ d, r, cuse, ause, bal, onClose }) {
           P.closing != null ? cmpBig("银行最后余额 vs CRM（OPENING + RECEIVED − USE）", P.closing, crmBank, 1) : h("div", { style: { fontSize: 13, color: "#b45309" } }, "⚠️ 读不到银行的余额"),
           h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 4 } }, "CRM = OPENING " + lsFmt(opn) + " + RECEIVED " + lsFmt(recvAll) + " − CUSTOMER USE " + lsFmt(cuse) + (ause ? " − AGENT USE " + lsFmt(ause) : "")))),
         /* ⑤ 归档：MYDEBIT / POS DEBIT / DUITNOW / ATM / DIRECT DEBIT / LOAN / IBG */
-        box("⑤ STATEMENT 归档", "#0f766e", (() => { const G = {}; [...BSK_CATS.map(c => c[0]), "其他"].forEach(k => { G[k] = { list: [], out: 0, inn: 0 }; }); P.txs.forEach(t => { const g = G[bskCat(t.desc)]; g.list.push(t); if (t.dir === "out") g.out += t.amt; else g.inn += t.amt; });
+        box("⑤ STATEMENT 归档", "#0f766e", (() => { const G = {}; [...BSK_ORDER, "其他"].forEach(k => { G[k] = { list: [], out: 0, inn: 0 }; }); P.txs.forEach(t => { const g = G[bskCat(t.desc)]; g.list.push(t); if (t.dir === "out") g.out += t.amt; else g.inn += t.amt; });
           return h("div", null, Object.keys(G).filter(k => k !== "其他" || G[k].list.length).map(k => { const g = G[k];
             return h("details", { key: k, style: { borderBottom: "1px dashed #e2e8f0", padding: "4px 0", opacity: g.list.length ? 1 : .45 } },
               h("summary", { style: { cursor: g.list.length ? "pointer" : "default", display: "flex", gap: 10, alignItems: "baseline", fontSize: 13.5, listStyle: "none" } },
