@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224121800";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261224123000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -3369,7 +3369,7 @@ const COMPANY_FILES = [
 ];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const money = n => { if (!n) return "—"; const x = Number(String(n).replace(/,/g, "")); return isNaN(x) ? String(n) : "RM " + x.toLocaleString(); }; // 写文字的话照原样显示
-const num = n => "RM " + Number(n || 0).toLocaleString();
+const num = n => { const x = Math.round(Number(n || 0) * 100) / 100; return "RM " + x.toLocaleString("en-US", Math.abs(x % 1) > 0.000001 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }); };   /* 有小数 → 一定两位（457,499.90） */
 const today = () => new Date().toISOString().slice(0, 10);
 const _now = () => {
   const d = new Date();
@@ -15105,7 +15105,7 @@ function LoanSumBar({ rows, yr: yrP, setYr: setYrP }) {
     if (!got && l.type === "house" && (l.banks || []).some(b => b && b.status === "approved") && !(l.banks || []).some(b => b && b.status === "disbursed") && l.stage !== "disbursed" && lsAmt(l.amount)) { const a = lsAmt(l.amount); addM((ab[0] && (ab[0].approvedAt || ab[0].date)) || l.date, a, ab[0] ? bankLabel(ab[0].bank, l.type) : "—", "银行没写数目 → 用 Loan Amount"); }
     else if (!got && ab.length) alog.push({ name: _cur, bank: bankLabel(ab[0].bank, l.type), amt: 0, date: ab[0].approvedAt || ab[0].date || "", ok: false, why: "银行没写数目", src: "" });
   });
-  const fmt = n => "RM " + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  const fmt = n => { const x = Math.round(Number(n || 0) * 100) / 100; return "RM " + x.toLocaleString("en-US", Math.abs(x % 1) > 0.000001 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }); };
   const box = (label, val, c, bg) => h("div", { style: { flex: "0 0 auto", minWidth: 170, background: bg, border: "1.5px solid " + c + "55", borderRadius: 14, padding: "8px 16px" } },
     h("div", { style: { fontSize: 11.5, fontWeight: 900, color: c, letterSpacing: .5 } }, label), h("div", { style: { fontSize: 20, fontWeight: 900, color: c, fontVariantNumeric: "tabular-nums" } }, fmt(val)));
   const curM = new Date().getFullYear() === yr ? new Date().getMonth() : -1;
