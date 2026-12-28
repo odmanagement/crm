@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261228175000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261228181500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2875,6 +2875,7 @@ function PlApprMap({ clients }) {
   return null;
 }
 /* OD Payment 有新的要付（Lending Sheet 新的 Settlement / Funder Fee）→ 提醒 chialing 去付款（在 chialing 自己那边看，新的就响 + 大横幅） */
+const PP_NEW_MS = 48 * 3600 * 1000;   /* Pending Payment：新加的 48 小时内放最上面 */
 function OdPayWatch({ me }) {
   const [list, , fresh0] = useCloudList("lending_fee");
   React.useEffect(() => {
@@ -3224,10 +3225,11 @@ function ODPaymentPage({ currentUser }) {
     const pdK = x => String(x.payDate || "").slice(0, 10) + " " + String(x.payTime || "");   /* 付款日期 + 时间 */
     const shownRows = rows.filter(x => !f || (f === "paid" ? x.paid : !x.paid)).map((x, i) => [x, i]).sort((a, b) => ((a[0].payDate ? 0 : 1) - (b[0].payDate ? 0 : 1)) || pdK(a[0]).localeCompare(pdK(b[0])) || a[1] - b[1]).map(a => a[0]);
     const first = shownRows.find(x => x.payDate);
-    return { r, rows, shownRows, hit, pd: first ? pdK(first) : "" };
+    const atN = Number(r.manual ? (r.m && r.m.at) : r.at) || 0, nw = atN > 0 && Date.now() - atN < PP_NEW_MS && rows.some(x => !x.paid);
+    return { r, rows, shownRows, hit, pd: first ? pdK(first) : "", nw, atN };
   }).filter(g => g.hit && g.shownRows.length)
-    /* 跟付款日期排：有付款日期的放上面（早的先），没有的照原本（Date 新的在上） */
-    .map((g, i) => [g, i]).sort((a, b) => ((a[0].pd ? 0 : 1) - (b[0].pd ? 0 : 1)) || a[0].pd.localeCompare(b[0].pd) || a[1] - b[1]).map(a => a[0]);
+    /* 🆕 新加的（48 小时内、还有没付的）永远在最上面（最新的先）；其他：有付款日期的放上面（早的先），没有的照原本（Date 新的在上） */
+    .map((g, i) => [g, i]).sort((a, b) => ((a[0].nw ? 0 : 1) - (b[0].nw ? 0 : 1)) || (a[0].nw ? b[0].atN - a[0].atN : 0) || ((a[0].pd ? 0 : 1) - (b[0].pd ? 0 : 1)) || a[0].pd.localeCompare(b[0].pd) || a[1] - b[1]).map(a => a[0]);
   const allRows = recs.flatMap(rowsOf);
   const sum = a => a.reduce((t, x) => t + lsNum(x.amount), 0);
   const tAll = sum(allRows), tPaid = sum(allRows.filter(x => x.paid));
@@ -3261,10 +3263,11 @@ function ODPaymentPage({ currentUser }) {
       h("thead", null, h("tr", null, ["Name", "Date", "Pay To (Settlement / Client)", "Bank / Acc", "Amount", "付款日期", "照片", "已付", "Return"].map((x, i) => h("th", { key: i, style: i === 4 ? { ...th, ...S.thNum } : i === 7 ? { ...th, textAlign: "center" } : th }, x)))),
       h("tbody", null, list === null ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, "载入中…")) :
         groups.length === 0 ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, recs.length ? "找不到" : "还没有 — 在 Lending Fee 新增就会自动出现")) :
-        groups.flatMap(({ r, rows, shownRows }) => {
+        groups.flatMap(({ r, rows, shownRows, nw }) => {
           const gt = sum(rows), gp = sum(rows.filter(x => x.paid));
           return shownRows.map((x, i) => h("tr", { key: r.id + "_" + x.id, style: x.paid ? { background: "#fdf2f8" } : null },
             i === 0 && h("td", { rowSpan: shownRows.length, style: { ...td, position: "relative", fontWeight: 900, fontSize: 15.5, verticalAlign: "top", borderRight: "1px solid #eef0f6", ...(r.manual ? {} : { background: r.funder === "FUTURE" ? "#fff7ed" : "#eff6ff", borderLeft: "4px solid " + (r.funder === "FUTURE" ? "#ea580c" : "#2563eb") }) } }, r.name,
+              nw && h("span", { title: "新加的（48 小时内）→ 放在最上面", style: { marginLeft: 6, background: "#dc2626", color: "#fff", borderRadius: 999, padding: "1px 7px", fontSize: 10.5, fontWeight: 900, verticalAlign: "middle" } }, "🆕 NEW"),
               !r.manual && h("div", null, lfFunderTag(h, r.funder)),
               (r.manual ? r.m.by : r.by) && h("div", { style: { display: "flex", alignItems: "center", gap: 5, marginTop: 5, fontSize: 11.5, color: "#64748b", fontWeight: 800 } }, czAvatar(r.manual ? r.m.by : r.by, 20), String(r.manual ? r.m.by : r.by).toUpperCase()),
               r.manual && h("div", { style: { position: "absolute", top: 6, right: 6, display: "flex", gap: 2 } },
