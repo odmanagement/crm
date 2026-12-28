@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261228152000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261228153500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2017,8 +2017,10 @@ const dcDate = s => { const t = String(s || "").toUpperCase(); let m;
   return ""; };
 const dcDateLabel = iso => { if (!iso) return "—"; const [y, m, d] = iso.split("-"); return +d + " " + DC_MNAME[+m] + " " + y; };
 /* 马来西亚电话：01x-xxx xxxx / 03-xxxx xxxx / +60… → 只留数字，0 开头 */
-const dcPhones = text => { const out = new Set(); let m; const re = /(?<!\d)(?:\+?6)?0(?:1\d[\s-]?\d{3,4}[\s-]?\d{4}|[3-9][\s-]?\d{3,4}[\s-]?\d{4})(?!\d)/g; const t = String(text || ""); while ((m = re.exec(t))) { let d = dcDigits(m[0]); if (d.indexOf("60") === 0) d = d.slice(1); if (d.length >= 9 && d.length <= 11) out.add(d); } return [...out]; };
-const dcPhoneFmt = d => d.indexOf("01") === 0 ? d.slice(0, 3) + "-" + d.slice(3) : d.slice(0, 2) + "-" + d.slice(2);
+const dcPhones = text => { const out = new Set(); let m; const re = /(?<!\d)(?:\+?6)?0(?:1\d[\s-]?\d{3,4}[\s-]?\d{4}|[3-9][\s-]?\d{3,4}[\s-]?\d{4})(?!\d)/g; const t = String(text || ""); while ((m = re.exec(t))) { let d = dcDigits(m[0]); if (d.indexOf("60") === 0) d = d.slice(1); if (d.length >= 9 && d.length <= 11) out.add(d); }
+  /* 外国号码：+65 9654 3157 / +86 … （不是 +60） */
+  const re2 = /(?<![\d+])\+(?!60)(\d{1,3})[\s-]?(\d[\d\s-]{5,13}\d)(?!\d)/g; while ((m = re2.exec(t))) { const d = dcDigits(m[2]); if (d.length >= 7 && d.length <= 11) out.add("+" + m[1] + d); } return [...out]; };
+const dcPhoneFmt = d => d.indexOf("+") === 0 ? d.replace(/^\+(65|62|66|63|84|86|91|852|853|886|1|44|61)(\d+)$/, "+$1 $2") : d.indexOf("01") === 0 ? d.slice(0, 3) + "-" + d.slice(3) : d.slice(0, 2) + "-" + d.slice(2);
 /* 邮编 + 地方：47810 PETALING JAYA */
 const dcPostcodes = text => { const out = new Map(); let m; const re = /(?<![\d,.])(\d{5})(?![\d,.])\s*,?\s+([A-Za-z][A-Za-z.]+(?:\s+[A-Za-z][A-Za-z.]+)?)/g; const t = String(text || ""); while ((m = re.exec(t))) { if (/^(RM|MYR|SDN|BHD|TO|AND|OR)$/i.test(m[2].split(" ")[0])) continue; if (!out.has(m[1])) out.set(m[1], m[2].toUpperCase()); } return [...out].map(([pc, place]) => ({ pc, place })); };
 const DC_LBL_CUT = /\s+(?=(I\/?C\b|NRIC|IC\s*NO|NO\.?\s*K\/?P|MYKAD|POSITION|JAWATAN|DESIGNATION|DEPARTMENT|DEPT|JOIN|DATE|TARIKH|EMP(LOYEE)?\s*(NO|ID|CODE)|STAFF\s*(NO|ID)|TEL|PHONE|H\/?P|MOBILE|EMAIL|E-MAIL|ADDRESS|ALAMAT|GENDER|SEX|AGE|DOB|NATIONALITY|RACE|MARITAL|SALARY|INCOME|BANK|ACC|SOCSO|EPF|STATUS))/i;
