@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261228171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261228172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2950,7 +2950,10 @@ function CollectionPage({ currentUser, clients, funder }) {
   const blank = () => ({ name: "", date: today(), co: "", amount: "", photos: [] });
   const [nf, setNf] = React.useState(blank), [q, setQ] = React.useState("");
   const add = () => { if (ro) return; if (!U(nf.name)) { alert("请填 Name"); return; }
-    save([{ id: uid(), at: Date.now(), by: me, name: U(nf.name), date: nf.date || today(), co: U(nf.co), ...(FD ? { agent: U(nf.agent) } : {}), amount: nf.amount ? lsFmt(lsNum(nf.amount)) : "", photos: nf.photos || [] }, ...items]); setNf(blank()); };
+    save([{ id: uid(), at: Date.now(), by: me, name: U(nf.name), date: nf.date || today(), co: U(nf.co), ...(FD ? { agent: U(nf.agent) } : {}), amount: nf.amount ? lsFmt(lsNum(nf.amount)) : "", photos: nf.photos || [] }, ...items]);
+    /* 新增 → 提醒 Chialing 去 ✓ tick（响铃 + 横幅，按一下跳来这页） */
+    if (!sameUser(me, "chialing")) try { window.__crmAddNotice && window.__crmAddNotice({ id: uid(), kind: "ref", page: FD ? "fundercol" : "collection", to: canonUser("chialing"), from: me, loud: true, title: String(me || "").toUpperCase() + " 新增了一笔 " + (FD ? "Funder Collection" : "Collection") + " ✓ 请去 tick", task: U(nf.name) + (nf.co ? " · " + U(nf.co) : "") + (nf.amount ? " · RM " + lsFmt(lsNum(nf.amount)) : ""), at: Date.now() }); } catch (e) {}
+    setNf(blank()); };
   const own = x => !ro && (!x.by || sameUser(x.by, me) || isMissionBoss(me));   /* 谁开的（admin）才可以改 / 删；老板、Sam 也可以 */
   const upd = (id, p) => save(items.some(x => x && x.id === id) ? items.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x) : [...items, { id, auto: true, ...p, updBy: me, updAt: Date.now() }]);   /* auto 那几行：第一次改才开一笔存 COMPANY / Check */
   const del = id => { if (String(id).indexOf("lf:") === 0) return; { const x0 = items.find(y => y.id === id); if (x0 && !own(x0)) return; } if (!window.confirm("删除这一笔？")) return; const x = items.find(y => y.id === id); if (x && x.chk) delPay(x.colPay);   /* 删掉 → PL Costing PAYMENT 那一行也拿掉 */
