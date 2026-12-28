@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261228113000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261228113500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8449,9 +8449,14 @@ function BsStmtCheck({ d, r, cuse, ause, bal, onClose }) {
           mR.res.map((c, i) => c.hit ? row(true, dmy(c.date) + " · " + RM(c.amt), "银行 " + dmy(c.hit.date) + " 有入账 · " + c.hit.desc) : row(false, dmy(c.date) + " · " + RM(c.amt), "银行里找不到这笔入账（数目或日期不一样？）")),
           extraIn.length > 0 && h("div", { style: { marginTop: 6, fontSize: 12.5, fontWeight: 800, color: "#b45309" } }, "银行有、CRM RECEIVED 没记的入账（" + extraIn.length + "）："),
           extraIn.map((t, i) => row(null, dmy(t.date) + " · " + RM(t.amt), t.desc || "—")))),
-        box("② CREDIT INTEREST → OPENING BAL", "#0891b2", h(React.Fragment, null,
-          h("div", { style: { fontSize: 13.5 } }, "银行利息 ", h("b", null, intN + " 笔 = " + RM(intT)), " → 要算进 OPENING BAL"),
-          P.opening != null ? cmpBig("银行开头余额 " + lsFmt(P.opening) + " + 利息 " + lsFmt(intT) + " vs CRM OPENING BAL", P.opening + intT, opn, 0.01) : h("div", { style: { fontSize: 12.5, color: "#94a3b8", marginTop: 4 } }, "CRM OPENING BAL：" + RM(opn) + "（读不到银行开头余额）"))),
+        box("② OPENING BAL", "#0891b2", (() => { const opL = P.txs.map((t, i) => ({ t, i })).filter(x => ex[x.i] === "op"), opT = opL.reduce((a, x) => a + x.t.amt, 0), base = (P.opening || 0) + intT - opT;
+          return h(React.Fragment, null,
+            intN > 0 && h("div", { style: { fontSize: 13.5 } }, "银行利息 ", h("b", null, intN + " 笔 = " + RM(intT)), " → 算进 OPENING BAL"),
+            opL.length > 0 && h("div", { style: { fontSize: 12.5, margin: "4px 0" } }, h("b", { style: { color: "#0891b2" } }, "从出钱搬上来扣（" + opL.length + " 笔 = " + RM(opT) + "）："),
+              opL.map(x => h("div", { key: x.i, style: { display: "flex", gap: 8, padding: "1px 0" } }, h("span", null, dmy(x.t.date)), h("span", { style: { flex: 1 } }, x.t.desc), h("b", { style: { color: "#0891b2" } }, "−" + lsFmt(x.t.amt)),
+                h("button", { onClick: () => setEx(m => { const n = { ...m }; delete n[x.i]; return n; }), title: "放回出钱", style: { border: "none", background: "none", cursor: "pointer", color: "#94a3b8" } }, "✕")))),
+            P.opening != null ? cmpBig("银行开头余额 " + lsFmt(P.opening) + (intT ? " + 利息 " + lsFmt(intT) : "") + (opT ? " − " + lsFmt(opT) : "") + " vs CRM OPENING BAL", base, opn, 0.01) : h("div", { style: { fontSize: 12.5, color: "#94a3b8", marginTop: 4 } }, "CRM OPENING BAL：" + RM(opn) + "（读不到银行开头余额）"),
+            h("div", { style: { fontSize: 11, color: "#94a3b8", marginTop: 4 } }, "下面⑤里的红色数目：按一下 = 变黑色不算；按两下 = 搬上来 OPENING BAL 扣出来")); })()),
         box("③ CUSTOMER USE（银行出钱）", "#b91c1c", h(React.Fragment, null,
           cmpBig("银行出钱 " + outN + " 笔", outT, cuse + ause, 1),
           h("div", { style: { fontSize: 11.5, color: "#94a3b8", marginTop: 4 } }, "CRM = CUSTOMER USE " + lsFmt(cuse) + (ause ? " + AGENT USE " + lsFmt(ause) : "") + "（CRM 是全部期间，Statement 只是 " + dmy(P.from) + " – " + dmy(P.to) + "）"))),
@@ -8473,8 +8478,9 @@ function BsStmtCheck({ d, r, cuse, ause, bal, onClose }) {
                 h("thead", null, h("tr", { style: { color: "#94a3b8", fontSize: 11 } }, h("th", { style: { textAlign: "left", padding: "2px 6px", width: 86 } }, "日期"), h("th", { style: { textAlign: "left", padding: "2px 6px" } }, "描述"), h("th", { style: { textAlign: "right", padding: "2px 6px", width: 110, color: "#dc2626" } }, "出"), h("th", { style: { textAlign: "right", padding: "2px 6px", width: 110, color: "#16a34a" } }, "进"))),
                 h("tbody", null, g.list.map((t, i) => h("tr", { key: i, style: { borderBottom: "1px solid #f1f5f9" } },
                 h("td", { style: { padding: "2px 6px", whiteSpace: "nowrap" } }, dmy(t.date)), h("td", { style: { padding: "2px 6px", textAlign: "left" } }, t.desc),
-                h("td", { onClick: t.dir === "out" ? () => setEx(m => ({ ...m, [t.ti]: !m[t.ti] })) : undefined, title: t.dir === "out" ? (ex[t.ti] ? "黑色 = 不算进出钱（再按一次算回去）" : "按一下变黑色，不算进出钱") : "",
-                  style: { padding: "2px 6px", textAlign: "right", fontWeight: 800, color: ex[t.ti] ? "#0f172a" : "#dc2626", whiteSpace: "nowrap", cursor: t.dir === "out" ? "pointer" : "default", textDecoration: ex[t.ti] ? "line-through" : "none" } }, t.dir === "out" ? lsFmt(t.amt) : ""),
+                h("td", { onClick: t.dir === "out" ? () => setEx(m => ({ ...m, [t.ti]: m[t.ti] === "op" ? false : !m[t.ti] })) : undefined, onDoubleClick: t.dir === "out" ? () => setEx(m => ({ ...m, [t.ti]: "op" })) : undefined,
+                  title: t.dir === "out" ? (ex[t.ti] === "op" ? "已搬去 OPENING BAL 扣（按一下放回）" : ex[t.ti] ? "黑色 = 不算进出钱（再按一次算回去）" : "按一下变黑色不算；按两下搬去 OPENING BAL 扣") : "",
+                  style: { padding: "2px 6px", textAlign: "right", fontWeight: 800, color: ex[t.ti] === "op" ? "#0891b2" : ex[t.ti] ? "#0f172a" : "#dc2626", whiteSpace: "nowrap", cursor: t.dir === "out" ? "pointer" : "default", userSelect: "none", textDecoration: ex[t.ti] && ex[t.ti] !== "op" ? "line-through" : "none" } }, t.dir === "out" ? (ex[t.ti] === "op" ? "⤴ " : "") + lsFmt(t.amt) : ""),
                 h("td", { style: { padding: "2px 6px", textAlign: "right", fontWeight: 800, color: "#16a34a", whiteSpace: "nowrap", background: t.dir === "in" ? "#f0fdf4" : undefined } }, t.dir === "in" ? lsFmt(t.amt) : ""))))))].concat(ri === at - 1 ? [tot] : []); })); })()),
         h("details", null, h("summary", { style: { cursor: "pointer", fontSize: 12.5, color: "#64748b", fontWeight: 800 } }, "看读到的全部交易（" + P.txs.length + "）"),
           h("table", { style: { width: "100%", borderCollapse: "collapse", marginTop: 6, fontSize: 12 } }, h("tbody", null, P.txs.map((t, i) => h("tr", { key: i, style: { borderBottom: "1px solid #f1f5f9" } },
