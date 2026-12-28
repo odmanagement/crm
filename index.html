@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261228120000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261228123500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -8412,13 +8412,20 @@ function BsStmtCheck({ d, r, cuse, ause, bal, onClose }) {
   const [ex, setEx] = React.useState({});   /* 按红色数目 → 变黑色、不算进出钱 */
   /* 💾 检查的资料存进 CRM（读到的交易 + 黑色的 + PDF 原件）→ 下次打开还在 */
   const ckKey = "bschk_" + String((r && r.id) || (r && r.c && (r.c.id || r.c.name)) || "").replace(/[^A-Za-z0-9_-]/g, "_");
-  const [saved, setSaved] = React.useState(null), loadedRef = React.useRef(false);
-  React.useEffect(() => { let on = true; DB.get(ckKey).then(v => { if (!on || !v) { loadedRef.current = true; return; } try { const o = JSON.parse(v); if (o && o.P) { setSt({ busy: "", P: o.P, name: o.name, raw: "" }); setEx(o.ex || {}); setSaved({ at: o.at, by: o.by, pdf: o.pdf }); } } catch (e) {} loadedRef.current = true; }).catch(() => { loadedRef.current = true; }); return () => { on = false; }; }, [ckKey]);
-  const saveChk = async (P0, name0, ex0, pdf0) => { if (!P0) return; const me = canonUser(window.__crmUser || ""); const o = { P: P0, name: name0, ex: ex0 || {}, pdf: pdf0 || (saved && saved.pdf) || "", at: Date.now(), by: me };
-    try { await DB.set(ckKey, JSON.stringify(o)); setSaved({ at: o.at, by: o.by, pdf: o.pdf }); } catch (e) { alert("保存不到：" + (e.message || e)); } };
-  React.useEffect(() => { if (loadedRef.current && st.P && saved) saveChk(st.P, st.name, ex); }, [JSON.stringify(ex)]);   /* 按黑色也自动存 */
+  /* 可以存很多份：{ list:[{id,P,name,ex,pdf,at,by}], cur } */
+  const [sv, setSv] = React.useState({ list: [], cur: "" }), svRef = React.useRef(sv), loadedRef = React.useRef(false);
+  const saved = sv.list.find(x => x.id === sv.cur) || null;
+  const putSv = async n => { svRef.current = n; setSv(n); try { await DB.set(ckKey, JSON.stringify(n)); } catch (e) { alert("保存不到：" + (e.message || e)); } };
+  const showRec = o => { if (o) { setSt({ busy: "", P: o.P, name: o.name, raw: "" }); setEx(o.ex || {}); } else { setSt({ busy: "", P: null, name: "" }); setEx({}); } };
+  React.useEffect(() => { let on = true; DB.get(ckKey).then(v => { if (!on || !v) { loadedRef.current = true; return; } try { let o = JSON.parse(v); if (o && o.P && !o.list) { const id = "s" + (o.at || 1); o = { list: [{ ...o, id }], cur: id }; } if (o && Array.isArray(o.list)) { svRef.current = o; setSv(o); showRec(o.list.find(x => x.id === o.cur) || o.list[0]); } } catch (e) {} loadedRef.current = true; }).catch(() => { loadedRef.current = true; }); return () => { on = false; }; }, [ckKey]);
+  const saveChk = async (P0, name0, ex0, pdf0, asNew) => { if (!P0) return; const me = canonUser(window.__crmUser || ""); const cur0 = svRef.current, old = !asNew && cur0.list.find(x => x.id === cur0.cur);
+    const o = { id: old ? old.id : uid(), P: P0, name: name0, ex: ex0 || {}, pdf: pdf0 || (old && old.pdf) || "", at: Date.now(), by: me };
+    await putSv({ list: old ? cur0.list.map(x => x.id === old.id ? o : x) : [o, ...cur0.list], cur: o.id }); };
+  const delChk = async id => { const c = svRef.current, x = c.list.find(y => y.id === id); if (!x || !confirm("删除这份保存？\n" + (x.P ? "PDF " + dmy(x.P.from) + " – " + dmy(x.P.to) : x.name))) return;
+    const list = c.list.filter(y => y.id !== id), cur = c.cur === id ? ((list[0] && list[0].id) || "") : c.cur; await putSv({ list, cur }); if (c.cur === id) showRec(list[0]); };
+  React.useEffect(() => { if (loadedRef.current && st.P && saved && JSON.stringify(ex) !== JSON.stringify(saved.ex || {})) saveChk(st.P, st.name, ex); }, [JSON.stringify(ex)]);   /* 按黑色也自动存 */
   const read = async f => { if (!f) return; setEx({}); setSt({ busy: "读取中…", P: null, name: f.name }); try { const txt = await bskReadLines(f); const P = bskParse(txt); setSt({ busy: "", P, name: f.name, raw: txt, file: f });
-      if (P && P.txs && P.txs.length) { let pid = ""; try { const data = await lfReadFile(f); pid = uid() + "~bschk"; _photoCache[pid] = data; await DB.set("mphoto_" + pid, data); } catch (e) { pid = ""; } saveChk(P, f.name, {}, pid); } if (!P.txs.length) alert("读不到交易记录（这间银行的格式可能还没支持）"); } catch (e) { setSt({ busy: "", P: null, name: f.name }); alert("读不到：" + (e.message || e)); } };
+      if (P && P.txs && P.txs.length) { let pid = ""; try { const data = await lfReadFile(f); pid = uid() + "~bschk"; _photoCache[pid] = data; await DB.set("mphoto_" + pid, data); } catch (e) { pid = ""; } saveChk(P, f.name, {}, pid, true); } if (!P.txs.length) alert("读不到交易记录（这间银行的格式可能还没支持）"); } catch (e) { setSt({ busy: "", P: null, name: f.name }); alert("读不到：" + (e.message || e)); } };
   const P = st.P, inP = x => P && x.date && x.date >= P.from && x.date <= P.to;
   const crmC = (d.credits || []).map(x => ({ date: bsDmy2Iso(x.date), amt: lsNum(x.amount) })).filter(x => x.amt), crmR = (d.received || []).map(x => ({ date: bsDmy2Iso(x.date), amt: lsNum(x.amount) })).filter(x => x.amt);
   /* 对法（照公司的算法）：银行入账（薪水）= CRM RECEIVED ｜ Credit Interest → 算进 OPENING BAL ｜ 银行出钱 = CUSTOMER USE */
@@ -8442,8 +8449,12 @@ function BsStmtCheck({ d, r, cuse, ause, bal, onClose }) {
           style: { border: "2px dashed #93c5fd", background: "#eff6ff", borderRadius: 12, padding: 14, cursor: "pointer", marginBottom: 12, display: "flex", alignItems: "center", gap: 10 } },
         h("span", { style: { fontSize: 24 } }, "🏦"), h("div", { style: { flex: 1 } }, h("div", { style: { fontWeight: 900, color: "#1d4ed8" } }, st.name ? "📄 " + st.name + "（再按一次换别的）" : "放客户的银行 Statement PDF（按这里或拖进来）"),
           h("div", { style: { fontSize: 12, color: "#3b82f6" } }, st.busy || (P ? "期间 " + dmy(P.from) + " – " + dmy(P.to) + " · 读到 " + P.txs.length + " 笔交易" : "读完会自动保存进 CRM")),
-          saved && h("div", { onClick: e => e.stopPropagation(), style: { fontSize: 11.5, color: "#16a34a", fontWeight: 800, marginTop: 2, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, "💾 已保存 · " + (saved.by || "").toUpperCase() + " · " + new Date(saved.at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }),
-            saved.pdf && h("button", { onClick: async () => { try { const v = _photoCache[saved.pdf] || await DB.get("mphoto_" + saved.pdf); if (v) lfOpenPdf(v); else alert("找不到 PDF"); } catch (e) { alert("打不开：" + (e.message || e)); } }, style: { border: "1px solid #bbf7d0", background: "#f0fdf4", color: "#15803d", borderRadius: 999, padding: "1px 10px", fontWeight: 800, fontSize: 11.5, cursor: "pointer" } }, "📄 看原本 PDF"))),
+          sv.list.length > 0 && h("div", { onClick: e => e.stopPropagation(), style: { marginTop: 4, display: "flex", flexDirection: "column", gap: 3 } },
+            sv.list.map(x => { const on = x.id === sv.cur, pr = x.P ? "PDF " + dmy(x.P.from) + " – " + dmy(x.P.to) : "PDF";
+              return h("div", { key: x.id, style: { fontSize: 11.5, color: "#16a34a", fontWeight: 800, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", background: on ? "#dcfce7" : "transparent", borderRadius: 999, padding: "1px 6px", width: "fit-content" } },
+                h("span", { onClick: () => { if (!on) { const n = { ...svRef.current, cur: x.id }; putSv(n); showRec(x); } }, title: on ? "现在看的" : "按这里看这份", style: { cursor: on ? "default" : "pointer" } }, (on ? "▶ " : "") + "💾 已保存 · " + (x.by || "").toUpperCase() + " · " + new Date(x.at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })),
+                h("button", { onClick: async () => { if (!x.pdf) { alert("这份没有 PDF"); return; } try { const v = _photoCache[x.pdf] || await DB.get("mphoto_" + x.pdf); if (v) lfOpenPdf(v); else alert("找不到 PDF"); } catch (e) { alert("打不开：" + (e.message || e)); } }, style: { border: "1px solid #bbf7d0", background: "#f0fdf4", color: "#15803d", borderRadius: 999, padding: "1px 10px", fontWeight: 800, fontSize: 11.5, cursor: "pointer" } }, "📄 " + pr),
+                h("button", { onClick: () => delChk(x.id), title: "删除这份保存", style: { border: "none", background: "none", color: "#dc2626", fontWeight: 900, fontSize: 14, cursor: "pointer", padding: "0 2px" } }, "✕")); }))),
         h("input", { ref: fileRef, type: "file", accept: "application/pdf,image/*", style: { display: "none" }, onChange: e => { read(e.target.files[0]); e.target.value = ""; } })),
       P && P.txs.length > 0 && h(React.Fragment, null,
         box("② OPENING BAL", "#0891b2", (() => { const opL = P.txs.map((t, i) => ({ t, i })).filter(x => ex[x.i] === "op"), opT = opL.reduce((a, x) => a + x.t.amt, 0), base = (P.opening || 0) + intT - opT;
