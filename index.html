@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261224180500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261228110000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -5079,7 +5079,8 @@ function CRM({ onLogout, currentUser }) {
       const li = (c.loans || []).findIndex(l => l && l.type === "car"); if (li < 0) return c;
       let loan = c.loans[li], lch = false;
       const pages = (d.native && d.native.data && d.native.data.pages) || [];
-      pages.forEach(pg => { const inp = (pg && pg.inputs) || [], k = carK(inp[9]), amt = lsAmt(inp[5]); if (!k || !(amt > 0)) return;
+      const seenB = new Set();   /* 同一家银行有几页 → 只拿第一页，不会来回改个不停 */
+      pages.forEach(pg => { const inp = (pg && pg.inputs) || [], k = carK(inp[9]), amt = lsAmt(inp[5]); if (!k || !(amt > 0) || seenB.has(k)) return; seenB.add(k);
         const banks = loan.banks || [], bi = banks.findIndex(b => b && carK(b.bank) === k), val = amt.toLocaleString("en-US", { maximumFractionDigits: 2 });
         if (bi < 0) { loan = { ...loan, banks: [...banks, { bank: k, officer: "", status: "", amount: val, date: "", dis: "", costSync: amt }] }; lch = true; return; }
         const b = banks[bi], cur = lsAmt(b.amount);
@@ -5088,7 +5089,8 @@ function CRM({ onLogout, currentUser }) {
         if (!mine) return;
         loan = { ...loan, banks: banks.map((x, i) => i === bi ? { ...x, amount: val, costSync: amt } : x) }; lch = true; });
       if (!lch) return c; changed = true; return { ...c, loans: c.loans.map((l, i) => i === li ? loan : l) }; });
-    if (changed) persist(next);
+    if (changed) { const sig = JSON.stringify(next.filter((c, i) => c !== clients[i]).map(c => [c.id, (c.loans || []).filter(l => l && l.type === "car").map(l => (l.banks || []).map(b => [b.bank, b.amount]))]));
+      if (window.__ccSyncSig === sig) return; window.__ccSyncSig = sig; persist(next); }   /* 一样的改动只存一次 */
   } catch (e) { console.warn("car costing → car loan", e); } }, [loading, ccFresh, ccDrafts, clients]);
   const importSeed = () => {
     const existing = new Set(clients.map(c => c.name));
@@ -18334,8 +18336,11 @@ function EditRow({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value || "");
+  /* 打字中画面被刷新（别人同时更新 / 资料同步）→ 格子不见之前先把打的字存起来，不会不见 */
+  const liveRef = React.useRef({}); liveRef.current = { editing, draft, value, onChange };
+  React.useEffect(() => () => { const L = liveRef.current; if (L.editing && String(L.draft || "").trim() !== String(L.value || "").trim()) { try { L.onChange(String(L.draft || "").trim()); } catch (e) {} } }, []);
   const commit = () => {
-    onChange(draft.trim());
+    if (String(draft || "").trim() !== String(value || "").trim()) onChange(draft.trim());
     setEditing(false);
   };
   const display = value ? prefix && type === "number" ? `${prefix} ${Number(value).toLocaleString()}` : value : "";
