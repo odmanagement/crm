@@ -83,7 +83,7 @@ sup{font-size:.62em;line-height:0}
     </div>
     <div><label class="f">信件日期</label><input id="lDate" type="date"></div>
   </div>
-  <div class="grid g3"><div><label class="f">Name</label><input id="name" autocomplete="off"></div><div><label class="f">I.C Number</label><input id="ic" autocomplete="off"></div><div><label class="f">Position</label><input id="pos" autocomplete="off"></div><div><label class="f">Basic Salary (RM)</label><input id="salary" autocomplete="off"></div><div><label class="f">开始上班日期 (with effect from)</label><input id="joined" type="date"></div><div><label class="f">回签期限 (return by)</label><input id="deadline" type="date"></div><div><label class="f">报到时间</label><input id="rtime" autocomplete="off"></div><div style="grid-column:span 2"><label class="f">上班地点</label><textarea id="place" rows="3"></textarea></div><div><label class="f">上班时间</label><input id="whours" autocomplete="off"></div><div><label class="f">每周工时</label><input id="wk" autocomplete="off"></div><div><label class="f">年假（第一年天数）</label><input id="al" autocomplete="off"></div><div><label class="f">病假天数</label><input id="ml" autocomplete="off"></div><div><label class="f">Medical Claim (RM)</label><input id="mc" autocomplete="off"></div><div><label class="f">Notice Period（天）</label><input id="np" autocomplete="off"></div></div>
+  <div class="grid g3"><div><label class="f">Name</label><input id="name" autocomplete="off"></div><div><label class="f">I.C Number</label><input id="ic" autocomplete="off"></div><div><label class="f">Position</label><input id="pos" autocomplete="off"></div><div><label class="f">Basic Salary (RM)</label><input id="salary" autocomplete="off"></div><div><label class="f">开始上班日期 (with effect from)</label><input id="joined" type="date"></div><div><label class="f">回签期限 <small>（最多信件日期后 1 个月）</small></label><input id="deadline" type="date"></div><div><label class="f">报到时间</label><input id="rtime" autocomplete="off"></div><div style="grid-column:span 2"><label class="f">上班地点</label><textarea id="place" rows="3"></textarea></div><div><label class="f">上班时间</label><input id="whours" autocomplete="off"></div><div><label class="f">每周工时</label><input id="wk" autocomplete="off"></div><div><label class="f">年假（第一年天数）</label><input id="al" autocomplete="off"></div><div><label class="f">病假天数</label><input id="ml" autocomplete="off"></div><div><label class="f">Medical Claim (RM)</label><input id="mc" autocomplete="off"></div><div><label class="f">Notice Period（天）</label><input id="np" autocomplete="off"></div></div>
 </div>
 <div class="card"><h2>员工签名 <small>（第 2 页签收栏；上传 / 📋 粘贴 / Ctrl+V，自动去背景）</small></h2>
 <div class="row" style="flex-wrap:wrap"><div class="up"><div class="th" id="esTh">没有签名</div></div>
@@ -210,7 +210,16 @@ $('esFile').onchange=function(){if(this.files[0])takeBlob(this.files[0]);this.va
 $('esPaste').onclick=function(){if(!navigator.clipboard||!navigator.clipboard.read){toast('请直接按 Ctrl+V');return}navigator.clipboard.read().then(function(items){for(var i=0;i<items.length;i++){var t=items[i].types.filter(function(x){return x.indexOf('image/')===0})[0];if(t){items[i].getType(t).then(takeBlob);return}}toast('剪贴板没有图片')}).catch(function(){toast('请直接按 Ctrl+V')})};
 document.addEventListener('paste',function(e){var it=(e.clipboardData||{}).items||[];for(var i=0;i<it.length;i++)if(it[i].type.indexOf('image/')===0){e.preventDefault();takeBlob(it[i].getAsFile());return}});
 $('esDel').onclick=function(){esSet({sig:''})};$('esDate').addEventListener('change',function(){esSet({date:this.value})});
-function update(){
+function addMonth(v){var p=(v||'').split('-');if(p.length!==3)return '';var y=+p[0],m=+p[1],d=+p[2];m+=1;if(m>12){m=1;y++}var last=new Date(y,m,0).getDate();if(d>last)d=last;return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+var dlManual=false;
+function fixDeadline(){var mx=addMonth($('lDate').value),dl=$('deadline');if(!mx)return;dl.max=mx;dl.min=$('lDate').value;
+ if(!dlManual||!dl.value)dl.value=mx;
+ else if(dl.value>mx){dl.value=mx;toast('回签期限最多 1 个月，已改成 '+ld(mx))}
+ else if(dl.value<$('lDate').value){dl.value=$('lDate').value}}
+$('deadline').addEventListener('change',function(){dlManual=!!this.value;fixDeadline();update()},true);
+$('lDate').addEventListener('change',function(){dlManual=false;fixDeadline()},true);
+$('lDate').addEventListener('input',function(){dlManual=false;fixDeadline()},true);
+function update(){fixDeadline();
  var n=$('name').value.trim().toUpperCase(),p=niceCase($('pos').value.trim()),j=ld($('joined').value),pl=$('place').value.trim();
  $('oPosT').textContent='POSITION OF '+$('pos').value.trim().toUpperCase();$('oDear').textContent='Dear '+n+',';
  $('oP1').innerHTML='We are pleased to offer you the position of '+E(p)+' in our Company with effect from '+j+'. Your basic salary will be '+money($('salary').value)+' per month.';
