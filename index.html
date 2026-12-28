@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261228172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261228175000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -10588,7 +10588,7 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
       [["bs", "🏦 BANK STATEMENT", "#0369a1", "#e0f2fe"], ["rencai", "👥 RENCAI BANK STATEMENT", "#7c2d12", "#ffedd5"]].map(([k, l, c, bg]) => h("button", { key: "src" + k, onClick: () => setSrc(k), style: { border: src === k ? "2px solid " + c : "1px solid #e2e8f0", background: src === k ? bg : "#fff", color: src === k ? c : "#475569", borderRadius: 999, padding: "6px 14px", fontWeight: 900, fontSize: 12.5, cursor: "pointer" } }, l + " (" + rows.filter(r => r.src === k).length + ")")),
       h("span", { style: { width: 8 } }),
       chip(!fs, () => setFs(""), "全部 (" + rows.filter(r => inMonth(r) && r.src === src && !r.stopped).length + ")", "s"), chip(fs === "stopped", () => setFs("stopped"), "⛔ STOP SALARY (" + rows.filter(r => inMonth(r) && r.src === src && r.stopped).length + ")", "sstop")),
-    h("div", { style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
+    h("div", { className: "sl-wrap", style: S.tableWrap }, h("table", { className: "cz-table", style: S.dataTable },
       h("thead", null, h("tr", null, h("th", { style: { ...S.th, ...S.thNumCol } }, "#"), h("th", { style: S.th }, "Date"), h("th", { style: S.th }, "Name"), h("th", { style: S.th }, h("span", { style: { display: "inline-flex", alignItems: "center", gap: 8 } }, "Salary Status",
         h("input", { type: "month", value: stM, onChange: e => e.target.value && setStM(e.target.value), title: "选月份来按 Salary Status", style: { border: "1px solid rgba(255,255,255,.6)", borderRadius: 8, padding: "2px 6px", fontWeight: 900, fontSize: 12, fontFamily: "inherit", background: "#fff", color: "#9d174d" } }),
         h("span", { title: "按「确认更改」→ 放进这个月的 Salary Listing", style: { background: "#fff", color: "#9d174d", borderRadius: 8, padding: "2px 8px", fontWeight: 900, fontSize: 12, whiteSpace: "nowrap" } }, ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][(+stM.slice(5) || 1) - 1] + " " + stM.slice(0, 4) + " SALARY"),
@@ -19158,7 +19158,7 @@ html body .vf-head span { color: var(--th-fg, #fff) !important; font-size: 11.5p
 .tp-table thead th { position: sticky; top: 0; z-index: 2; }
 /* 全部 CRM 表格：滑下去标题一直固定在上面（表格自己滑，标题不动） */
 .app-content div[style*="overflow"]:has(> table > thead):not(.tp-wrap) { max-height: calc(100vh - 150px); }
-.app-content .tp-wrap { max-height: none !important; }   /* Loan 表格：不限高度，整页往下滑就看得到全部（以前表格里面滑不到最下面） */
+.app-content .tp-wrap, .app-content .sl-wrap { max-height: none !important; }   /* Salary Listing：一样不限高度，整页滑到最下面 */   /* Loan 表格：不限高度，整页往下滑就看得到全部（以前表格里面滑不到最下面） */
 .app-content .tp-wrap > table > thead, .app-content div[style*="overflow"]:has(> table > thead) > table > thead { position: sticky; top: 0; z-index: 6; }
 .tp-table thead th:first-child { left: 0; }
 .tp-table thead th[style*="left: 0"], .tp-table thead th[style*="left:0"] { z-index: 5 !important; }
