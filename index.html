@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261229171000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261229165500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14487,6 +14487,11 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     const nz = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     const pl = (Array.isArray(drafts) ? drafts : []).filter(d => d && !d.deleted && /COSTING_PART\.html$/i.test(d.file || "") && d.native && d.native.data && (costKeyName(d) === nk || nz(costKeyName(d)) === nz(nk))).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
     return pl ? plCostBal(pl.native.data) : "none"; })();
+  const carPlId = carPlBal != null && carPlBal !== "none" ? ((() => { const nk = String(carClientName(liveDraft || open.draft || {}) || "").trim().toUpperCase().replace(/\s+/g, " ").replace(/\s*\(\d+\)$/, ""), nz = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const pl = (drafts || []).filter(d => d && !d.deleted && /COSTING_PART\.html$/i.test(d.file || "") && d.native && d.native.data && (costKeyName(d) === nk || nz(costKeyName(d)) === nz(nk))).sort((a, b) => (b.at || 0) - (a.at || 0))[0]; return pl ? pl.id : ""; })()) : "";
+  /* 点 PL COSTING BALANCE → 跳去 PL Costing 打开那一份 */
+  const goPlCost = () => { if (!carPlId) return; if (!viewOnly && dirty() && !window.confirm("还没存档，确定要离开？")) return; setOpen(null);
+    window.__crmFocus = { page: "costing_pl", draftId: carPlId, at: Date.now() }; try { window.__crmGoPage && window.__crmGoPage("costing_pl"); } catch (e) {} setTimeout(() => { try { window.dispatchEvent(new Event("crm-focus")); } catch (e) {} }, 300); };
   const plClient = (() => { if (!noLib || !open || !open.draft || !/COSTING_PART/i.test(open.tool.file || "")) return null;
     const nk = costKeyName(liveDraft || open.draft); if (!nk) return null;
     const L = (window.__crmClients || []).filter(c => c && (c.loans || []).some(l => l && l.type === "personal") && String(c.name || "").trim().toUpperCase().replace(/\s+/g, " ") === nk);
@@ -14561,7 +14566,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
           h("div", { style: { flex: 1, minWidth: 0 } },
             h("div", { style: { fontWeight: 900, fontSize: 15, color: "#1e1b4b", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" } }, open.tool.name,
               carPlBal === "none" && h("span", { style: { color: "#94a3b8", fontWeight: 800, fontSize: 12.5 } }, "PL COSTING BALANCE : —（找不到这个客户的 PL Costing）"),
-              carPlBal != null && carPlBal !== "none" && h("span", { title: "这个客户 PL Costing 的 BALANCE（SUBTOTAL (ALL PARTS) − PAYMENT）", style: { color: "#dc2626", fontWeight: 900, fontSize: 14, background: "#fee2e2", border: "1px solid #fecaca", borderRadius: 999, padding: "2px 12px" } }, "PL COSTING BALANCE : RM " + lsFmt(carPlBal))),
+              carPlBal != null && carPlBal !== "none" && h("span", { onClick: goPlCost, title: "这个客户 PL Costing 的 BALANCE（SUBTOTAL (ALL PARTS) − PAYMENT）· 点一下去 PL Costing", style: { cursor: "pointer", color: "#dc2626", fontWeight: 900, fontSize: 14, background: "#fee2e2", border: "1px solid #fecaca", borderRadius: 999, padding: "2px 12px" } }, "PL COSTING BALANCE : RM " + lsFmt(carPlBal) + " ➜")),
             h("div", { style: { fontSize: 12, color: "#94a3b8", fontWeight: 600 } }, open.draft ? "存档：" + (open.draft.title || "(未命名)") + " · " + fmtT(open.draft.at) : "新的一份（还没存档）")),
           msg && h("span", { style: { color: "#16a34a", fontWeight: 800, fontSize: 13 } }, msg),
           plClient && h("button", { title: "回去 Personal Loan 的「" + plClient.name + "」", onClick: () => { const cid = plClient.id; if (!viewOnly && dirty() && !window.confirm("还没存档，确定要离开？")) return; setOpen(null); setTimeout(() => { try { window.__crmOpenClient && window.__crmOpenClient(cid, "personal"); } catch (e) {} }, 50); },
