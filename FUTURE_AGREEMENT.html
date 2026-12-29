@@ -365,6 +365,7 @@
     <button class="ghost" id="btnToday" type="button">Reset date to today</button>
     <button class="primary" id="btnPrint" type="button">Print / Save PDF</button>
     <button class="ghost" id="btnCopy" type="button">📋 Copy summary</button>
+    <button class="ghost" id="btnCopyBook" type="button">📋 Copy Booking Done</button>
     <button class="ghost" id="btnClearAll" type="button">清空 / Clear all</button>
   </div>
   </div>
@@ -907,6 +908,39 @@
     lines.push("PLEASE USE FUTURE ADVISORY SDN BHD YA. THANKS");
     return lines.join("\n");
   }
+
+  /* ---- Copy Booking Done（律师楼预约已确定）---- */
+  function buildBookingDone(){
+    const name = el('fName').value.trim().toUpperCase() || "____________";
+    return [
+      "Customer Name: " + name,
+      "",
+      "Lawyer Firm Booking Done ✅ ",
+      "律师楼预约已确定 ✅ ",
+      "",
+      "BOOKING DATE AND TIME",
+      "DATE: " + fmtBookDate(el('fBookDate').value),
+      "TIME: " + fmtBookTime(el('fBookTime').value),
+      "",
+      "Address地址 : ",
+      "Jey Ram Groups (M) Sdn Bhd",
+      "A-6-2 Jalan Mpl 1, Ampang Jaya, 68000 Ampang, Selangor.",
+      "Waze : ",
+      "Use Waze to drive to JEY RAM GROUPS (M) SDN. BHD., 2 Jalan Mpl 1, Ampang, Selangor: https://waze.com/ul/hw283geqru",
+      "",
+      "‼️‼️ Please be on time, don’t be late, lawyer is always busy ",
+      "‼️‼️ 请求准时，不要迟到 律师当天需要上court 办事",
+      "⚠️⚠️ Once appointment confirmed, lawyer's contract will be issued immediately. ",
+      "⚠️⚠️ Even if you do not continue case, still be required to pay the lawyer's fee of RM800.",
+      "⚠️⚠️ 一旦预约确认，律师合同会随即发出，即便之后不再继续办理，律师费RM800仍需承担"
+    ].join("\n");
+  }
+  el('btnCopyBook').addEventListener('click', async ()=>{
+    const text = buildBookingDone();
+    try{ await navigator.clipboard.writeText(text); }
+    catch(err){ const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+    const btn = el('btnCopyBook'), old = btn.textContent; btn.textContent = '✓ Copied!'; setTimeout(()=>{ btn.textContent = old; }, 1500);
+  });
 
   el('btnCopy').addEventListener('click', async ()=>{
     const text = buildSummary();
