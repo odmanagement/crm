@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261229160000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261229161000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -2743,7 +2743,7 @@ const FORMS_TOOLS = [{
 }];
 const HTML_TOOLS = FORMS_TOOLS;
 /* Agreement 页面（从 Forms 搬出来）：跟 Costing 一样的列表 */
-const FORM_FILE_VER = "639";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
+const FORM_FILE_VER = "640";   /* 每次改 HTML 表格就换号，避免旧版缓存 */
 const AGREE_TOOLS = [{ name: "Finpro Agreement", file: "FINPRO_AGREEMENT.html", grp: "agree_finpro" }, { name: "Future Agreement", file: "FUTURE_AGREEMENT.html", grp: "agree_future" }];
 /* 别人（例如老板）改了我建的存档 → 提醒原本建的人（同一份 10 分钟内只提醒一次） */
 const _editNoticeAt = {};
@@ -10524,15 +10524,18 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
     /* 这个月还没按 → 跟回上次（之前最近一个月）的记录 */
     /* 2026-12 开始：每个月 1 号重新开始（空的，给人重新按）；以前月份的记录照样保存，选月份就看得到 */
     const prev = stM >= SL_FRESH_FROM ? null : Object.keys(map || {}).filter(k => k < stM && SL_KEYS.includes(map[k])).sort().pop(); if (prev) return [map[prev], false]; const bp = bpOf(name); return bp && bp.nMon === 0 ? ["new", true] : ["", false]; };
+  /* 上个月按了 STOP SALARY → 这个月不出现（这个月有人另外按了别的就照常出现） */
+  const prevM = (() => { const [y, m] = stM.split("-").map(Number); const d = new Date(y, m - 2, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); })();
+  const stopPrev = map => { const v = (map || {})[stM]; return (map || {})[prevM] === "stop" && !(v && v !== "stop"); };
   const rows = [];
   (clients || []).forEach(c => {
     const banks = new Set(); let date = "";
     (c.loans || []).filter(l => l.type === "personal").forEach(l => (l.banks || []).forEach(b => { const k = bankKey(b.bank); if (SALARY_BANKS.includes(k)) { banks.add(k); if (b.date && (!date || b.date < date)) date = b.date; } }));
-    if (banks.size && String(c.name || "").trim() && bpOf(c.name)) { const [st, auto] = stOf(c.salaryStatusM, c.name);   /* 只有 Bank Statement 有的人才连接 Personal Loan */ rows.push({ c, banks: SALARY_BANKS.filter(k => banks.has(k)), date, st, auto, stopped: !!c.slStopped }); }   /* 没选 = 空的，给人选 */
+    if (banks.size && String(c.name || "").trim() && bpOf(c.name) && !stopPrev(c.salaryStatusM)) { const [st, auto] = stOf(c.salaryStatusM, c.name);   /* 只有 Bank Statement 有的人才连接 Personal Loan */ rows.push({ c, banks: SALARY_BANKS.filter(k => banks.has(k)), date, st, auto, stopped: !!c.slStopped }); }   /* 没选 = 空的，给人选 */
   });
   /* 跟 Bank Statement：Bank Statement 有的人也列出来（Personal Loan 没有 CIMB / AEON 也会出现） */
   { const have = new Set(rows.map(r => slNameKey(r.c.name)));
-    (window.__crmBsPeople || []).forEach(p => { const k = slNameKey(p.name); if (!k || have.has(k)) return; have.add(k); const s0 = (slSt || []).find(x => x && x.id === k);
+    (window.__crmBsPeople || []).forEach(p => { const k = slNameKey(p.name); if (!k || have.has(k)) return; have.add(k); const s0 = (slSt || []).find(x => x && x.id === k); if (stopPrev(s0 && s0.m)) return;
       const [st, auto] = stOf(s0 && s0.m, p.name); rows.push({ c: { id: "bs:" + k, name: p.name, salaryStatusBy: s0 && s0.by }, banks: [], date: p.firstDate || "", st, auto, bsOnly: k, stopped: !!(s0 && s0.stopped) }); }); }
   /* Bank Statement / Rencai 分开看 */
   rows.forEach(r => { const bp = bpOf(r.c.name); r.src = bp && bp.store === "bank_stmt_people_rencai" ? "rencai" : "bs"; r.startAt = bp ? bp.started || 0 : 0; });
