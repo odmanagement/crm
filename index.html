@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261229101500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261229111000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -3265,7 +3265,7 @@ function ODPaymentPage({ currentUser }) {
         groups.length === 0 ? h("tr", null, h("td", { colSpan: 9, style: { ...td, textAlign: "center", color: "#94a3b8", padding: 30 } }, recs.length ? "找不到" : "还没有 — 在 Lending Fee 新增就会自动出现")) :
         groups.flatMap(({ r, rows, shownRows, nw }) => {
           const gt = sum(rows), gp = sum(rows.filter(x => x.paid));
-          return shownRows.map((x, i) => h("tr", { key: r.id + "_" + x.id, style: x.paid ? { background: "#fdf2f8" } : null },
+          return shownRows.map((x, i) => h("tr", { key: r.id + "_" + x.id, className: x.retDone ? "od-err" : undefined, style: x.paid ? { background: "#fdf2f8" } : null },
             i === 0 && h("td", { rowSpan: shownRows.length, style: { ...td, position: "relative", fontWeight: 900, fontSize: 15.5, verticalAlign: "top", borderRight: "1px solid #eef0f6", ...(r.manual ? {} : { background: r.funder === "FUTURE" ? "#fff7ed" : "#eff6ff", borderLeft: "4px solid " + (r.funder === "FUTURE" ? "#ea580c" : "#2563eb") }) } }, r.name,
               nw && h("span", { title: "新加的（48 小时内）→ 放在最上面", style: { marginLeft: 6, background: "#dc2626", color: "#fff", borderRadius: 999, padding: "1px 7px", fontSize: 10.5, fontWeight: 900, verticalAlign: "middle" } }, "🆕 NEW"),
               !r.manual && h("div", null, lfFunderTag(h, r.funder)),
@@ -3284,9 +3284,9 @@ function ODPaymentPage({ currentUser }) {
                 h("td", { className: x.paid ? "od-pd" : undefined, key: "ph", style: td }, h(LfPhotos, { ids: x.photos, post: x.part || x.bal || x.client ? [] : (x.lfPhotos || []), ro, noDel: !ok, onChange: v => { if (v.length > (x.photos || []).length) lfNotifyPhoto(r.manual ? r.m.by : r.by, me, r.name, x.desc, x.amount); updRow(r.id, x.id, { photos: v }); } }), owner && h("div", { style: { fontSize: 10.5, color: "#94a3b8", fontWeight: 700, marginTop: 2, textAlign: "right" } }, "by " + who)),
                 h("td", { className: x.paid ? "od-pd" : undefined, key: "pd", style: { ...td, textAlign: "center" } }, h("button", { onClick: () => !ro && togglePaid(r.id, x.id), disabled: ro, title: x.paid ? "已付 · " + String(x.paidBy || "").toUpperCase() + " · " + new Date(x.paid).toLocaleDateString("en-GB") : "按一下 = 已付", style: { border: "1px solid " + (x.paid ? "#86efac" : "#e2e8f0"), background: x.paid ? "#dcfce7" : "#fff", color: x.paid ? "#15803d" : "#94a3b8", borderRadius: 999, padding: "4px 12px", fontWeight: 900, fontSize: 12, cursor: ro ? "default" : "pointer", whiteSpace: "nowrap" } }, x.paid ? "✓ PAID" : "未付"),
                   x.canPart && !ro && h("button", { onClick: () => partPay(r.id, x.id), title: "先付一部分（会分成两格：已付 + Balance）", style: { marginLeft: 4, border: "1px dashed #f9a8d4", background: "#fff", color: "#db2777", borderRadius: 999, padding: "4px 8px", fontWeight: 900, fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" } }, "½ 部分")),
-                h("td", { key: "nt", className: x.paid ? "od-pd" : undefined, style: { ...td, minWidth: 230, background: x.retDone ? "#ecfdf5" : undefined } },
+                h("td", { key: "nt", className: x.paid ? "od-pd" : undefined, style: { ...td, minWidth: 230 } },
                   h("div", { style: { display: "flex", alignItems: "flex-start", gap: 6 } },
-                    h("label", { title: x.retDone ? "已 Return · " + String(x.retDone.by || "").toUpperCase() + " · " + new Date(x.retDone.at || 0).toLocaleDateString("en-GB") + (true ? "（再按一下取消）" : "（只有 " + String(x.retDone.by || "").toUpperCase() + " 可以取消）") : "打勾 = 已 Return", style: { display: "flex", alignItems: "center", justifyContent: "center", width: 30, height: 30, flex: "0 0 30px", borderRadius: 8, border: "2px solid " + (x.retDone ? "#16a34a" : "#cbd5e1"), background: x.retDone ? "#16a34a" : "#fff", color: "#fff", cursor: ro ? "default" : "pointer", fontWeight: 900, fontSize: 16 } },
+                    h("label", { title: x.retDone ? "⚠ ERROR · " + String(x.retDone.by || "").toUpperCase() + " · " + new Date(x.retDone.at || 0).toLocaleDateString("en-GB") + (true ? "（再按一下取消）" : "（只有 " + String(x.retDone.by || "").toUpperCase() + " 可以取消）") : "打勾 = ERROR（整行变红）", style: { display: "flex", alignItems: "center", justifyContent: "center", width: 30, height: 30, flex: "0 0 30px", borderRadius: 8, border: "2px solid " + (x.retDone ? "#dc2626" : "#cbd5e1"), background: x.retDone ? "#dc2626" : "#fff", color: "#fff", cursor: ro ? "default" : "pointer", fontWeight: 900, fontSize: 16 } },
                       h("input", { type: "checkbox", checked: !!x.retDone, disabled: ro || (!!x.retDone && !true), onChange: e => saveRet(r.id, x.id, { retDone: e.target.checked ? { by: me, at: Date.now() } : null }), style: { display: "none" } }), x.retDone ? "✓" : ""),
                     h(LfPhotos, { ids: x.retPhotos, ro: ro || (!!x.retDone && !true), noDel: !!x.retDone && !true, compact: true, onChange: v => saveRet(r.id, x.id, { retPhotos: v }) }),
                     ro || (x.retDone && !true) ? h("span", { title: x.retDone ? "已打勾，只有 " + String(x.retDone.by || "").toUpperCase() + " 可以更改" : undefined, style: { whiteSpace: "pre-wrap", fontSize: 13, flex: 1, background: x.note ? "#fffbeb" : undefined, borderRadius: 8, padding: x.note ? "6px 8px" : 0 } }, x.note || "—") : h("textarea", { key: (x.note || "") + "|" + x.id, defaultValue: x.note || "", rows: 1, placeholder: "写备注…", onBlur: e => { const v = e.target.value.trim(); if (v !== (x.note || "")) saveNote(r.id, x.id, v); }, onInput: e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; }, ref: el => { if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; } }, style: { flex: 1, minWidth: 120, boxSizing: "border-box", padding: "6px 8px", borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 13, fontFamily: "inherit", resize: "none", overflow: "hidden", lineHeight: 1.4, background: x.note ? "#fffbeb" : "#fff" } })),
@@ -19165,6 +19165,7 @@ html body .vf-head span { color: var(--th-fg, #fff) !important; font-size: 11.5p
 .tp-table thead th { position: sticky; top: 0; z-index: 2; }
 /* 全部 CRM 表格：滑下去标题一直固定在上面（表格自己滑，标题不动） */
 .app-content div[style*="overflow"]:has(> table > thead):not(.tp-wrap) { max-height: calc(100vh - 150px); }
+.od-tbl tr.od-err > td:not([rowspan]), .od-tbl tr.od-err > td[rowspan="1"] { background: #fecaca !important; color: #991b1b; }   /* Pending Payment：Return 打勾 = ERROR 整行红 */
 .app-content .tp-wrap, .app-content .sl-wrap { max-height: none !important; }   /* Salary Listing：一样不限高度，整页滑到最下面 */   /* Loan 表格：不限高度，整页往下滑就看得到全部（以前表格里面滑不到最下面） */
 .app-content .tp-wrap > table > thead, .app-content div[style*="overflow"]:has(> table > thead) > table > thead { position: sticky; top: 0; z-index: 6; }
 .tp-table thead th:first-child { left: 0; }
