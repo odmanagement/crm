@@ -91,6 +91,9 @@
   #sumFoot tr.grand td{border-top:2px solid var(--ink)}
   #partBFoot tr.grand td{border-top:2px solid var(--ink)}
   #balFoot tr.grand td{border-top:2px solid var(--ink)}
+  #partBBody tr.b-paid td{background:#fee2e2}
+  #partBBody tr.b-paid .name-input, #partBBody tr.b-paid .amt-input{color:#dc2626;font-weight:800}
+  @media print{ #partBBody tr.b-paid td{background:none} #partBBody tr.b-paid .name-input, #partBBody tr.b-paid .amt-input{color:inherit} }
   .lucas-col{color:var(--lucas)} .agent-col{color:var(--agent)}
   tr.pinned-row td{background:#f7f5ef}
   tr.pinned-row .name-input{font-weight:600}
@@ -265,7 +268,7 @@ function calcPartB(){
     let f,l,a;
     if(own){ const p=parseNum(pEl.value)/100; f=amt*p; const base=lRate+aRate; l=base>0?f*lRate/base:f; a=f-l; mixed=true; }   // 自己的 %：Lucas / Agent 照原本比例分
     else { f=amt*m; l=amt*lRate; a=amt*aRate; }
-    sum+=amt; fee+=f; lSum+=l; aSum+=a;
+    sum+=amt; fee+=f; lSum+=l; aSum+=a; r.dataset.fee=f;   /* Payment 够不够付这一行（看 calcBalance） */
     r.querySelector('.lucasCell').textContent=fmt(l);
     r.querySelector('.agentCell').textContent=fmt(a);
   });
@@ -519,6 +522,7 @@ function calc(){
     <tr class="grand">
       <td>SUBTOTAL (All Parts)</td><td class="num">${fmt(grand)}</td><td colspan="2"></td>
     </tr>`;
+  window.__payNeed=aT+cT;
   calcBalance(grand);
 }
 // ---- Serialize / restore whole form ----
@@ -538,7 +542,8 @@ function collectData(){
       amt:r.querySelector('.bal-amt').value,
       files:r.querySelector('.bal-files') ? BF.list(r.querySelector('.bal-files')) : []
     })),
-    parts:{}
+    parts:{},
+    payInfo:window.__payInfo||null
   };
   BODIES.forEach(id=>{
     d.parts[id]=[...document.getElementById(id).querySelectorAll('tr')].map(r=>{
@@ -768,6 +773,11 @@ function calcBalance(subtotal){
       <td class="num">${fmt(subtotal)}</td>
       <td class="bf-cell"></td><td></td>
     </tr>`;
+  /* Payment 先扣 PART A + PART A.A；剩下的照 PART B 顺序（Loan Amount × %），够付哪家 → 那行变红，Personal Loan 那家银行自动 COLLECT。不够就什么都不做 */
+  const need=window.__payNeed||0; let paid=0; rows.forEach(r=>{ paid+=parseNum(r.querySelector('.bal-amt').value); });
+  let rem = paid+0.005>=need ? paid-need : -1; const col=[];
+  [...document.getElementById('partBBody').querySelectorAll('tr')].forEach(r=>{ const f=parseFloat(r.dataset.fee)||0, ok = rem>=0 && f>0 && rem+0.005>=f; if(ok){ rem-=f; if(r.dataset.cid) col.push(r.dataset.cid); } r.classList.toggle('b-paid', ok); });
+  window.__payInfo={ need, paid, collect:col };
   document.getElementById('balFoot').innerHTML=`
     <tr class="grand">
       <td colspan="3">BALANCE</td>
