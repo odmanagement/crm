@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261229180500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261229181000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -7438,8 +7438,9 @@ function LendingFeePage({ currentUser }) {
               h("datalist", { id: "lf-agents" }, (window.CLOSING_AGENTS || []).map(a => h("option", { key: a, value: String(a).toUpperCase() })))),
             fld("NAME", "name", { list: "crm-allnames", autoComplete: "off", style: { ...inp, textTransform: "uppercase", fontWeight: 800 },
               /* 连接 Bank Statement 的名字：选了就自动填 Agent（Agent 还空的时候） */
-              onChange: e => { const v = e.target.value, k = v.trim().toUpperCase().replace(/\s+/g, " "), pp = (window.__crmBsPeople || []).find(x => x.name.replace(/\s+/g, " ") === k);
-                setForm({ ...form, name: v, ...(pp && pp.agent && !String(form.agent || "").trim() ? { agent: pp.agent } : {}) }); } }, "2 1 240px"),
+              /* 名字对得上（Bank Statement / PL Costing / Agreement / Lending…）→ Agent 自动跟着那个名字的 Agent */
+              onChange: e => { const v = e.target.value, ag = window.__crmAgentOf ? window.__crmAgentOf(v) : "";
+                setForm({ ...form, name: v, ...(ag ? { agent: ag } : {}) }); } }, "2 1 240px"),
             h("datalist", { id: "lf-bsnames" }, (window.__crmBsPeople || []).filter(x => costOpen(x.name)).map(x => h("option", { key: x.name, value: x.name }, (x.agent || "") + (x.cf ? " · C.F " + x.cf + "%" : "")))),
             fld("TEL", "tel", { inputMode: "tel", onBlur: e => setForm({ ...form, tel: lfTel(e.target.value) }) }),
             h("div", { style: { flex: "1 1 150px" } }, lbl("DATE OF AGREEMENT"), h("input", { type: "date", value: form.date || "", onChange: e => setForm({ ...form, date: e.target.value }), style: inp })),
@@ -13711,6 +13712,11 @@ function cpBuild(lf, b1, b2, drafts) {
   (Array.isArray(drafts) ? drafts : []).forEach(d => { if (!d || d.deleted) return; const s = CP_SRC.find(x => x.re && x.re.test(d.file || "")); if (s) add(cpDraftName(d), s.k, d); });
   return m;
 }
+/* 一个名字的 Agent：Bank Statement → Rencai → PL Costing → Agreement → Lending Sheet（最新的）→ Car Costing，找到第一个就用 */
+window.__crmAgentOf = name => { try { const o = window.__crmPeopleIdx && window.__crmPeopleIdx.get(cpKey(name)); if (!o) return "";
+  const U = v => String(v || "").trim().toUpperCase(), late = a => a.slice().sort((x, y) => (Math.max(y.updatedAt || 0, y.at || 0)) - (Math.max(x.updatedAt || 0, x.at || 0)));
+  const c = [...o.bs.map(p => p.agent), ...o.rc.map(p => p.agent), ...late(o.pl).map(d => d.native && d.native.data && d.native.data.agentName), ...late(o.agr).map(d => cpAgV(d, "@fAgent")), ...late(o.lf).map(r => r.agent), ...late(o.car).map(d => d.meta && d.meta.agent)];
+  return U(c.find(v => U(v))); } catch (e) { return ""; } };
 window.__crmOpenPerson = name => { try { window.dispatchEvent(new CustomEvent("crm-person", { detail: { name } })); } catch (e) {} };
 const cpBtn = (h, name, st) => h("button", { title: "看这个人在 Lending / Bank Statement / Agreement / PL / Car 的全部资料", onClick: e => { e.stopPropagation(); e.preventDefault(); window.__crmOpenPerson(name); },
   style: { border: "1px solid #c7d2fe", background: "#eef2ff", color: "#4338ca", borderRadius: 7, padding: "0 5px", fontSize: 11, lineHeight: "18px", cursor: "pointer", marginLeft: 4, verticalAlign: "middle", ...(st || {}) } }, "👤");
