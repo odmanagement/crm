@@ -229,6 +229,10 @@
   .ic-drop input[type=file]{display:none;}
 
 
+  /* SCHEDULE 地址：Address : 后面整齐对齐（第二、三行跟第一行同一个位置开始） */
+  .addr-row{display:flex;align-items:flex-start;}
+  .addr-row .addr-lbl{flex:0 0 auto;white-space:nowrap;}
+  .addr-row .v.addr-val{flex:1 1 auto;display:block;line-height:1.5;}
   /* auto-fit SCHEDULE onto one A4 page (long address) */
   .page.schedule.fit1 tr{height:auto;}
   .page.schedule.fit1 th,.page.schedule.fit1 td{padding:8px 10px;}
@@ -534,7 +538,7 @@
         <td>
           Name&nbsp;&nbsp;:&nbsp; <span class="v" data-f="name">____________</span><br><br>
           NRIC&nbsp;&nbsp;:&nbsp; <span class="v" data-f="ic">____________</span><br><br>
-          Address&nbsp;&nbsp;:&nbsp; <span class="v addr-val" data-f="addr">____________</span>
+          <div class="addr-row"><span class="addr-lbl">Address&nbsp;&nbsp;:&nbsp;</span><span class="v addr-val" data-f="addr">____________</span></div>
         </td>
       </tr>
       <tr><td class="div-top">3</td><td class="div-top">Amount to Return Funder</td><td class="div-top">RM<span class="v" id="returnFunderOut">0.00</span></td></tr>
@@ -1151,7 +1155,7 @@
 <script>
 /* SCHEDULE auto-fit: shrink step by step until it fits one A4 page */
 (function(){
-  var MAXH = 261*96/25.4 - 6; // 297mm - 2x18mm print padding
+  var MAXH = 236*96/25.4; // 297mm − 2×18mm 打印边，再留 25mm（浏览器自己加的页边 / 字体不同），确保一定一页
   function fit(){
     var pg=document.querySelector('.page.schedule'); if(!pg) return;
     for(var i=1;i<=4;i++) pg.classList.remove('fit'+i);
