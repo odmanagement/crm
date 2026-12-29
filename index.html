@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261229154500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261229153000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -3150,9 +3150,12 @@ function ODPaymentPage({ currentUser }) {
   const h = React.createElement;
   const me = canonUser(currentUser || "");
   const ro = READONLY_USERS.includes(me);
-  const [list, save] = useCloudList("lending_fee");
+  const [list, save0] = useCloudList("lending_fee");
   const items = list || [];
-  const [mList, saveM] = useCloudList("od_payments");
+  const [mList, saveM0] = useCloudList("od_payments");
+  /* 每加一个或改了什么 → 盖一个时间（ppAt），排最上面 */
+  const stampCh = (arr, old) => (arr || []).map(r => { if (!r || !r.id) return r; const o = (old || []).find(x => x && x.id === r.id); return o === r ? r : (!o || JSON.stringify({ ...o, ppAt: 0 }) !== JSON.stringify({ ...r, ppAt: 0 })) ? { ...r, ppAt: Date.now() } : r; });
+  const save = arr => save0(stampCh(arr, list)), saveM = arr => saveM0(stampCh(arr, mList));
   const mItems = mList || [];
   const [mForm, setMForm] = React.useState(null);
   const [q, setQ] = React.useState("");
@@ -3225,11 +3228,12 @@ function ODPaymentPage({ currentUser }) {
     const pdK = x => String(x.payDate || "").slice(0, 10) + " " + String(x.payTime || "");   /* 付款日期 + 时间 */
     const shownRows = rows.filter(x => !f || (f === "paid" ? x.paid : !x.paid)).map((x, i) => [x, i]).sort((a, b) => ((a[0].payDate ? 0 : 1) - (b[0].payDate ? 0 : 1)) || pdK(a[0]).localeCompare(pdK(b[0])) || a[1] - b[1]).map(a => a[0]);
     const first = shownRows.find(x => x.payDate);
-    const atN = Number(r.manual ? (r.m && r.m.at) : r.at) || 0, nw = atN > 0 && Date.now() - atN < PP_NEW_MS && rows.some(x => !x.paid);
-    return { r, rows, shownRows, hit, pd: first ? pdK(first) : "", nw, atN };
+    const o = r.manual ? (r.m || {}) : r, atN = Number(o.at) || 0, nw = atN > 0 && Date.now() - atN < PP_NEW_MS && rows.some(x => !x.paid);
+    const tN = Math.max(atN, Number(o.updatedAt) || 0, Number(o.ppAt) || 0);   /* 最后加 / 改的时间 */
+    return { r, rows, shownRows, hit, pd: first ? pdK(first) : "", nw, atN, tN };
   }).filter(g => g.hit && g.shownRows.length)
-    /* 🆕 新加的（48 小时内、还有没付的）永远在最上面（最新的先）；其他：有付款日期的放上面（早的先），没有的照原本（Date 新的在上） */
-    .map((g, i) => [g, i]).sort((a, b) => ((a[0].nw ? 0 : 1) - (b[0].nw ? 0 : 1)) || (a[0].nw ? b[0].atN - a[0].atN : 0) || ((a[0].pd ? 0 : 1) - (b[0].pd ? 0 : 1)) || a[0].pd.localeCompare(b[0].pd) || a[1] - b[1]).map(a => a[0]);
+    /* 每加一个或更改（这里改、或 Lending Sheet 改）→ 自动跳最上面（最后动的在最前） */
+    .map((g, i) => [g, i]).sort((a, b) => (b[0].tN - a[0].tN) || a[1] - b[1]).map(a => a[0]);
   const allRows = recs.flatMap(rowsOf);
   const sum = a => a.reduce((t, x) => t + lsNum(x.amount), 0);
   const tAll = sum(allRows), tPaid = sum(allRows.filter(x => x.paid));
