@@ -91,6 +91,11 @@
   #sumFoot tr.grand td{border-top:2px solid var(--ink)}
   #partBFoot tr.grand td{border-top:2px solid var(--ink)}
   #balFoot tr.grand td{border-top:2px solid var(--ink)}
+  #balBody tr.pay-red td, #balBody tr.pay-red input{color:#dc2626 !important;font-weight:800}
+  #balBody tr.pay-red td{background:#fee2e2}
+  #partBBody tr.b-paid td{background:#fee2e2}
+  #partBBody tr.b-paid .name-input{color:#dc2626;font-weight:800}
+  @media print{ #balBody tr.pay-red td, #partBBody tr.b-paid td{background:none} #balBody tr.pay-red td, #balBody tr.pay-red input, #partBBody tr.b-paid .name-input{color:inherit !important} }
   .lucas-col{color:var(--lucas)} .agent-col{color:var(--agent)}
   tr.pinned-row td{background:#f7f5ef}
   tr.pinned-row .name-input{font-weight:600}
@@ -265,7 +270,7 @@ function calcPartB(){
     let f,l,a;
     if(own){ const p=parseNum(pEl.value)/100; f=amt*p; const base=lRate+aRate; l=base>0?f*lRate/base:f; a=f-l; mixed=true; }   // 自己的 %：Lucas / Agent 照原本比例分
     else { f=amt*m; l=amt*lRate; a=amt*aRate; }
-    sum+=amt; fee+=f; lSum+=l; aSum+=a;
+    sum+=amt; fee+=f; lSum+=l; aSum+=a; r.dataset.fee=f;   /* Payment 够不够付这一行（看 calcBalance） */
     r.querySelector('.lucasCell').textContent=fmt(l);
     r.querySelector('.agentCell').textContent=fmt(a);
   });
@@ -519,6 +524,7 @@ function calc(){
     <tr class="grand">
       <td>SUBTOTAL (All Parts)</td><td class="num">${fmt(grand)}</td><td colspan="2"></td>
     </tr>`;
+  window.__payNeed={a:aT,aa:cT};
   calcBalance(grand);
 }
 // ---- Serialize / restore whole form ----
@@ -538,7 +544,8 @@ function collectData(){
       amt:r.querySelector('.bal-amt').value,
       files:r.querySelector('.bal-files') ? BF.list(r.querySelector('.bal-files')) : []
     })),
-    parts:{}
+    parts:{},
+    payInfo:window.__payInfo||null
   };
   BODIES.forEach(id=>{
     d.parts[id]=[...document.getElementById(id).querySelectorAll('tr')].map(r=>{
@@ -768,12 +775,26 @@ function calcBalance(subtotal){
       <td class="num">${fmt(subtotal)}</td>
       <td class="bf-cell"></td><td></td>
     </tr>`;
+  /* Payment 够付 PART A + PART A.A → 用来付的那几行变红；剩下的钱照 PART B 的顺序，够付哪个银行的 Consultant Fee → Personal Loan 那家银行自动 COLLECT */
+  const nd=window.__payNeed||{a:0,aa:0}, need=(nd.a||0)+(nd.aa||0);
+  let cum=0, paid=0; rows.forEach(r=>{ const v=parseNum(r.querySelector('.bal-amt').value); paid+=v; });
+  const enough = need>0 && paid+0.005>=need;
+  rows.forEach(r=>{ const v=parseNum(r.querySelector('.bal-amt').value); const prev=cum; cum+=v; r.classList.toggle('pay-red', enough && v>0 && prev < need-0.005); });
+  let rem = enough ? paid-need : 0; const col=[], colNm=[];
+  [...document.getElementById('partBBody').querySelectorAll('tr')].forEach(r=>{ const f=parseFloat(r.dataset.fee)||0; let ok=false;
+    if(enough && f>0 && rem+0.005>=f){ rem-=f; ok=true; if(r.dataset.cid) col.push(r.dataset.cid); colNm.push(String((r.querySelector('.name-input')||{}).value||'').toUpperCase()); }
+    r.classList.toggle('b-paid', ok); });
+  window.__payInfo={ need, paid, bal, enough, collect:col };
+  try{ const f=window.parent && window.parent!==window && window.parent.__crmCostBal; if(typeof f==='function') f(bal); }catch(e){}
   document.getElementById('balFoot').innerHTML=`
     <tr class="grand">
       <td colspan="3">BALANCE</td>
       <td class="num">${fmt(bal)}</td>
       <td class="bf-cell"></td><td></td>
-    </tr>`;
+    </tr>`+(need>0?`
+    <tr class="no-print"><td colspan="6" style="padding:8px 10px;font-weight:800;font-size:13px;color:${enough?'#dc2626':'#64748b'}">
+      ${enough?'✅ PAYMENT 已经够付 PART A + PART A.A（RM '+fmt(need)+'）· 剩 RM '+fmt(paid-need)+(colNm.length?' → PART B 够付：'+colNm.join('、')+'（Personal Loan 自动 COLLECT）':' → PART B 还不够付任何一家'):'PAYMENT RM '+fmt(paid)+' · 还差 RM '+fmt(need-paid)+' 才够付 PART A + PART A.A'}
+    </td></tr>`:'');
 }
 // ---- Named archives in browser localStorage (LEADING SHEET style) ----
 const ARCH_KEY='finpro_costing_archives';
