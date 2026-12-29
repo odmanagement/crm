@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261228181500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261229101500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -12586,11 +12586,13 @@ function CarApptAutoAdd({ me }) {
     let seen = []; try { seen = JSON.parse(localStorage.getItem(LS) || "[]") || []; } catch (e) {}
     const nk = n => String(n || "").trim().toUpperCase().replace(/\s+/g, " ");
     const add = [];
-    drafts.forEach(d => { if (!d || !/^CAR_SALES_QUOTATION\.html$/i.test(d.file || "") || !sameUser(d.by, meC)) return;
-      if ((d.c0 || d.at || 0) < CAR_APPT_AUTO_FROM || seen.includes(d.id)) return;
+    /* 谁开 CRM 都会帮忙加（以前只有建 Car Costing 的人那边加，他没开 CRM 就没有）；别人的只补最近 14 天建的 */
+    drafts.forEach(d => { if (!d || d.deleted || !/^CAR_SALES_QUOTATION\.html$/i.test(d.file || "")) return;
+      const mine = sameUser(d.by, meC), c0 = d.c0 || d.at || 0;
+      if (c0 < CAR_APPT_AUTO_FROM || (!mine && Date.now() - c0 > 14 * 864e5) || (mine && seen.includes(d.id))) return;
       const nm = nk(carClientName(d)); if (!nm || /^未命名/.test(nm)) return;
-      seen.push(d.id);
-      if (appts.some(x => x && (x.fromCost === d.id || nk(x.name) === nm))) return;
+      if (mine) seen.push(d.id);
+      if (appts.some(x => x && (x.fromCost === d.id || (!x.deleted && nk(x.name) === nm)))) return;
       /* 建好两天后，全部 appointment 排在同一天（星期六、日 → 搬去星期一） */
       const dt = new Date(d.c0 || d.at || Date.now()); dt.setDate(dt.getDate() + 2); while (dt.getDay() === 0 || dt.getDay() === 6) dt.setDate(dt.getDate() + 1);
       const ds = String(dt.getDate()).padStart(2, "0") + "/" + String(dt.getMonth() + 1).padStart(2, "0") + "/" + dt.getFullYear();
@@ -12598,10 +12600,10 @@ function CarApptAutoAdd({ me }) {
       let stops = {}; CAR_APPT_STOPS.forEach(st => { stops[st.k] = { date: ds, time: CAR_APPT_TIMES[st.k] || "" }; });
       if (bk.length) stops = carApptRetime(stops, bk, ds);
       if (add.some(x => nk(x.name) === nm)) return;
-      add.push({ id: "ca_" + d.id, name: nm, stops, banks: bk.length ? bk : undefined, by: meC, at: Date.now(), fromCost: d.id }); });
+      add.push({ id: "ca_" + d.id, name: nm, stops, banks: bk.length ? bk : undefined, by: canonUser(d.by || meC), at: Date.now(), fromCost: d.id }); });
     try { localStorage.setItem(LS, JSON.stringify(seen.slice(-2000))); } catch (e) {}
     /* 之前自动开的、名字放错成 Agent 的 → 换回顾客名字 */
-    let fix = false; const appts2 = appts.map(x => { if (!x || !x.fromCost) return x; const d = drafts.find(y => y && y.id === x.fromCost); if (!d || !sameUser(d.by, meC)) return x;
+    let fix = false; const appts2 = appts.map(x => { if (!x || !x.fromCost || x.deleted) return x; const d = drafts.find(y => y && y.id === x.fromCost); if (!d || !sameUser(d.by, meC)) return x;
       /* Quotation 的 FINANCING 改了 → 跟着改去哪几家（自己在这里加 / 减过的就不动） */
       const bk = carFinKeys(d);
       if (bk.length && !x.bkManual && bk.join(",") !== (x.banks || []).join(",")) { fix = true; const d0 = (Object.values(x.stops || {}).find(v => v && v.date) || {}).date || ""; const st0 = x.stops || {}, add = bk.filter(k2 => !(x.banks || []).includes(k2));
@@ -12611,7 +12613,7 @@ function CarApptAutoAdd({ me }) {
       const cn = nk(carClientName(d)); if (cn && cn !== nk(x.name) && nk(x.name) === nk(costKeyName(d))) { fix = true; return { ...x, name: cn }; } return x; });
     /* 自动开的有重复（同一个顾客两个时间表）→ 只留一个：有人改过的优先，不然留最早的；有人改过的两个都留 */
     let all = [...add, ...appts2]; const grp = {};
-    all.forEach(x => { if (x && x.fromCost && nk(x.name)) (grp[nk(x.name)] = grp[nk(x.name)] || []).push(x); });
+    all.forEach(x => { if (x && x.fromCost && !x.deleted && nk(x.name)) (grp[nk(x.name)] = grp[nk(x.name)] || []).push(x); });
     const drop = new Set();
     Object.values(grp).forEach(g => { if (g.length < 2) return; const keep = g.slice().sort((a, b) => ((b.updatedAt ? 1 : 0) - (a.updatedAt ? 1 : 0)) || ((a.at || 0) - (b.at || 0)))[0];
       g.forEach(x => { if (x !== keep && !x.updatedAt) drop.add(x); }); });
@@ -12623,22 +12625,24 @@ function CarApptAutoAdd({ me }) {
       if (gone.length && gone.length <= 5) { all = all.filter(x => !gone.includes(x)); fix = true; }
     }
     if (add.length || fix) { saveAppts(all);
-      add.forEach(x => { try { window.__crmAddNotice && window.__crmAddNotice({ id: "carappt_" + x.fromCost, kind: "ref", page: "carappt", to: meC, from: "system", title: "🚗 Car Appointment 已经开好", task: x.name + " · " + (Object.values(x.stops)[0] || {}).date + " · 去填时间", at: Date.now() }); } catch (e) {} }); }
+      add.forEach(x => { try { window.__crmAddNotice && window.__crmAddNotice({ id: "carappt_" + x.fromCost, kind: "ref", page: "carappt", to: x.by || meC, from: "system", title: "🚗 Car Appointment 已经开好", task: x.name + " · " + (Object.values(x.stops)[0] || {}).date + " · 去填时间", at: Date.now() }); } catch (e) {} }); }
   }, [drafts, appts, fresh, dFresh]);
   return null;
 }
 function CarApptPage({ clients, currentUser }) {
   const h = React.createElement;
   const me = canonUser(currentUser || ""), ro = READONLY_USERS.includes(me);
-  const [list, save] = useCloudList("car_appts");
-  const items = Array.isArray(list) ? list : [];
+  const [list, save0] = useCloudList("car_appts");
+  /* 删掉的自动时间表留一个记号（deleted），别人的电脑才不会再加回来 */
+  const allL = Array.isArray(list) ? list : [], items = allL.filter(x => x && !x.deleted);
+  const save = arr => save0([...arr, ...allL.filter(x => x && x.deleted && !arr.some(y => y && y.id === x.id))]);
   const [q, setQ] = React.useState(""), [done, setDone] = React.useState(""), [prev, setPrev] = React.useState("");
   const names = Array.from(new Set((clients || []).filter(c => c && (c.loans || []).some(l => l && l.type === "car")).map(c => String(c.name || "").trim()).filter(Boolean))).sort();
   const upd = (id, fn) => save(items.map(x => x.id === id ? { ...fn(x), updatedAt: Date.now(), updatedBy: me } : x));
   const setStop = (id, k, f, v) => upd(id, x => ({ ...x, stops: { ...(x.stops || {}), [k]: { ...((x.stops || {})[k] || {}), [f]: v } } }));
   const add = () => { if (ro) return; save([{ id: uid(), name: "", stops: {}, by: me, at: Date.now() }, ...items]); };
   const setBanks = (x, keys) => { const ks = CAR_APPT_STOPS.map(s => s.k).filter(k => keys.includes(k)); upd(x.id, y => { const st = { ...(y.stops || {}) }; ks.forEach(k2 => { if (!carApptStops(y).some(t => t.k === k2) && !(st[k2] && (st[k2].date || st[k2].time))) st[k2] = { date: "", time: CAR_APPT_TIMES[k2] || "" }; }); return { ...y, stops: st, banks: ks.length === CAR_APPT_STOPS.length ? undefined : ks, bkManual: true }; }); };
-  const del = x => { if (window.confirm("删除「" + (x.name || "没有名字") + "」的时间表？")) save(items.filter(y => y.id !== x.id)); };
+  const del = x => { if (window.confirm("删除「" + (x.name || "没有名字") + "」的时间表？")) save([...items.filter(y => y.id !== x.id), ...(x.fromCost ? [{ id: x.id, fromCost: x.fromCost, name: x.name, deleted: true, at: Date.now(), by: me }] : [])]); };
   const copy = x => { const tx = carApptText(x); const ok = () => { setDone(x.id); setTimeout(() => setDone(""), 1500); };
     try { navigator.clipboard.writeText(tx).then(ok, () => { const a = document.createElement("textarea"); a.value = tx; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); ok(); }); } catch (e) {} };
   const k = q.trim().toLowerCase();
