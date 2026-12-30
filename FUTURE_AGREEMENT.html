@@ -1254,7 +1254,7 @@
     var pages = [].slice.call(document.querySelectorAll('.page'));
     pages.forEach(function(p){ p.classList.remove('tight'); var w = p.querySelector(':scope > .pfit'); if (w) { while (w.firstChild) p.insertBefore(w.firstChild, w); w.remove(); } });
     document.body.classList.add('pm');
-    var mm = 96 / 25.4, H = 297 * mm - 4;
+    var mm = 96 / 25.4, H = 272 * mm;   /* 297mm 再留 25mm（浏览器自己加页边 / 字体不同）→ 每页一定不会跑到下一页 */
     pages.forEach(function(p){
       if (!p.offsetHeight || p.scrollHeight <= H) return;
       p.classList.add('tight');
