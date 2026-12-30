@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230105500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230111500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9864,6 +9864,24 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       setRcBusy(""); if (!isOut && !isIn && amt) alert("读到了，但看不出是收还是出 — 先放在 Money Out，请检查" + (miss.length ? "\n读不到：" + miss.join("、") : ""));
       else if (miss.length) alert("读不到：" + miss.join("、") + " — 请自己填");
     } catch (e) { setRcBusy(""); alert("读不到这张收据：" + (e.message || e)); } };
+  /* 一次选很多个收据（PDF / 照片）→ 每个读数目 + 日期 → 自动放进对得上的那一笔的 Receipt（数目一样、日期最近、还没有收据的先） */
+  const attachMany = async files => { if (ro) return; const fs = files.filter(f => f.type === "application/pdf" || /\.pdf$/i.test(f.name) || /^image\//.test(f.type)); if (!fs.length) { alert("只可以 PDF 或照片"); return; }
+    const used = new Set(), patch = {}, ok = [], bad = [];
+    const dd = (a, b) => Math.abs((new Date(a) - new Date(b)) / 864e5);
+    for (let i = 0; i < fs.length; i++) { const f = fs[i]; setRcBusy("读收据 " + (i + 1) + " / " + fs.length + "：" + f.name + "…");
+      try { const r = rcptParse(await rcptText(f)); const amt = r.amt ? Math.round(lsNum(r.amt) * 100) / 100 : 0;
+        if (!amt) { bad.push(f.name + "（读不到数目）"); continue; }
+        const cand = tx.filter(t => t && !used.has(t.id) && [t.in, t.out].some(v => Math.abs(lsNum(v) - amt) < 0.005)).map(t => ({ t, dd: r.date && t.date ? dd(r.date, t.date) : 999, has: ((patch[t.id] || t.receipt) || []).length }))
+          .filter(c => !r.date || c.dd <= 7).sort((a, b) => (a.has ? 1 : 0) - (b.has ? 1 : 0) || a.dd - b.dd);
+        if (!cand.length) { bad.push(f.name + "（RM " + lsFmt(amt) + (r.date ? " · " + r.date.split("-").reverse().join("/") : "") + " 找不到对得上的那一笔）"); continue; }
+        const t = cand[0].t; const data = f.type === "application/pdf" || /\.pdf$/i.test(f.name) ? await lfReadFile(f) : await compressImage(f);
+        const rid = uid() + "~" + me; _photoCache[rid] = data; await DB.set("mphoto_" + rid, data);
+        patch[t.id] = [...((patch[t.id] || t.receipt) || []), rid]; used.add(t.id);
+        ok.push(f.name + " → " + (t.date || "").split("-").reverse().join("/") + " · RM " + lsFmt(amt) + (t.from ? " · " + t.from : "")); }
+      catch (e) { bad.push(f.name + "（" + (e.message || e) + "）"); } }
+    setRcBusy("");
+    if (Object.keys(patch).length) saveTx(tx.map(x => patch[x.id] ? { ...x, receipt: patch[x.id], updBy: me, updAt: Date.now() } : x));
+    alert("📎 放好 " + ok.length + " 个收据" + (ok.length ? "：\n" + ok.join("\n") : "") + (bad.length ? "\n\n❌ 没放到 " + bad.length + " 个：\n" + bad.join("\n") : "")); };
   const importPdf = async f => { try {
     const lib = await loadPdfJs(); let doc; try { doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; }
     catch (e) { if (/password/i.test(e && (e.name + e.message))) { const pw = window.prompt("这个 PDF 有密码，请输入密码："); if (!pw) return; doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), password: pw }).promise; } else throw e; }
@@ -10026,8 +10044,11 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
       h("select", { value: yr, onChange: e => setYr(e.target.value), style: sel }, h("option", { value: "" }, "全部年份"), years.map(y => h("option", { key: y, value: y }, y))),
       h("select", { value: mo, onChange: e => setMo(e.target.value), style: sel }, h("option", { value: "" }, "全部月份"), MO.map((m, i) => h("option", { key: m, value: String(i + 1).padStart(2, "0") }, m))),
       h("input", { value: q, onChange: e => setQ(e.target.value), placeholder: "🔍 Search remark / from who / 搜索备注", style: { ...sel, flex: "1 1 200px", minWidth: 160, fontWeight: 600 } }),
-      !ro && h("button", { onClick: () => fileRef.current && fileRef.current.click(), title: "Excel / CSV / PDF 都可以", style: btn("#fff", "#334155", "#e2e8f0") }, "⤒ Import Excel / PDF"),
-      h("input", { ref: fileRef, type: "file", accept: ".xlsx,.xls,.csv,.pdf,application/pdf", style: { display: "none" }, onChange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) (/\.pdf$/i.test(f.name) || f.type === "application/pdf" ? importPdf(f) : importX(f)); } }),
+      !ro && h("button", { onClick: () => fileRef.current && fileRef.current.click(), title: "Excel / CSV / PDF 都可以；一次选很多个 PDF / 照片 = 收据，自动放进对应那一笔的 Receipt", style: btn("#fff", "#334155", "#e2e8f0") }, "⤒ Import Excel / PDF"),
+      h("input", { ref: fileRef, type: "file", multiple: true, accept: ".xlsx,.xls,.csv,.pdf,application/pdf,image/*", style: { display: "none" }, onChange: e => { const fl = Array.from(e.target.files || []); e.target.value = ""; if (!fl.length) return;
+        if (fl.length > 1) { attachMany(fl); return; }   /* 选很多个 → 当收据，自动放进对应那一笔的 Receipt */
+        const f = fl[0]; (/\.pdf$/i.test(f.name) || f.type === "application/pdf" ? importPdf(f) : /^image\//.test(f.type) ? attachMany([f]) : importX(f)); } }),
+      rcBusy && !ed && h("span", { style: { fontWeight: 800, fontSize: 12.5, color: "#4338ca", background: "#eef2ff", border: "1px solid #c7d2fe", borderRadius: 999, padding: "6px 12px" } }, "⏳ " + rcBusy),
       h("button", { onClick: exportX, style: btn("#fff", "#334155", "#e2e8f0") }, "⤓ Export Excel"),
       !ro && tx.some(x => x.imp) && h("button", { onClick: () => { const last = tx.filter(x => x.imp).map(x => x.imp).sort().pop(), n = tx.filter(x => x.imp === last).length; if (window.confirm("取消上一次导入的 " + n + " 笔？")) saveTx(tx.filter(x => x.imp !== last)); }, style: btn("#fff7ed", "#c2410c", "#fed7aa") }, "↶ 取消上次导入"),
       !ro && tx.length > 0 && h("button", { onClick: () => { if (!window.confirm("删除全部 " + tx.length + " 笔交易？（账号资料不会删）")) return; if (!window.confirm("真的全部删除？删了不能复原")) return; saveTx([]); }, style: btn("#fff", "#dc2626", "#fecaca") }, "🗑 全部删除"),
