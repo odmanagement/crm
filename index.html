@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230115000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230120500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9776,7 +9776,14 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   /* 余额：照日期由旧到新算 */
   /* 同一天：照转账时间（收据读到的时间；没有就用记下来的时间）；导入的照 Bank Statement 上面的次序 */
   const tKey = x => x.time || (x.imp || !x.at ? "" : (d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ":" + String(d.getSeconds()).padStart(2, "0"))(new Date(x.at)));
-  const asc = tx.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || tKey(a).localeCompare(tKey(b)) || (a.at || 0) - (b.at || 0) || (a.seq || 0) - (b.seq || 0));
+  const asc0 = tx.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || tKey(a).localeCompare(tKey(b)) || (a.at || 0) - (b.at || 0) || (a.seq || 0) - (b.seq || 0));
+  /* 自己移上移下（▲▼）：同一天里面照 ord 排（没移过的照原本） */
+  const asc = (() => { const out = [], gp = {}; asc0.forEach(x => (gp[x.date || ""] = gp[x.date || ""] || []).push(x));
+    Object.keys(gp).sort().forEach(d => { const g = gp[d].map((x, i) => [x, x.ord != null ? Number(x.ord) : i, i]); g.sort((a, b) => a[1] - b[1] || a[2] - b[2]); g.forEach(y => out.push(y[0])); }); return out; })();
+  const moveRow = (x, up) => { if (ro) return; const g = asc.filter(y => (y.date || "") === (x.date || "")), i = g.findIndex(y => y.id === x.id), j = up ? i + 1 : i - 1;   /* 画面是新的在上面 → 上 = 后面 */
+    if (j < 0 || j >= g.length) { alert("只可以在同一天里面移上移下"); return; }
+    const ord = g.map(y => y.id); [ord[i], ord[j]] = [ord[j], ord[i]]; const pos = new Map(ord.map((id, k) => [id, k]));
+    saveTx(tx.map(y => pos.has(y.id) ? { ...y, ord: pos.get(y.id) } : y)); };
   const bal = {}; let run = N(info.opening); asc.forEach(x => { run = Math.round((run + N(x.in) - N(x.out)) * 100) / 100; bal[x.id] = run; });
   const curBal = run;
   const years = Array.from(new Set([nowY, ...tx.map(x => String(x.date || "").slice(0, 4)).filter(Boolean)])).sort().reverse();
@@ -10070,7 +10077,10 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
           h("td", { style: { ...td, textAlign: "center" } }, h("div", { style: { display: "inline-flex", gap: 4 } },
             mcDocOn && (N(x.in) > 0 || N(x.out) > 0) && h("button", { title: N(x.in) > 0 ? "开 Sales Invoice" : "开 Payment Voucher", onClick: () => openDoc(x), style: { border: "1px solid " + (N(x.in) > 0 ? "#a7f3d0" : "#fecaca"), background: N(x.in) > 0 ? "#ecfdf5" : "#fff1f2", color: N(x.in) > 0 ? "#047857" : "#b91c1c", borderRadius: 8, cursor: "pointer", padding: "4px 8px", fontSize: 11.5, fontWeight: 900, whiteSpace: "nowrap" } }, (N(x.in) > 0 ? "🧾 Invoice" : "🧾 PV") + (x.docNo ? " ✓" : "")),
             !ro && h("button", { title: "改", onClick: () => setEd({ ...x }), style: { border: "1px solid #e0e7ff", background: "#eef2ff", borderRadius: 8, cursor: "pointer", padding: "4px 7px", fontSize: 12 } }, "✏️"),
-            !ro && h("button", { title: "删除", onClick: () => del(x), style: { border: "1px solid #fee2e2", background: "#fef2f2", borderRadius: 8, cursor: "pointer", padding: "4px 7px", fontSize: 12 } }, "🗑"))))))))),
+            !ro && h("button", { title: "删除", onClick: () => del(x), style: { border: "1px solid #fee2e2", background: "#fef2f2", borderRadius: 8, cursor: "pointer", padding: "4px 7px", fontSize: 12 } }, "🗑"),
+            !ro && h("span", { style: { display: "inline-flex", flexDirection: "column", gap: 1, marginLeft: 2 } },
+              h("button", { title: "移上（同一天里面）", onClick: () => moveRow(x, true), style: { border: "1px solid #e2e8f0", background: "#f8fafc", borderRadius: 5, cursor: "pointer", padding: "0 5px", fontSize: 9, lineHeight: "13px", color: "#475569" } }, "▲"),
+              h("button", { title: "移下（同一天里面）", onClick: () => moveRow(x, false), style: { border: "1px solid #e2e8f0", background: "#f8fafc", borderRadius: 5, cursor: "pointer", padding: "0 5px", fontSize: 9, lineHeight: "13px", color: "#475569" } }, "▼")))))))))),
     docEd && h("div", { onClick: () => setDocEd(null), style: { position: "fixed", inset: 0, background: "rgba(15,23,42,.5)", backdropFilter: "blur(3px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 } },
       h("div", { onClick: e => e.stopPropagation(), style: { background: "#fff", borderRadius: 18, padding: 20, width: "min(520px,100%)", maxHeight: "90vh", overflow: "auto", boxShadow: "0 30px 60px -20px rgba(15,23,42,.5)" } },
         h("div", { style: { fontSize: 17, fontWeight: 900, marginBottom: 12, color: docEd.kind === "inv" ? "#047857" : "#b91c1c" } }, docEd.kind === "inv" ? "🧾 Sales Invoice" : "🧾 Payment Voucher"),
