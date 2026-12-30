@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230171500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17319,6 +17319,7 @@ function CalcSection({
   /* 以前固定那行「Deposit」→ 自动变成第一项 Deposit（可以改、可以删），不再固定 */
   React.useEffect(() => { const c0 = calcs[0]; if (!c0 || isReadOnlyUser() || !(numOf(c0.dep) || (c0.depFiles || []).length)) return;
     save(calcs.map((c, i) => i === 0 ? { ...c, dep: "", depFiles: [], depItems: [{ id: uid(), name: "DEPOSIT", payTo: "", acc: "", amt: String(c.dep || ""), files: c.depFiles || [] }, ...(c.depItems || [])] } : c)); }, [calcs[0] && calcs[0].dep, calcs[0] && (calcs[0].depFiles || []).length]);
+  const [accOpen, setAccOpen] = React.useState({});   /* Bank / Acc 平时收起来，点 Pay To 才打开 */
   const setDeps = fn => { const nx = fn(calcs[0].depItems || []); save(calcs.map((c, i) => i === 0 ? { ...c, depItems: nx } : c)); syncDep(nx); };
   const addDep = () => setDeps(L => [...L, { id: uid(), name: "", payTo: "", acc: "", amt: "", files: [] }]);
   const updDep = (xi, patch) => setDeps(L => L.map((y, yi) => yi === xi ? { ...y, ...patch } : y));
@@ -17461,9 +17462,10 @@ function CalcSection({
       h(LfPhotos, { ids: c.depFiles || [], compact: true, onChange: ids => updCalc(ci, { depFiles: ids }) })) : null,
     (c.depItems || []).map((x, xi) => h("div", { key: x.id || xi, className: "calc-row", style: { ...row, flexWrap: "wrap", gap: 6, alignItems: "center" } },
       h("span", { style: { fontSize: 12, fontWeight: 800, color: "#7c3aed", width: "100%" } }, "DEPOSIT " + (xi + 1) + ((ppL || []).some(m => m && m.id === "dep_" + x.id) ? " · 🔗 已放进 Pending Payment" : " · 填好 Pay To / Bank / Amount 就会放进 Pending Payment")),
-      h(DebouncedInput, { className: "calc-in", style: { flex: "1 1 140px", fontSize: 13.5, fontWeight: 600, color: "#334155", textTransform: "uppercase" }, placeholder: "Pay To", value: x.payTo != null ? x.payTo : (x.name || ""), onCommit: v => updDep(xi, { payTo: v }) }),
+      h("span", { onClick: () => setAccOpen(o => ({ ...o, [x.id]: !o[x.id] })), title: accOpen[x.id] ? "收起 Bank / Acc" : "打开 Bank / Acc", style: { cursor: "pointer", fontSize: 12, color: "#7c3aed", fontWeight: 900, padding: "0 2px" } }, accOpen[x.id] ? "▾" : "▸"),
+      h("span", { onFocus: () => setAccOpen(o => ({ ...o, [x.id]: true })), style: { flex: "1 1 140px", display: "flex" } }, h(DebouncedInput, { className: "calc-in", style: { flex: 1, fontSize: 13.5, fontWeight: 600, color: "#334155", textTransform: "uppercase" }, placeholder: "Pay To", value: x.payTo != null ? x.payTo : (x.name || ""), onCommit: v => updDep(xi, { payTo: v }) })),
       /* Bank / Acc：一整行的大格，字太长会自动换行，全部看得到 */
-      h("textarea", { key: "acc" + (x.id || xi) + "_" + (x.acc || ""), className: "calc-in", rows: 1, placeholder: "Bank / Acc", defaultValue: x.acc || "",
+      accOpen[x.id] && h("textarea", { key: "acc" + (x.id || xi) + "_" + (x.acc || ""), className: "calc-in", rows: 1, placeholder: "Bank / Acc", defaultValue: x.acc || "",
         ref: el => { if (el) { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; } },
         onInput: e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; },
         onBlur: e => { if (e.target.value !== (x.acc || "")) updDep(xi, { acc: e.target.value }); },
