@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230154000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230164500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -10524,14 +10524,14 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
       bs.forEach(id => { const key = id.slice(3), o = L.find(x => x && x.id === key) || { id: key, name: (rows.find(r => r.c.id === id) || { c: {} }).c.name }; L = L.filter(x => x && x.id !== key).concat([{ ...o, m: { ...(o.m || {}), [stM]: pend[id][0] || "" }, x: { ...(o.x || {}), [stM]: pend[id].slice(1) }, by: me, at: Date.now() }]); });
       saveSlSt(L); }
     setPend({});
-    try { carryNext(); } catch (e) { console.error(e); } };
+    try { carryNext(false, new Set(ids.map(id => id.startsWith("bs:") ? (rows.find(r => r.c.id === id) || { c: {} }).c.id : id))); } catch (e) { console.error(e); } };   /* 只动这次改的人，其他人不动 */
   /* 按「确认更改」→ NEW / CONTINUE / NETT 的人自动放进同一个月的 Salary Listing（11 月的 Status → 11 月 Salary）；STOP（或搬去 STOP SALARY）→ 不放（之前自动放的拿掉） */
   const [accL, saveAcc, accLFresh] = useCloudList("acc_salary");
   React.useEffect(() => { if (!accLFresh || isReadOnlyUser()) return; const f = accFixAutoSl(accL); if (f) saveAcc(f); }, [accL, accLFresh]);
-  const carryNext = onlySaved => {
+  const carryNext = (onlySaved, only, addOnly) => {   /* only = 只做这些人；addOnly = 只补还没有的，不改已经在 Salary Listing 的 */
     if (!Array.isArray(accL)) return;
     const nx = stM, me = canonUser(window.__crmUser || ""); let list = accL.slice(), ch = false;
-    rows.forEach(r => { const k = slNameKey(r.c.name); if (!k) return; if (onlySaved && (r.auto || r.pending)) return; const bp = bpOf(r.c.name); if (bp && bp.ended) return;
+    rows.forEach(r => { const k = slNameKey(r.c.name); if (!k) return; if (only && !only.has(r.c.id)) return; if (onlySaved && (r.auto || r.pending)) return; const bp = bpOf(r.c.name); if (bp && bp.ended) return;
       if (slClosedFrom(r.c.name) && nx >= slClosedFrom(r.c.name)) return;   /* Close Case 不放进 Salary Listing */
       const fk = slFuzzyKey(r.c.name), st = r.stopped ? "stop" : r.st, i = list.findIndex(x => x && x.ym === nx && (slNameKey(x.name) === k || slFuzzyKey(x.name) === fk));
       /* NETT SALARY：NET 自动填上个月（之前最近一个月）的 NET */
@@ -10541,7 +10541,7 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
       const hiSty = sty0 => { const s2 = { ...(sty0 || {}) }; if (hiK) s2[hiK] = { ...(s2[hiK] || {}), bg: "#ffff00" }; return s2; };
       /* 颜色 / 公司 / 户口 跟着上个月（10 月）那一行 */
       const tpl = list.filter(x => x && x.ym < nx && slNameKey(x.name) === k).sort((a, b) => (a.ym === ACC_REF_YM ? -1 : b.ym === ACC_REF_YM ? 1 : a.ym < b.ym ? 1 : -1))[0] || {};
-      if (SL_CARRY.includes(st)) { if (i >= 0) { let r0 = list[i], c0 = false;
+      if (SL_CARRY.includes(st)) { if (i >= 0) { if (addOnly) return; let r0 = list[i], c0 = false;
           if (st === "net" && !r0.noDed) { r0 = { ...r0, noDed: true, net: String(r0.net || "").trim() ? r0.net : prevNet() }; c0 = true; }
           if (hiK && !((r0.sty || {})[hiK] || {}).bg) { r0 = { ...r0, sty: hiSty(r0.sty) }; c0 = true; }
           if (c0) { list[i] = r0; ch = true; } return; }
@@ -10550,13 +10550,13 @@ function SalaryListPage({ clients, onOpen, onSetStatus, onSaveStmt, currentUser,
           ...(tpl.acc ? { acc: tpl.acc } : {}), ...(tpl.color ? { color: tpl.color } : {}), ...(tpl.blue ? { blue: tpl.blue } : {}), ...(tpl.nameBg ? { nameBg: tpl.nameBg } : {}), ...(tpl.payto ? { payto: tpl.payto } : {}), ...(tpl.pct ? { pct: tpl.pct } : {}),
           ...(!String((bp && bp.company) || "").trim() && tpl.company ? { company: tpl.company } : {}), ...(!String((bp && bp.agent) || "").trim() && tpl.agent ? { agent: tpl.agent } : {}),
           sty: hiSty(tpl.sty), styInit: 1, autoSl: stM, by: me, at: Date.now() }); ch = true; }
-      else if (st === "stop" && i >= 0 && list[i].autoSl) { list.splice(i, 1); ch = true; } });
+      else if (!addOnly && st === "stop" && i >= 0 && list[i].autoSl) { list.splice(i, 1); ch = true; } });
     if (ch) saveAcc(list); };
   /* 已经确认（实线）NEW / CONTINUE / NETT… 但 Salary Listing 那个月还没有这个人 → 自动补进去（只补现在出工资的那个月；Chialing / Sam 的电脑做） */
   const carryKey = React.useRef("");
   React.useEffect(() => { if (!accLFresh || isReadOnlyUser() || nPend || stM !== nowM || !ACC_SAL_EDITORS.includes(canonUser(window.__crmUser || ""))) return;
     const k = stM + "#" + (accL || []).length + "#" + rows.filter(r => !r.auto && SL_CARRY.includes(r.st)).map(r => r.c.id + ":" + r.st).join(",");
-    if (k === carryKey.current) return; carryKey.current = k; const t = setTimeout(() => { try { carryNext(true); } catch (e) { console.error(e); } }, 1500); return () => clearTimeout(t); });
+    if (k === carryKey.current) return; carryKey.current = k; const t = setTimeout(() => { try { carryNext(true, null, true); } catch (e) { console.error(e); } }, 1500); return () => clearTimeout(t); });
   const setSt = (r, k) => { if (r.bsOnly) { const me = canonUser(window.__crmUser || ""); const o = (slSt || []).find(x => x && x.id === r.bsOnly) || {}; const L = (slSt || []).filter(x => x && x.id !== r.bsOnly); saveSlSt([...L, { id: r.bsOnly, name: r.c.name, m: { ...(o.m || {}), [stM]: k }, by: me, at: Date.now() }]); } else onSetStatus(r.c.id, k, stM); };
   /* 点 # 号码 → 搬去 STOP SALARY（浅红色）；在 STOP SALARY 那边再点一次 → 搬回来 */
   const setStopped = (r, on) => { const me = canonUser(window.__crmUser || ""), val = on ? { by: me, at: Date.now() } : null;
