@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230172000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230172500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17461,7 +17461,6 @@ function CalcSection({
       h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "0", value: fc(c.dep), title: "只是记录，不影响 Total Net", onCommit: v => updCalc(ci, { dep: String(v).replace(/,/g, "") }) }),
       h(LfPhotos, { ids: c.depFiles || [], compact: true, onChange: ids => updCalc(ci, { depFiles: ids }) })) : null,
     (c.depItems || []).map((x, xi) => h("div", { key: x.id || xi, className: "calc-row", style: { ...row, flexWrap: "wrap", gap: 6, alignItems: "center" } },
-      h("span", { style: { fontSize: 12, fontWeight: 800, color: "#7c3aed", width: "100%" } }, "DEPOSIT " + (xi + 1) + ((ppL || []).some(m => m && m.id === "dep_" + x.id) ? " · 🔗 已放进 Pending Payment" : " · 填好 Pay To / Bank / Amount 就会放进 Pending Payment")),
       h("span", { onClick: () => setAccOpen(o => ({ ...o, [x.id]: !o[x.id] })), title: accOpen[x.id] ? "收起 Bank / Acc" : "打开 Bank / Acc", style: { cursor: "pointer", fontSize: 12, color: "#7c3aed", fontWeight: 900, padding: "0 2px" } }, accOpen[x.id] ? "▾" : "▸"),
       h("span", { onFocus: () => setAccOpen(o => ({ ...o, [x.id]: true })), style: { flex: "1 1 140px", display: "flex" } }, h(DebouncedInput, { className: "calc-in", style: { flex: 1, fontSize: 13.5, fontWeight: 600, color: "#334155", textTransform: "uppercase" }, placeholder: "Pay To", value: x.payTo != null ? x.payTo : (x.name || ""), onCommit: v => updDep(xi, { payTo: v }) })),
       /* Bank / Acc：一整行的大格，字太长会自动换行，全部看得到 */
@@ -17471,7 +17470,8 @@ function CalcSection({
         onBlur: e => { if (e.target.value !== (x.acc || "")) updDep(xi, { acc: e.target.value }); },
         style: { order: 10, flex: "1 1 100%", width: "100%", boxSizing: "border-box", fontSize: 13.5, color: "#334155", textTransform: "uppercase", resize: "none", overflow: "hidden", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.4, fontFamily: "inherit", border: "1px solid #e2e8f0", borderRadius: 8, padding: "6px 8px", background: "#fff", textAlign: "left" } }),
       h(DebouncedInput, { type: "text", className: "calc-in", style: { ...amt, color: "#0f172a" }, placeholder: "Amount", value: fc(x.amt), onCommit: v => updDep(xi, { amt: String(v).replace(/,/g, "") }) }),
-      h(LfPhotos, { ids: x.files || [], compact: true, onChange: ids => updDep(xi, { files: ids }) }),   /* 跟 Deposit 一样可以放照片 */
+      /* 照片：自己放的 + Pending Payment 那笔上传的（一起显示） */
+      h(LfPhotos, { ids: x.files || [], compact: true, post: ((((ppL || []).find(m => m && m.id === "dep_" + x.id) || {}).photos) || []).filter(id => !(x.files || []).includes(id)), onChange: ids => updDep(xi, { files: ids }) }),
       h("button", { onClick: () => delDep(xi), title: "删除", style: { background: "none", border: "none", cursor: "pointer", width: 20, padding: 0, display: "flex", justifyContent: "center" } }, h(X, { size: 14, color: "#94a3b8" })))),
     h("button", { onClick: addDep, style: { background: "none", color: "#7c3aed", border: "none", padding: "6px 0", fontSize: 13, cursor: "pointer", fontFamily: "inherit" } }, "+ 加 Deposit"),
     /* FINAL TOTAL = Total Net + Deposit + 下面加的项目 */
