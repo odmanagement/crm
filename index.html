@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230170500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230171500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -17316,6 +17316,9 @@ function CalcSection({
       if (o) { if (o.paid) return; if (o.name !== rec.name || o.remark !== rec.remark || o.acc !== rec.acc || Number(o.amount) !== rec.amount) { L = L.map(m => m.id === id ? { ...m, ...rec, ppAt: Date.now() } : m); ch = true; } }
       else { L = [{ ...rec, id, date: today(), at: Date.now(), by: me }, ...L]; ch = true; } });
     if (ch) savePP(L); } catch (e) { console.error(e); } };
+  /* 以前固定那行「Deposit」→ 自动变成第一项 Deposit（可以改、可以删），不再固定 */
+  React.useEffect(() => { const c0 = calcs[0]; if (!c0 || isReadOnlyUser() || !(numOf(c0.dep) || (c0.depFiles || []).length)) return;
+    save(calcs.map((c, i) => i === 0 ? { ...c, dep: "", depFiles: [], depItems: [{ id: uid(), name: "DEPOSIT", payTo: "", acc: "", amt: String(c.dep || ""), files: c.depFiles || [] }, ...(c.depItems || [])] } : c)); }, [calcs[0] && calcs[0].dep, calcs[0] && (calcs[0].depFiles || []).length]);
   const setDeps = fn => { const nx = fn(calcs[0].depItems || []); save(calcs.map((c, i) => i === 0 ? { ...c, depItems: nx } : c)); syncDep(nx); };
   const addDep = () => setDeps(L => [...L, { id: uid(), name: "", payTo: "", acc: "", amt: "", files: [] }]);
   const updDep = (xi, patch) => setDeps(L => L.map((y, yi) => yi === xi ? { ...y, ...patch } : y));
