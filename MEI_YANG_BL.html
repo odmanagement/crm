@@ -46,6 +46,7 @@ h1{margin:0;font-size:24px}
 .ch{left:205px!important;top:590px;width:96px}
 .sn{top:686px;line-height:19px}
 .empty{color:#bbb}
+.page.al .p3{top:459.6px}.page.al .p4{top:497.6px}.page.al .ty{top:553.6px}.page.al .ys{top:590.6px}.page.al .sg{top:632.6px}.page.al .ch{top:608.6px}.page.al .sn{top:704.6px}
 @page{size:A4;margin:0}
 @media print{
  body{background:#fff}.wrap{display:none}
@@ -77,6 +78,7 @@ h1{margin:0;font-size:24px}
 <div class="fld"><label>Employment Type</label><select id="fType"><option>Full-Time</option><option>Part-Time</option><option>Contract</option></select></div>
 <div class="fld"><label>Commencement Date</label><input type="date" id="fJoin"></div>
 <div class="fld"><label>Monthly Salary (RM)</label><input id="fSal" autocomplete="off"></div>
+<div class="fld"><label>Allowance (RM) <small style="color:#999">空白就不显示</small></label><input id="fAllow" autocomplete="off"></div>
 
     </div>
     <div class="actions">
@@ -95,7 +97,7 @@ h1{margin:0;font-size:24px}
   <div class="tw">To Whom It May Concern,</div>
   <div class="ti">OFFER LETTER – OPENING OF <span class="bk"></span> BANK ACCOUNT</div>
   <div class="p1">This letter serves as confirmation that <b><span id="oName"></span></b> .(NRIC No.<span id="oIC"></span> )has been offered employment with <b>MEI YANG RESOURCES SDN BHD</b> under the following terms and conditions:</div>
-  <div class="p2">Position: <span id="oPos"></span><br>Employment Type: <b id="oType"></b><br>Commencement Date: <span id="oJoin"></span><br>Monthly Salary: <b>RM <span id="oSal"></span></b></div>
+  <div class="p2">Position: <span id="oPos"></span><br>Employment Type: <b id="oType"></b><br>Commencement Date: <span id="oJoin"></span><br>Monthly Salary: <b>RM <span id="oSal"></span></b><span id="oAlW"><br>Allowance: <b>RM <span id="oAllow"></span></b></span></div>
   <div class="p3">The employee is required to open a <b><span class="bk"></span> Bank account</b> for salary disbursement purposes.</div>
   <div class="p4">Should you require any further information or verification, please do not hesitate to contact us at the details above.</div>
   <div class="ty">Thank you for your assistance.</div>
@@ -130,8 +132,11 @@ function render(){
   put('oJoin',dU($('fJoin').value),'____________');
   const s=parseFloat(String($('fSal').value).replace(/[^0-9.]/g,''));
   put('oSal',isNaN(s)?'':s.toLocaleString('en-US',Number.isInteger(s)?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2}),'______');
+  const a=parseFloat(String($('fAllow').value).replace(/[^0-9.]/g,''));const hasA=!isNaN(a)&&a>0;
+  $('oAlW').style.display=hasA?'':'none';document.querySelector('.page').classList.toggle('al',hasA);
+  $('oAllow').textContent=hasA?a.toLocaleString('en-US',Number.isInteger(a)?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2}):'';
 }
-['fDate', 'fName', 'fIC', 'fBank', 'fPos', 'fType', 'fJoin', 'fSal'].forEach(id=>{$(id).addEventListener('input',render);$(id).addEventListener('change',render);});
+['fDate', 'fName', 'fIC', 'fBank', 'fPos', 'fType', 'fJoin', 'fSal', 'fAllow'].forEach(id=>{$(id).addEventListener('input',render);$(id).addEventListener('change',render);});
 
 ['fName'].forEach(id=>$(id).addEventListener('blur',()=>{$(id).value=$(id).value.toUpperCase();render();}));
 
@@ -144,13 +149,13 @@ function fillSel(sel){
 function saveEmp(){
   const n=$('fName').value.trim().toUpperCase();
   if(!n){alert('请先填 Name');return;}
-  const e=getEmps();e[n]={fIC:$('fIC').value,fBank:$('fBank').value,fPos:$('fPos').value,fType:$('fType').value,fJoin:$('fJoin').value,fSal:$('fSal').value};
+  const e=getEmps();e[n]={fIC:$('fIC').value,fBank:$('fBank').value,fPos:$('fPos').value,fType:$('fType').value,fJoin:$('fJoin').value,fSal:$('fSal').value,fAllow:$('fAllow').value};
   try{localStorage.setItem(EMP,JSON.stringify(e));}catch(x){}
   fillSel(n);alert('已存：'+n);
 }
 function loadEmp(){
   const n=$('empSel').value;if(!n)return;const p=getEmps()[n];if(!p)return;
-  $('fName').value=n;$('fIC').value=p.fIC||'';$('fBank').value=p.fBank||'CIMB';$('fPos').value=p.fPos||'';$('fType').value=p.fType||'Full-Time';$('fJoin').value=p.fJoin||'';$('fSal').value=p.fSal||'';
+  $('fName').value=n;$('fIC').value=p.fIC||'';$('fBank').value=p.fBank||'CIMB';$('fPos').value=p.fPos||'';$('fType').value=p.fType||'Full-Time';$('fJoin').value=p.fJoin||'';$('fSal').value=p.fSal||'';$('fAllow').value=p.fAllow||'';
   render();
 }
 function delEmp(){
@@ -159,7 +164,7 @@ function delEmp(){
   const e=getEmps();delete e[n];try{localStorage.setItem(EMP,JSON.stringify(e));}catch(x){}fillSel();
 }
 function clearForm(){
-  $('empSel').value='';$('fName').value='';$('fIC').value='';$('fBank').value='CIMB';$('fPos').value='';$('fType').value='Full-Time';$('fJoin').value='';$('fSal').value='';$('fDate').value=todayISO();render();
+  $('empSel').value='';$('fName').value='';$('fIC').value='';$('fBank').value='CIMB';$('fPos').value='';$('fType').value='Full-Time';$('fJoin').value='';$('fSal').value='';$('fAllow').value='';$('fDate').value=todayISO();render();
 }
 document.querySelectorAll('.actions input[type=file]').forEach(inp=>{
   inp.addEventListener('change',()=>{const f=inp.files[0];if(!f)return;const r=new FileReader();
