@@ -1192,6 +1192,11 @@
   var MAXH = 236*96/25.4; // 297mm − 2×18mm 打印边，再留 25mm（浏览器自己加的页边 / 字体不同），确保一定一页
   function fit(){
     var pg=document.querySelector('.page.schedule'); if(!pg) return;
+    /* 用打印的大小量（210mm 宽），不跟屏幕 / 浏览器放大缩小走 */
+    var hadPm=document.body.classList.contains('pm'); if(!hadPm) document.body.classList.add('pm');
+    try{ fitIn(pg); } finally { if(!hadPm) document.body.classList.remove('pm'); }
+  }
+  function fitIn(pg){
     for(var i=1;i<=4;i++) pg.classList.remove('fit'+i);
     for(var lv=0; lv<=4; lv++){
       if(lv) pg.classList.add('fit'+lv);
@@ -1201,9 +1206,7 @@
       if(bot-top <= MAXH) return;
     }
   }
-  window.fitSchedule=fit;
-  window.addEventListener('beforeprint',fit);
-  if(window.matchMedia){ var mq=window.matchMedia('print'); if(mq.addEventListener) mq.addEventListener('change',function(e){ if(e.matches) fit(); }); }
+  window.fitSchedule=fit;   /* 打印前由下面的整页缩小一起叫（先排好 SCHEDULE 再量），打印中不再重算 */
   var t; function later(){ clearTimeout(t); t=setTimeout(fit,150); }
   document.addEventListener('input',later,true);
   document.addEventListener('change',later,true);
@@ -1258,6 +1261,7 @@
   document.addEventListener('input', function(e){ if (e.target && e.target.matches && e.target.matches('.feerow input.lbl')) sizeLbls(); }, true);
   function fit(){
     sizeLbls();
+    try{ window.fitSchedule && window.fitSchedule(); }catch(e){}
     var pages = [].slice.call(document.querySelectorAll('.page'));
     pages.forEach(function(p){ p.classList.remove('tight'); var w = p.querySelector(':scope > .pfit'); if (w) { while (w.firstChild) p.insertBefore(w.firstChild, w); w.remove(); } });
     document.body.classList.add('pm');
