@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230111500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230112000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -15279,11 +15279,11 @@ function LoanSumBar({ rows, yr: yrP, setYr: setYrP, closing }) {
   });
   /* Car Loan：青色那排 = CLOSING（按了 Closing 的日期归月，数目 = Approved / Disbursed 的银行数目），也算成功几辆 */
   const isCl = Array.isArray(closing), clmon = Array(12).fill(0), clcnt = Array(12).fill(0), cllog = [];
-  /* 只算 CLOSING 里面青色（COLLECT）的银行；END 的不算 */
-  if (isCl) closing.forEach(({ loan: l, client: cl }) => { if (!l || !l.closedMark) return; const cb = (l.banks || []).filter(b => b && b.dis === "collect"); if (!cb.length) return;
+  /* 跟 CLOSING 表格的青色（有数目的 Approved / Disbursed）一样算，一家银行 = 一辆车；END 的不算 */
+  if (isCl) closing.forEach(({ loan: l, client: cl }) => { if (!l || !l.closedMark) return; const cb = (l.banks || []).filter(b => b && (b.status === "approved" || b.status === "disbursed") && b.dis !== "end"); if (!cb.length) return;
     const d = new Date(l.closedMark.at || 0), ok = d.getFullYear() === yr;
     const a = cb.reduce((t, b) => t + lsAmt(b.amount), 0);
-    if (ok) { clmon[d.getMonth()] += a; clcnt[d.getMonth()]++; }
+    if (ok) { clmon[d.getMonth()] += a; clcnt[d.getMonth()] += cb.length; }
     cllog.push({ name: String((cl && cl.name) || "").toUpperCase(), bank: cb.map(b => bankLabel(b.bank, l.type)).join(" / ") || "—", amt: a, date: l.closedMark.at ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : "", ok, why: ok ? (d.getMonth() + 1) + "月" : "Closing 是 " + d.getFullYear() + " 年" }); });
   const clN = clcnt.reduce((a, b) => a + b, 0);
   const fmt = n => { const x = Math.round(Number(n || 0) * 100) / 100; return "RM " + x.toLocaleString("en-US", Math.abs(x % 1) > 0.000001 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 }); };
