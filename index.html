@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261230104500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261230105000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -4763,6 +4763,15 @@ function CRM({ onLogout, currentUser }) {
   }; }, []);
   /* Car Loan 自动换银行后面的进度（Car Quotation 新开 → Pending Sign；Car Appointment 隔天 → Pending Invoice；Car Costing 打勾 → End） */
   /* PL Costing：Payment 扣完 PART A + A.A，剩下的够付 PART B 哪家 → Personal Loan 那家银行进度自动 COLLECT（每家只自动一次；已经选了别的进度不盖） */
+  /* Verify 转让给别人（staffFrom → staff）→ 这个客户的贷款 ADMIN 也跟着换（只换原本是旧 STAFF 的；每次转让只做一次） */
+  React.useEffect(() => { if (loading || isReadOnlyUser() || !Array.isArray(verifications) || !Array.isArray(clients) || !clients.length) return;
+    const tv = verifications.filter(v => v && v.clientId && v.staff && v.staffFrom && v.staffAt && !sameUser(v.staff, v.staffFrom)); if (!tv.length) return;
+    let chAll = false;
+    const next = clients.map(c => { const vs = tv.filter(v => v.clientId === c.id); if (!vs.length) return c; let ch = false;
+      const loans = (c.loans || []).map(l => { let l2 = l; vs.forEach(v => { const ad = l2.admin || l2.createdBy || ""; if ((l2.adminFromV || 0) >= v.staffAt || !sameUser(ad, v.staffFrom)) return; l2 = { ...l2, admin: canonUser(v.staff), adminFromV: v.staffAt }; ch = true; }); return l2; });
+      if (!ch) return c; chAll = true; return { ...c, loans }; });
+    if (chAll) persist(next);
+  }, [verifications, clients, loading]);
   React.useEffect(() => { window.__crmPlCollectApply = cids => {
     const { clients: cs, persist: ps } = _cps.current; if (!Array.isArray(cs) || !cs.length || isReadOnlyUser() || !cids || !cids.size) return;
     let chAll = false;
