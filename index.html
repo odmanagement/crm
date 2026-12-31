@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261231130500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261231150000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14659,7 +14659,7 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
         h("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid #eef0f6", background: "#fafbff" } },
           h("div", { style: { flex: 1, minWidth: 0 } },
             h("div", { style: { fontWeight: 900, fontSize: 15, color: "#1e1b4b", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" } }, open.tool.name,
-              plColInfo && h("span", { style: { fontSize: 11.5, fontWeight: 800, color: "#475569", display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" } }, "COLLECT：",
+              false && plColInfo && h("span", { style: { fontSize: 11.5, fontWeight: 800, color: "#475569", display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" } }, "COLLECT：",
                 plColInfo.msg ? h("span", { style: { color: "#94a3b8" } }, plColInfo.msg) : plColInfo.items.map(([n, t, col], k) => h("span", { key: k, style: { border: "1px solid " + col, color: col, borderRadius: 999, padding: "1px 8px", background: "#fff" } }, n + " · " + t))),
               carPlBal === "none" && h("span", { style: { color: "#94a3b8", fontWeight: 800, fontSize: 12.5 } }, "PL COSTING BALANCE : —（找不到这个客户的 PL Costing）"),
               carPlBal != null && carPlBal !== "none" && h("span", { onClick: goPlCost, title: "这个客户 PL Costing 的 BALANCE（SUBTOTAL (ALL PARTS) − PAYMENT）· 点一下去 PL Costing", style: { cursor: "pointer", color: "#dc2626", fontWeight: 900, fontSize: 14, background: "#fee2e2", border: "1px solid #fecaca", borderRadius: 999, padding: "2px 12px" } }, "PL COSTING BALANCE : RM " + lsFmt(carPlBal) + " ➜")),
