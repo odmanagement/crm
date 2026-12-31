@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261231113500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261231114500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -14553,6 +14553,19 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
     const nk = String(carClientName(liveDraft || open.draft || {}) || "").trim().toUpperCase().replace(/\s+/g, " ").replace(/\s*\(\d+\)$/, ""), nz = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     const L = nk ? (window.__crmClients || []).filter(c => c && (c.loans || []).some(l => l && l.type === "car") && nz(c.name) === nz(nk)) : [];
     return L[0] || { none: true }; })();
+  /* PL Costing：PART B 变红（够付）的银行 → Personal Loan 那边有没有 COLLECT，显示在上面（看得到哪里对不上） */
+  const plColInfo = (() => { if (!open || !/COSTING_PART/i.test(open.tool.file || "")) return null; const d = liveDraft || open.draft; const pi = d && d.native && d.native.data && d.native.data.payInfo;
+    if (!pi) return { msg: "还没存档过（新版本）→ 按一次存档" }; const col = Array.isArray(pi.collect) ? pi.collect : []; const nms = col.filter(x => /^nm:/.test(x)).map(x => x.slice(3));
+    if (!nms.length && !col.length) return { msg: "PART B 还没有够付的（没有变红）" };
+    const nk = costKeyName(d), nz = x => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const cs = (window.__crmClients || []).filter(c => c && nz(c.name) === nz(nk) && (c.loans || []).some(l => l && l.type === "personal"));
+    return { items: (nms.length ? nms : col).map(nm => { if (!cs.length) return [nm, "找不到 Personal Loan 客户「" + nk + "」", "#dc2626"];
+      let hit = null; cs.forEach(c => (c.loans || []).forEach(l => { if (!l || l.type !== "personal") return; (l.banks || []).forEach((b, i) => { if (!b) return; const bn = bankKey(b.bank) + (b.prod === "cc" ? " CREDIT CARD" : " PERSONAL LOAN"); if (bn === nm || col.includes(PLA_PFX + l.id + ":" + (b.id || i))) hit = hit || b; }); }));
+      if (!hit) return [nm, "Personal Loan 里找不到这家银行", "#dc2626"];
+      if (hit.dis === "collect") return [nm, "✓ 已 COLLECT", "#0d9488"];
+      if (!(hit.status === "approved" || hit.status === "disbursed")) return [nm, "银行不是 Approved / Disbursed", "#d97706"];
+      if (hit.dis) return [nm, "进度已经是 " + String(hit.dis).toUpperCase() + "（不盖）", "#d97706"];
+      return [nm, "等一下就会跳 COLLECT", "#6d28d9"]; }) }; })();
   const delDraft = d => { if (!window.confirm("删除这份存档？" + (/AGREEMENT/i.test(d.file || "") ? "\n\n⚠ 连着的 Closing 也会一起删除。" : ""))) return; if (d.native) nativeDelete(d.file, d.title); saveDrafts((drafts || []).filter(x => x.id !== d.id)); czAgreementDeleted(d); };
   /* Forms 的文件库：不放 Costing（PL / Car）和 Lending Sheet 的存档，那些在自己的页面 */
   const LIB_SKIP = ["FINPRO_COSTING_PART.html", "FUTURE_COSTING_PART.html", "PL_COSTING_PART.html", "CAR_SALES_QUOTATION.html", "LEANDING_SHEET.html", "FINPRO_AGREEMENT.html", "FUTURE_AGREEMENT.html"];
@@ -14622,6 +14635,8 @@ function FormsPage({ currentUser, tools, noLib, simple }) {   /* simple：只有
         h("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid #eef0f6", background: "#fafbff" } },
           h("div", { style: { flex: 1, minWidth: 0 } },
             h("div", { style: { fontWeight: 900, fontSize: 15, color: "#1e1b4b", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" } }, open.tool.name,
+              plColInfo && h("span", { style: { fontSize: 11.5, fontWeight: 800, color: "#475569", display: "inline-flex", gap: 6, flexWrap: "wrap", alignItems: "center" } }, "COLLECT：",
+                plColInfo.msg ? h("span", { style: { color: "#94a3b8" } }, plColInfo.msg) : plColInfo.items.map(([n, t, col], k) => h("span", { key: k, style: { border: "1px solid " + col, color: col, borderRadius: 999, padding: "1px 8px", background: "#fff" } }, n + " · " + t))),
               carPlBal === "none" && h("span", { style: { color: "#94a3b8", fontWeight: 800, fontSize: 12.5 } }, "PL COSTING BALANCE : —（找不到这个客户的 PL Costing）"),
               carPlBal != null && carPlBal !== "none" && h("span", { onClick: goPlCost, title: "这个客户 PL Costing 的 BALANCE（SUBTOTAL (ALL PARTS) − PAYMENT）· 点一下去 PL Costing", style: { cursor: "pointer", color: "#dc2626", fontWeight: 900, fontSize: 14, background: "#fee2e2", border: "1px solid #fecaca", borderRadius: 999, padding: "2px 12px" } }, "PL COSTING BALANCE : RM " + lsFmt(carPlBal) + " ➜")),
             h("div", { style: { fontSize: 12, color: "#94a3b8", fontWeight: 600 } }, open.draft ? "存档：" + (open.draft.title || "(未命名)") + " · " + fmtT(open.draft.at) : "新的一份（还没存档）")),
