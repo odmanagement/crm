@@ -974,7 +974,7 @@ const autoStage = l => {
 };
 const autoStageClients = list => { let ch = false; const out = (list || []).map(c => { if (!c || !Array.isArray(c.loans)) return c; let cc = false; const loans = c.loans.map(l => { const n = autoStage(l); if (n !== l) cc = true; return n; }); if (!cc) return c; ch = true; return { ...c, loans }; }); return ch ? out : list; };
 /* ===== 自动更新：发现 GitHub 上有新版本就自动刷新 ===== */
-const APP_BUILD = "20261231121000";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
+const APP_BUILD = "20261231122500";   /* 每次上传新版都要换 → 所有开着的 CRM 1 分钟内自动刷新 */
 (function autoUpdate() {
   if (!/^https?:/.test(location.protocol)) return;
   let reloading = false;
@@ -9809,6 +9809,9 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
   const upd = (id, p) => { if (ro) return; saveTx(tx.map(x => x.id === id ? { ...x, ...p, updBy: me, updAt: Date.now() } : x)); };
   const del = x => { if (ro) return; if (window.confirm("删除「" + (x.remark || "这一笔") + "」？")) saveTx(tx.filter(y => y.id !== x.id)); };
   const subBusy = React.useRef(0);
+  /* 复制照片：每张另存一份（新的编号），删一边不会影响另一边 */
+  const dupPhotos = async ids => { const out = []; for (const id of (ids || [])) { try { const v = _photoCache[id] || await DB.get("mphoto_" + id); if (!v) continue; const nid = uid() + "~" + me; _photoCache[nid] = v; await DB.set("mphoto_" + nid, v); out.push(nid); } catch (e) {} } return out; };
+  const withPhotos = (base, ids) => { setEd(base); if ((ids || []).length) dupPhotos(ids).then(n => setEd(e => e && !e.id && e.date === base.date ? { ...e, receipt: [...n, ...(e.receipt || [])] } : e)); };
   const submit = again => { const e = ed; if (Date.now() - subBusy.current < 1500) return; if (!e.date) { alert("请填日期"); return; } if (!N(e.in) && !N(e.out)) { alert("请填 Money In 或 Money Out"); return; }
     /* 同一天、同数目、同一个人 / 同备注已经有了 → 先问（避免同一张收据记两次） */
     if (!e.id) { const same = tx.find(x => x.date === e.date && Math.abs(N(x.in) - N(e.in)) < 0.005 && Math.abs(N(x.out) - N(e.out)) < 0.005 && (String(e.from || "").trim() ? String(x.from || "").trim().toUpperCase() === String(e.from || "").trim().toUpperCase() : (String(e.remark || "").trim() && String(x.remark || "").trim().toUpperCase() === String(e.remark || "").trim().toUpperCase())));   /* 有填 From Who 就只看 From Who（同一个 Remark 给不同人不算重复） */
@@ -9817,7 +9820,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
     const rec = { id: e.id || uid(), date: e.date, time: e.time || "", remark: String(e.remark || "").trim(), in: N(e.in) ? lsFmt(N(e.in)) : "", out: N(e.out) ? lsFmt(N(e.out)) : "", from: String(e.from || "").trim(), receipt: e.receipt || [], by: e.by || me, at: e.at || Date.now() };
     saveTx(e.id ? tx.map(x => x.id === e.id ? { ...x, ...rec, updBy: me, updAt: Date.now() } : x) : [...tx, rec]);
     /* 「保存 + 再记一笔」：日期 / Remark / 数目照旧，只要换 From Who */
-    if (again) { subBusy.current = 0; setEd({ date: rec.date, remark: rec.remark, in: rec.in, out: rec.out, from: "", receipt: [], _again: (e._again || 0) + 1 }); } else setEd(null); };
+    if (again) { subBusy.current = 0; withPhotos({ date: rec.date, remark: rec.remark, in: rec.in, out: rec.out, from: "", receipt: [], _again: (e._again || 0) + 1 }, rec.receipt); } else setEd(null); };
   /* Excel：导入 / 导出（Date · Remark · Money In · Money Out · From Who） */
   const fileRef = React.useRef(null);
   const toIso = v => { if (v == null || v === "") return ""; { const m8 = /^(19|20)(\d{2})(\d{2})(\d{2})$/.exec(String(v).trim()); if (m8) return m8[1] + m8[2] + "-" + m8[3] + "-" + m8[4]; }   /* 20261120 */
@@ -10091,7 +10094,7 @@ function AccLedgerPage({ currentUser, store, title, defInfo }) {
           h("td", { style: { ...td, textAlign: "center" } }, h(LfPhotos, { ids: x.receipt || [], compact: true, ro, onChange: v => upd(x.id, { receipt: v }) })),
           h("td", { style: { ...td, textAlign: "center" } }, h("div", { style: { display: "inline-flex", gap: 4 } },
             mcDocOn && (N(x.in) > 0 || N(x.out) > 0) && h("button", { title: N(x.in) > 0 ? "开 Sales Invoice" : "开 Payment Voucher", onClick: () => openDoc(x), style: { border: "1px solid " + (N(x.in) > 0 ? "#a7f3d0" : "#fecaca"), background: N(x.in) > 0 ? "#ecfdf5" : "#fff1f2", color: N(x.in) > 0 ? "#047857" : "#b91c1c", borderRadius: 8, cursor: "pointer", padding: "4px 8px", fontSize: 11.5, fontWeight: 900, whiteSpace: "nowrap" } }, (N(x.in) > 0 ? "🧾 Invoice" : "🧾 PV") + (x.docNo ? " ✓" : "")),
-            !ro && h("button", { title: "复制这一笔（日期 / Remark / 数目照旧，只要改 From Who）", onClick: () => setEd({ date: x.date, remark: x.remark || "", in: x.in || "", out: x.out || "", from: "", receipt: [] }), style: { border: "1px solid #a7f3d0", background: "#ecfdf5", borderRadius: 8, cursor: "pointer", padding: "4px 7px", fontSize: 12 } }, "⧉"),
+            !ro && h("button", { title: "复制这一笔（日期 / Remark / 数目 / 照片照旧，只要改 From Who）", onClick: () => withPhotos({ date: x.date, remark: x.remark || "", in: x.in || "", out: x.out || "", from: "", receipt: [] }, x.receipt), style: { border: "1px solid #a7f3d0", background: "#ecfdf5", borderRadius: 8, cursor: "pointer", padding: "4px 7px", fontSize: 12 } }, "⧉"),
             !ro && h("button", { title: "改", onClick: () => setEd({ ...x }), style: { border: "1px solid #e0e7ff", background: "#eef2ff", borderRadius: 8, cursor: "pointer", padding: "4px 7px", fontSize: 12 } }, "✏️"),
             !ro && h("button", { title: "删除", onClick: () => del(x), style: { border: "1px solid #fee2e2", background: "#fef2f2", borderRadius: 8, cursor: "pointer", padding: "4px 7px", fontSize: 12 } }, "🗑"),
             !ro && h("span", { style: { display: "inline-flex", flexDirection: "column", gap: 1, marginLeft: 2 } },
