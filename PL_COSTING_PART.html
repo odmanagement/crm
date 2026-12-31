@@ -92,6 +92,8 @@
   #partBFoot tr.grand td{border-top:2px solid var(--ink)}
   #balFoot tr.grand td{border-top:2px solid var(--ink)}
   #partBBody tr.b-paid td{background:#fee2e2}
+  .b-colchk{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:#0d9488;cursor:pointer;margin-right:6px;white-space:nowrap}
+  .b-colchk input{width:15px;height:15px;accent-color:#0d9488;cursor:pointer}
   #partBBody tr.b-paid .name-input, #partBBody tr.b-paid .amt-input{color:#dc2626;font-weight:800}
   @media print{ #partBBody tr.b-paid td{background:none} #partBBody tr.b-paid .name-input, #partBBody tr.b-paid .amt-input{color:inherit} }
   .lucas-col{color:var(--lucas)} .agent-col{color:var(--agent)}
@@ -320,7 +322,7 @@ function rowHtml(name,amt,withMult,pinned,lockAmt,isPartA,isPartC,isPartB){
          <td class="num resultCell">0.00</td>`
       : `<td></td><td class="num resultCell">0.00</td>`;
   }
-  const del = `<button class="del" onclick="this.closest('tr').remove();calc()">✕</button>`
+  const del = (isPartB ? `<label class="b-colchk no-print" title="打勾 = Personal Loan 那家银行自动 COLLECT"><input type="checkbox" class="b-col" onchange="window.__bColTick&&window.__bColTick(this)"> COLLECT</label>` : '') + `<button class="del" onclick="this.closest('tr').remove();calc()">✕</button>`
     + (isPartA && !pinned ? `<button class="del no-print" title="搬去 Part A.A（月份的会自动 +10%，存档后 Bank Statement 变蓝色）" onclick="window.__moveAA&&window.__moveAA(this)" style="color:#2563eb;font-weight:900">⬇</button>` : '')
     + (isPartC ? `<button class="del no-print" title="搬去 Part A（没有 %）" onclick="window.__moveA&&window.__moveA(this)" style="color:#16a34a;font-weight:900;font-size:15px">⬆</button>` : '');
   const amtCell = lockAmt
@@ -527,6 +529,11 @@ function calc(){
 }
 // ---- Serialize / restore whole form ----
 const BODIES=['partABody','partCBody','partBBody','partSalBody'];
+/* Part B 打勾 COLLECT → 马上叫 CRM 把 Personal Loan 那家银行改 COLLECT（取消打勾 = 改回 —），也会存档 */
+window.__bColTick=function(cb){ try{ const r=cb.closest('tr'), nm=String((r.querySelector('.name-input')||{}).value||'').trim().toUpperCase();
+  const f=window.parent&&window.parent!==window&&window.parent.__crmPlCollectNow;
+  if(typeof f==='function') f(document.getElementById('clientName').value, nm, r.dataset.cid||'', cb.checked);
+}catch(e){} try{ calc(); }catch(e){} try{ autoSave&&autoSave(); }catch(e){} };
 function collectData(){
   const d={
     clientName:document.getElementById('clientName').value,
@@ -557,6 +564,7 @@ function collectData(){
         lock:r.querySelector('.amt-input').hasAttribute('readonly'),
         auto:r.dataset.auto==='1',
         cid:r.dataset.cid||'',
+        col:!!(r.querySelector('.b-col')&&r.querySelector('.b-col').checked),   /* Part B 打勾 COLLECT */
         bsAmt:r.dataset.bsAmt||''   /* Bank Statement 给的数目；自己改了跟这个不一样 = 手动，不会被盖掉 */
       };
     });
@@ -586,6 +594,7 @@ function restoreData(d){
       if(multEl) multEl.value = (id==='partCBody' && !row.hasMult) ? (d.cMult||'') : (row.mult||'');
       if(row.auto) tr.dataset.auto='1';
       if(row.cid) tr.dataset.cid=row.cid;
+      if(row.col && tr.querySelector('.b-col')) tr.querySelector('.b-col').checked=true;
       if(row.bsAmt) tr.dataset.bsAmt=row.bsAmt;
     });
   });
@@ -776,7 +785,8 @@ function calcBalance(subtotal){
   /* Payment 先扣 PART A + PART A.A；剩下的照 PART B 顺序（Loan Amount × %），够付哪家 → 那行变红，Personal Loan 那家银行自动 COLLECT。不够就什么都不做 */
   const need=window.__payNeed||0; let paid=0; rows.forEach(r=>{ paid+=parseNum(r.querySelector('.bal-amt').value); });
   let rem = paid+0.005>=need ? paid-need : -1; const col=[];
-  [...document.getElementById('partBBody').querySelectorAll('tr')].forEach(r=>{ const f=parseFloat(r.dataset.fee)||0, ok = rem>=0 && f>0 && rem+0.005>=f; if(ok){ rem-=f; const nmB=String((r.querySelector('.name-input')||{}).value||'').trim().toUpperCase(); if(r.dataset.cid) col.push(r.dataset.cid); if(nmB) col.push('nm:'+nmB); }   /* 连接 + 银行名字都给（连接旧了也对得上） */   /* 没有连接（自己打的）→ 用银行名字对 */ r.classList.toggle('b-paid', ok); });
+  [...document.getElementById('partBBody').querySelectorAll('tr')].forEach(r=>{ const f=parseFloat(r.dataset.fee)||0, ok = rem>=0 && f>0 && rem+0.005>=f;
+    const tk=r.querySelector('.b-col'); if(tk&&tk.checked){ const n2=String((r.querySelector('.name-input')||{}).value||'').trim().toUpperCase(); if(r.dataset.cid) col.push(r.dataset.cid); if(n2) col.push('nm:'+n2); } if(ok){ rem-=f; const nmB=String((r.querySelector('.name-input')||{}).value||'').trim().toUpperCase(); if(r.dataset.cid) col.push(r.dataset.cid); if(nmB) col.push('nm:'+nmB); }   /* 连接 + 银行名字都给（连接旧了也对得上） */   /* 没有连接（自己打的）→ 用银行名字对 */ r.classList.toggle('b-paid', ok); });
   window.__payInfo={ need, paid, collect:col };
   document.getElementById('balFoot').innerHTML=`
     <tr class="grand">
